@@ -78,14 +78,22 @@ jobs:
           path: artifacts
           pattern: pkg-*
           merge-multiple: true
-      # Fallback : artefact macOS x86_64 du run 47146782791 (build OK là-bas)
-      - uses: actions/download-artifact@v4
+      # Fallback : artefact macOS x86_64 d'un run précédent (build OK), via
+      # l'API artifacts (download-artifact avec run-id échoue sur les runs
+      # annulés). Aucun artefact trouvé -> on continue sans.
+      - name: Fallback artefact macOS x86_64
         continue-on-error: true
-        with:
-          name: pkg-x86_64-apple-darwin
-          run-id: 47146782791
-          path: artifacts
-          merge-multiple: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          art=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100"             --jq '.artifacts[] | select(.name=="pkg-x86_64-apple-darwin" and .expired==false) | .id' | head -1)
+          if [ -z "${art}" ]; then
+            echo "::notice::pas d'artefact pkg-x86_64-apple-darwin trouvé, fallback ignoré"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${art}/zip" > /tmp/apple.zip
+          python3 -c "import zipfile; zipfile.ZipFile('/tmp/apple.zip').extractall('artifacts')"
+          ls -la artifacts
       - name: Files
         run: ls -la artifacts
       - uses: softprops/action-gh-release@v2
