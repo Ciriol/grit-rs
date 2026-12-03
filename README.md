@@ -1,5 +1,7 @@
 # grit-rs
 
+[![Rust](https://img.shields.io/badge/rust-1.99+-orange?logo=rust)](https://www.rust-lang.org/)
+
 Réimplémentation en **Rust** de [grit](https://github.com/climech/grit)
 (gestionnaire de tâches personnel basé sur les **multitrees**, écrit en Go par
 climech), avec une **TUI interactive** (ratatui) en plus d'une CLI fidèle à
