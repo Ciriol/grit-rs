@@ -25,7 +25,10 @@ jobs:
           # macos-latest est arm64 : la cible x86_64-apple-darwin est compilée
           # via Rosetta 2 (rustup target add + clang -arch x86_64)
           - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: aarch64-apple-darwin, os: macos-latest }
+          # TODO(aarch64-apple-darwin): retiré de la matrice le 2026-12-03 —
+          # le job était annulé à répétition (runner macOS arm64 préempté).
+          # À re-ajouter quand le pool de runners sera stable :
+          # - { target: aarch64-apple-darwin, os: macos-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
