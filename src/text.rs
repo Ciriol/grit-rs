@@ -19,8 +19,14 @@ const YELLOW: &str = "\x1b[33m";
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let av: Vec<&str> = split_chunks(a);
     let bv: Vec<&str> = split_chunks(b);
-    let an: Vec<bool> = av.iter().map(|c| c.chars().next().unwrap().is_ascii_digit()).collect();
-    let bn: Vec<bool> = bv.iter().map(|c| c.chars().next().unwrap().is_ascii_digit()).collect();
+    let an: Vec<bool> = av
+        .iter()
+        .map(|c| c.chars().next().unwrap().is_ascii_digit())
+        .collect();
+    let bn: Vec<bool> = bv
+        .iter()
+        .map(|c| c.chars().next().unwrap().is_ascii_digit())
+        .collect();
     for i in 0..av.len().min(bv.len()) {
         match (an[i], bn[i]) {
             (true, true) => {
@@ -114,7 +120,9 @@ impl Default for TreeOpts {
 /// when any of the node's roots is today's date node, cyan otherwise; the
 /// name is bold for roots — as in the Go `Node.String`.
 pub fn node_line(g: &Graph, id: NodeId, color: bool, today: &str) -> String {
-    let Some(n) = g.get(id) else { return String::new() };
+    let Some(n) = g.get(id) else {
+        return String::new();
+    };
     let status = g.status(id);
     let accent = if g
         .root_ids()
@@ -294,7 +302,9 @@ pub fn export_lines(g: &Graph, root_id: NodeId, sort: SortMode) -> String {
 /// Neighborhood map of a node, as in the Go `Node.StringNeighbors`:
 /// `(45) ───┐` / `(150) ──┴─── (123) ──┬── (124)` …
 pub fn neighbors_string(g: &Graph, id: NodeId, color: bool) -> String {
-    let Some(n) = g.get(id) else { return String::new() };
+    let Some(n) = g.get(id) else {
+        return String::new();
+    };
     let pids: Vec<String> = n.parents.iter().map(|p| format!("({p})")).collect();
     let cids: Vec<String> = n.children.iter().map(|c| format!("({c})")).collect();
     let maxlen = pids.iter().map(|s| s.chars().count()).max().unwrap_or(0);
@@ -369,12 +379,20 @@ pub fn stat_lines(g: &Graph, id: NodeId) -> Vec<String> {
     }
     lines.push(format!(
         "Created: {}",
-        chrono::Local.timestamp_opt(n.created, 0).single().map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default()
+        chrono::Local
+            .timestamp_opt(n.created, 0)
+            .single()
+            .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
+            .unwrap_or_default()
     ));
     if let Some(c) = n.completed {
         lines.push(format!(
             "Checked: {}",
-            chrono::Local.timestamp_opt(c, 0).single().map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default()
+            chrono::Local
+                .timestamp_opt(c, 0)
+                .single()
+                .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
+                .unwrap_or_default()
         ));
     }
     lines
@@ -389,7 +407,10 @@ mod tests {
     fn natural_sort() {
         let mut v = vec!["ex. 10", "ex. 2", "ex. 1", "Chapter 2", "Chapter 10", "abc"];
         v.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(v, vec!["Chapter 2", "Chapter 10", "abc", "ex. 1", "ex. 2", "ex. 10"]);
+        assert_eq!(
+            v,
+            vec!["Chapter 2", "Chapter 10", "abc", "ex. 1", "ex. 2", "ex. 10"]
+        );
         assert_eq!(natural_cmp("a2", "a10"), Ordering::Less);
         assert_eq!(natural_cmp("a02", "a2"), Ordering::Equal);
         assert_eq!(natural_cmp("a", "a1"), Ordering::Less);
@@ -397,7 +418,16 @@ mod tests {
 
     fn sample_graph() -> Graph {
         let mut g = Graph::new();
-        for (id, name) in [(1, "2020-11-10"), (2, "Call Dad"), (3, "Do the laundry"), (4, "Take out the trash"), (5, "Get groceries"), (6, "Bread"), (7, "Milk"), (8, "Eggs")] {
+        for (id, name) in [
+            (1, "2020-11-10"),
+            (2, "Call Dad"),
+            (3, "Do the laundry"),
+            (4, "Take out the trash"),
+            (5, "Get groceries"),
+            (6, "Bread"),
+            (7, "Milk"),
+            (8, "Eggs"),
+        ] {
             g.add_node(Node::new(id, name));
         }
         g.link(1, 2).unwrap();
@@ -497,13 +527,19 @@ mod tests_opts {
         // complete "mm" (4) and its child 5
         g.get_mut(4).unwrap().completed = Some(1);
         g.get_mut(5).unwrap().completed = Some(1);
-        let opts = TreeOpts { skip_completed: true, ..Default::default() };
+        let opts = TreeOpts {
+            skip_completed: true,
+            ..Default::default()
+        };
         let s = tree_string_opts(&g, 1, false, "2020-11-10", opts);
         assert!(!s.contains("mm"), "got:\n{s}");
         assert!(!s.contains("child"), "got:\n{s}");
         assert!(s.contains("aa"));
         // progress: mm shown but child pruned
-        let opts = TreeOpts { progress: true, ..Default::default() };
+        let opts = TreeOpts {
+            progress: true,
+            ..Default::default()
+        };
         let s = tree_string_opts(&g, 1, false, "2020-11-10", opts);
         assert!(s.contains("mm (4)"), "got:\n{s}");
         assert!(!s.contains("child"), "got:\n{s}");

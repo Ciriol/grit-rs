@@ -350,7 +350,9 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
             if !sub.contains(&c) {
                 continue;
             }
-            let Some(cb) = box_of.get(&c).copied() else { continue };
+            let Some(cb) = box_of.get(&c).copied() else {
+                continue;
+            };
             let (x1, y1) = (b.x + b.w - 1, b.cy()); // parent right border
             let (x2, y2) = (cb.x, cb.cy()); // child left border
             let mid = (x1 + x2) / 2;
@@ -404,11 +406,14 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
         let (shape, fill) = if n.is_date_node() {
             ("box", "\"lightyellow\"")
         } else {
-            ("circle", match st {
-                Status::Completed => "\"#9fd8cb\"", // like upstream fig2
-                Status::InProgress => "\"#f5e6a8\"",
-                Status::Inactive => "\"white\"",
-            })
+            (
+                "circle",
+                match st {
+                    Status::Completed => "\"#9fd8cb\"", // like upstream fig2
+                    Status::InProgress => "\"#f5e6a8\"",
+                    Status::Inactive => "\"white\"",
+                },
+            )
         };
         let style = if st == Status::Completed || n.is_date_node() {
             "filled"
@@ -521,6 +526,9 @@ mod tests {
         assert!(dot9.contains("\"6\" -> \"3\";"), "{dot9}");
         // exporting from the date root gives a box-shaped root node
         let dot9 = to_dot(&g, 9);
-        assert!(dot9.contains("\"9\" [label=\"2020-11-10 (9)\", shape=box"), "{dot9}");
+        assert!(
+            dot9.contains("\"9\" [label=\"2020-11-10 (9)\", shape=box"),
+            "{dot9}"
+        );
     }
 }

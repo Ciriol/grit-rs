@@ -23,7 +23,10 @@ pub enum Armed {
     Link(NodeId),
     Unlink(NodeId),
     /// Move `node` away from `origin` (None if root) onto the target row.
-    Move { node: NodeId, origin: Option<NodeId> },
+    Move {
+        node: NodeId,
+        origin: Option<NodeId>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,12 +148,22 @@ impl PalCmd {
 pub enum Mode {
     Normal,
     /// Layered digraph view (fig2-style) of `graph_root`'s sub-DAG.
-    Graph { sel: usize, scroll_x: u16, scroll_y: u16 },
+    Graph {
+        sel: usize,
+        scroll_x: u16,
+        scroll_y: u16,
+    },
     Input(InputState),
     Confirm(ConfirmState),
     Help,
-    Dates { items: Vec<String>, selected: usize },
-    Palette { query: String, selected: usize },
+    Dates {
+        items: Vec<String>,
+        selected: usize,
+    },
+    Palette {
+        query: String,
+        selected: usize,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -302,9 +315,7 @@ impl Tui {
                 has_children: !n.children.is_empty(),
                 multi_parent: n.parents.len() > 1,
             });
-            if !n.children.is_empty()
-                && (c.visible.is_some() || !c.collapsed.contains(&id))
-            {
+            if !n.children.is_empty() && (c.visible.is_some() || !c.collapsed.contains(&id)) {
                 for (i, &ch) in n.children.iter().enumerate() {
                     guides.push(i < n.children.len() - 1);
                     walk(c, ch, depth + 1, guides);
@@ -388,7 +399,11 @@ impl Tui {
             Ok(()) => {
                 self.info(format!(
                     "{} {}",
-                    if status == Status::Completed { "unchecked" } else { "checked" },
+                    if status == Status::Completed {
+                        "unchecked"
+                    } else {
+                        "checked"
+                    },
                     id
                 ));
                 self.reload();
@@ -398,7 +413,9 @@ impl Tui {
     }
 
     pub fn toggle_expand(&mut self) {
-        let Some(row) = self.rows.get(self.selected).cloned() else { return };
+        let Some(row) = self.rows.get(self.selected).cloned() else {
+            return;
+        };
         if !row.has_children {
             return;
         }
@@ -412,7 +429,9 @@ impl Tui {
     }
 
     pub fn collapse(&mut self) {
-        let Some(row) = self.rows.get(self.selected).cloned() else { return };
+        let Some(row) = self.rows.get(self.selected).cloned() else {
+            return;
+        };
         if row.has_children && !self.collapsed.contains(&row.id) {
             self.collapsed.insert(row.id);
             self.rebuild_rows();
@@ -481,7 +500,11 @@ impl Tui {
             }
             InputAction::Alias => {
                 let Some(id) = self.selected_id() else { return };
-                let alias = if text.is_empty() { None } else { Some(text.as_str()) };
+                let alias = if text.is_empty() {
+                    None
+                } else {
+                    Some(text.as_str())
+                };
                 match self.app.set_alias(id, alias) {
                     Ok(()) => {
                         self.info(format!("alias of ({id}) set"));
@@ -499,7 +522,11 @@ impl Tui {
                             .map_err(|e| e.to_string())?;
                         let mut ids = Vec::new();
                         for t in &trees {
-                            ids.push(self.app.add_child_tree(t, &self.view).map_err(|e| e.to_string())?);
+                            ids.push(
+                                self.app
+                                    .add_child_tree(t, &self.view)
+                                    .map_err(|e| e.to_string())?,
+                            );
                         }
                         Ok(ids)
                     });
@@ -550,15 +577,21 @@ impl Tui {
             Armed::Unlink(id) => format!("unlink from ({id}) — Enter on target, Esc to cancel"),
             Armed::Move { node, origin } => format!(
                 "move ({node}) from {} — Enter on new parent, Esc to cancel",
-                origin.map(|o| format!("({o})")).unwrap_or_else(|| "root".into())
+                origin
+                    .map(|o| format!("({o})"))
+                    .unwrap_or_else(|| "root".into())
             ),
         };
         self.info(msg);
     }
 
     pub fn perform_armed(&mut self) {
-        let Some(armed) = self.armed.take() else { return };
-        let Some(target) = self.selected_id() else { return };
+        let Some(armed) = self.armed.take() else {
+            return;
+        };
+        let Some(target) = self.selected_id() else {
+            return;
+        };
         // a mock date row has id 0: use the view selector string instead
         let target_sel = if target == 0 {
             self.view.clone()
@@ -569,7 +602,9 @@ impl Tui {
             Armed::Link(origin) => self.app.link(&origin.to_string(), &target_sel),
             Armed::Unlink(origin) => self.app.unlink(&origin.to_string(), &target_sel),
             Armed::Move { node, origin } => match origin {
-                Some(o) => self.app.move_node(&node.to_string(), &o.to_string(), &target_sel),
+                Some(o) => self
+                    .app
+                    .move_node(&node.to_string(), &o.to_string(), &target_sel),
                 None => self.app.link(&target_sel, &node.to_string()),
             },
         };
@@ -591,8 +626,14 @@ impl Tui {
         }
         self.graph_root = root;
         self.graph_layout = Some(crate::graphviz::layout(&self.graph, root));
-        self.mode = Mode::Graph { sel: 0, scroll_x: 0, scroll_y: 0 };
-        self.info(format!("vue graphe de ({root}) — w/Échap: retour, Entrée: voir dans l'arbre"));
+        self.mode = Mode::Graph {
+            sel: 0,
+            scroll_x: 0,
+            scroll_y: 0,
+        };
+        self.info(format!(
+            "vue graphe de ({root}) — w/Échap: retour, Entrée: voir dans l'arbre"
+        ));
     }
 
     pub fn graph_selected_id(&self) -> Option<NodeId> {
@@ -625,7 +666,11 @@ impl Tui {
 
     pub fn toggle_hide_completed(&mut self) {
         self.hide_completed = !self.hide_completed;
-        self.info(if self.hide_completed { "cochés masqués" } else { "cochés visibles" });
+        self.info(if self.hide_completed {
+            "cochés masqués"
+        } else {
+            "cochés visibles"
+        });
         self.rebuild_rows();
     }
 
@@ -636,7 +681,12 @@ impl Tui {
             .ok()
             .unwrap_or_default()
             .iter()
-            .filter_map(|g| g.all_ids().first().and_then(|i| g.get(*i)).map(|n| n.name.clone()))
+            .filter_map(|g| {
+                g.all_ids()
+                    .first()
+                    .and_then(|i| g.get(*i))
+                    .map(|n| n.name.clone())
+            })
             .collect();
         dates.sort();
         dates.reverse(); // most recent first

@@ -23,9 +23,16 @@ Le stockage est un **SQLite de schéma identique** à celui du grit Go
 ## Installation
 
 ```sh
-cargo build --release
-# le binaire est target/release/grit-rs
+cargo install grit-rs        # depuis crates.io (binaires aussi dans les releases GitHub)
+# ou depuis les sources :
+cargo build --release        # le binaire est target/release/grit-rs
 ```
+
+Les releases GitHub (`v*`) publient des archives précompilées
+(`grit-rs-vX.Y.Z-<cible>.tar.gz` / `.zip` : linux x86_64/aarch64,
+windows x86_64, macOS x86_64/arm64) via GitHub Actions, plus la publication
+crates.io. `cargo install grit-rs` / `cargo binstall grit-rs` fonctionnent
+donc directement.
 
 Aucune dépendance système : SQLite est compilé depuis la source
 (`rusqlite/bundled`).

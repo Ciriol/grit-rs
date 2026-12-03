@@ -238,11 +238,13 @@ impl Graph {
     /// not already exist).
     pub fn validate_new_link(&self, origin: NodeId, dest: NodeId) -> Result<(), LinkError> {
         if !self.nodes.contains_key(&origin) || !self.nodes.contains_key(&dest) {
-            return Err(LinkError::NodeNotFound(if !self.nodes.contains_key(&origin) {
-                origin
-            } else {
-                dest
-            }));
+            return Err(LinkError::NodeNotFound(
+                if !self.nodes.contains_key(&origin) {
+                    origin
+                } else {
+                    dest
+                },
+            ));
         }
         if origin == dest {
             return Err(LinkError::SelfLoop);
@@ -364,7 +366,10 @@ impl Graph {
         let mut child_count: HashMap<NodeId, usize> = HashMap::new();
         for &a in &ancestors {
             let n = &self.nodes[&a];
-            child_count.insert(a, n.children.iter().filter(|c| ancestors.contains(c)).count());
+            child_count.insert(
+                a,
+                n.children.iter().filter(|c| ancestors.contains(c)).count(),
+            );
         }
         let mut queue: VecDeque<NodeId> = child_count
             .iter()
@@ -418,8 +423,11 @@ impl Graph {
     /// Sorts every node's children according to the given sort mode.
     pub fn sort_children(&mut self, mode: crate::text::SortMode) {
         use crate::text::SortMode;
-        let names: HashMap<NodeId, String> =
-            self.nodes.iter().map(|(k, v)| (*k, v.name.clone())).collect();
+        let names: HashMap<NodeId, String> = self
+            .nodes
+            .iter()
+            .map(|(k, v)| (*k, v.name.clone()))
+            .collect();
         let ranks: HashMap<NodeId, u8> = self
             .nodes
             .keys()
@@ -538,7 +546,10 @@ mod tests {
         assert!(!is_date_name("2020-1-1"));
         assert!(!is_date_name("hello"));
         assert!(!is_date_name(""));
-        assert_eq!(validate_node_name("2020-11-10"), Err("name is reserved".into()));
+        assert_eq!(
+            validate_node_name("2020-11-10"),
+            Err("name is reserved".into())
+        );
         assert!(validate_node_name("ok").is_ok());
         assert!(validate_node_name("").is_err());
         assert!(validate_node_name(&"x".repeat(101)).is_err());
@@ -588,7 +599,10 @@ mod tests {
     #[test]
     fn status_and_backprop_partial() {
         // 1 -> 2 -> 3, 1 -> 4
-        let mut g = graph_with(&[(1, 2), (2, 3), (1, 4)], &[(1, "r"), (2, "a"), (3, "b"), (4, "c")]);
+        let mut g = graph_with(
+            &[(1, 2), (2, 3), (1, 4)],
+            &[(1, "r"), (2, "a"), (3, "b"), (4, "c")],
+        );
         assert_eq!(g.status(1), Status::Inactive);
         g.get_mut(3).unwrap().completed = Some(100);
         assert_eq!(g.status(2), Status::InProgress);
@@ -638,13 +652,17 @@ mod tests {
     fn completed_on_date() {
         // 2020-11-10 12:00 local completed on 2020-11-10 (day starts 4AM)
         let day = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
-        let noon = Local.from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap()).unwrap();
+        let noon = Local
+            .from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap())
+            .unwrap();
         let mut n = node(1, "t");
         n.completed = Some(noon.timestamp());
         assert!(n.is_completed_on_date("2020-11-10", DAY_START_OFFSET_HOURS));
         assert!(!n.is_completed_on_date("2020-11-11", DAY_START_OFFSET_HOURS));
         // 2020-11-10 02:00 local is still "2020-11-09" for grit (day starts at 4AM)
-        let two_am = Local.from_local_datetime(&day.and_hms_opt(2, 0, 0).unwrap()).unwrap();
+        let two_am = Local
+            .from_local_datetime(&day.and_hms_opt(2, 0, 0).unwrap())
+            .unwrap();
         n.completed = Some(two_am.timestamp());
         assert!(!n.is_completed_on_date("2020-11-10", DAY_START_OFFSET_HOURS));
         assert!(n.is_completed_on_date("2020-11-09", DAY_START_OFFSET_HOURS));

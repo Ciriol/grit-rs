@@ -35,7 +35,11 @@ fn add_tree_check_flow() {
     // grab the id of "Take out the trash" via tree output
     let out = grit(&db).arg("tree").assert().success();
     let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    let id_line = tree.lines().find(|l| l.contains("Take out the trash")).unwrap().to_string();
+    let id_line = tree
+        .lines()
+        .find(|l| l.contains("Take out the trash"))
+        .unwrap()
+        .to_string();
     let id: String = id_line
         .split('(')
         .nth(1)
@@ -98,17 +102,37 @@ fn subtasks_and_stat() {
 #[test]
 fn roots_alias_link_and_remove() {
     let db = TempDir::new().unwrap();
-    let out = grit(&db).args(["add", "-r", "Textbooks"]).assert().success();
+    let out = grit(&db)
+        .args(["add", "-r", "Textbooks"])
+        .assert()
+        .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    let root_id = stdout.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+    let root_id = stdout
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .to_string();
 
-    grit(&db).args(["alias", &root_id, "textbooks"]).assert().success();
-    let out = grit(&db).args(["add", "-r", "Higher Algebra"]).assert().success();
+    grit(&db)
+        .args(["alias", &root_id, "textbooks"])
+        .assert()
+        .success();
+    let out = grit(&db)
+        .args(["add", "-r", "Higher Algebra"])
+        .assert()
+        .success();
     let alg = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    let alg_id = alg.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+    let alg_id = alg
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .to_string();
 
     // link textbooks -> algebra, then ls textbooks shows it
-    grit(&db).args(["link", "textbooks", &alg_id]).assert().success();
+    grit(&db)
+        .args(["link", "textbooks", &alg_id])
+        .assert()
+        .success();
     let out = grit(&db).args(["ls", "textbooks"]).assert().success();
     let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert!(ls.contains("Higher Algebra ("), "ls:\n{ls}");
@@ -127,8 +151,14 @@ fn roots_alias_link_and_remove() {
     assert!(!ls.contains("Textbooks"), "ls:\n{ls}");
 
     // unlink then remove
-    grit(&db).args(["unlink", "textbooks", &alg_id]).assert().success();
-    grit(&db).args(["remove", "-v", &root_id]).assert().success();
+    grit(&db)
+        .args(["unlink", "textbooks", &alg_id])
+        .assert()
+        .success();
+    grit(&db)
+        .args(["remove", "-v", &root_id])
+        .assert()
+        .success();
     let out = grit(&db).arg("ls").assert().success();
     let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert!(!ls.contains("Textbooks"), "ls:\n{ls}");
@@ -157,7 +187,9 @@ fn db_schema_is_upstream_compatible() {
     // The file must be a SQLite DB with user_version = 1 and the two tables.
     let path = db.path().join("graph.db");
     let conn = rusqlite::Connection::open(&path).unwrap();
-    let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    let v: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(v, 1);
     let n: i64 = conn
         .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
@@ -196,7 +228,10 @@ fn move_ls_all_find() {
     let date = node_id_of(&db, &tree, "20"); // the date node line
 
     // move tache A from the date node to Projet
-    grit(&db).args(["move", &a, &date, &proj]).assert().success();
+    grit(&db)
+        .args(["move", &a, &date, &proj])
+        .assert()
+        .success();
     let out = grit(&db).args(["ls", &proj]).assert().success();
     let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert!(ls.contains("tache A"), "ls:\n{ls}");
@@ -204,12 +239,18 @@ fn move_ls_all_find() {
     // ls all lists every node with roots marked '*'
     let out = grit(&db).args(["ls", "all"]).assert().success();
     let all = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(all.contains("*") && all.contains("tache B") && all.contains("Projet"), "all:\n{all}");
+    assert!(
+        all.contains("*") && all.contains("tache B") && all.contains("Projet"),
+        "all:\n{all}"
+    );
 
     // find searches by name, case-insensitive
     let out = grit(&db).args(["find", "TACHE"]).assert().success();
     let found = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(found.contains("tache A") && found.contains("tache B"), "find:\n{found}");
+    assert!(
+        found.contains("tache A") && found.contains("tache B"),
+        "find:\n{found}"
+    );
     drop(b);
 }
 
@@ -220,8 +261,14 @@ fn export_then_import_roundtrip() {
     let out = grit(&db).arg("ls").assert().success();
     let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     let courses = node_id_of(&db, &ls, "Courses");
-    grit(&db).args(["add", "-p", &courses, "Lait"]).assert().success();
-    grit(&db).args(["add", "-p", &courses, "Pain"]).assert().success();
+    grit(&db)
+        .args(["add", "-p", &courses, "Lait"])
+        .assert()
+        .success();
+    grit(&db)
+        .args(["add", "-p", &courses, "Pain"])
+        .assert()
+        .success();
 
     let out = grit(&db).args(["export", &courses]).assert().success();
     let exported = String::from_utf8(out.get_output().stdout.clone()).unwrap();
@@ -230,7 +277,10 @@ fn export_then_import_roundtrip() {
     // re-import under a new root in another db
     let db2 = TempDir::new().unwrap();
     let mut cmd = grit(&db2);
-    cmd.args(["import", "-r"]).write_stdin(exported.into_bytes()).assert().success();
+    cmd.args(["import", "-r"])
+        .write_stdin(exported.into_bytes())
+        .assert()
+        .success();
     let out = grit(&db2).args(["ls"]).assert().success();
     let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert!(ls.contains("Courses"), "ls:\n{ls}");
@@ -243,7 +293,10 @@ fn export_then_import_roundtrip() {
 #[test]
 fn tree_flags_and_add_alias() {
     let db = TempDir::new().unwrap();
-    let out = grit(&db).args(["add", "-a", "t1", "zz first"]).assert().success();
+    let out = grit(&db)
+        .args(["add", "-a", "t1", "zz first"])
+        .assert()
+        .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert!(stdout.contains(":t1"), "stdout: {stdout}");
     grit(&db).args(["add", "aa second"]).assert().success();
@@ -253,12 +306,19 @@ fn tree_flags_and_add_alias() {
     let out = grit(&db).arg("tree").assert().success();
     let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     let pos = |t: &str, n: &str| t.find(n).unwrap();
-    assert!(pos(&tree, "aa second") < pos(&tree, "mm third") && pos(&tree, "mm third") < pos(&tree, "zz first"));
+    assert!(
+        pos(&tree, "aa second") < pos(&tree, "mm third")
+            && pos(&tree, "mm third") < pos(&tree, "zz first")
+    );
 
     // -i: id sort (creation order)
     let out = grit(&db).args(["tree", "-i"]).assert().success();
     let tree_i = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(pos(&tree_i, "zz first") < pos(&tree_i, "aa second") && pos(&tree_i, "aa second") < pos(&tree_i, "mm third"), "tree -i:\n{tree_i}");
+    assert!(
+        pos(&tree_i, "zz first") < pos(&tree_i, "aa second")
+            && pos(&tree_i, "aa second") < pos(&tree_i, "mm third"),
+        "tree -i:\n{tree_i}"
+    );
 
     // check one and use -C to hide it, --progress to prune
     let out = grit(&db).arg("tree").assert().success();
@@ -287,16 +347,27 @@ fn completions_and_backup() {
     assert!(bak.exists());
     // the backup is a valid, readable copy
     let conn = rusqlite::Connection::open(&bak).unwrap();
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap();
+    let n: i64 = conn
+        .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
+        .unwrap();
     assert!(n >= 2);
 }
 
 #[test]
 fn graph_and_dot_commands() {
     let db = TempDir::new().unwrap();
-    grit(&db).args(["add", "-r", "-a", "book", "Book"]).assert().success();
-    grit(&db).args(["add", "-p", "book", "Ch 1"]).assert().success();
-    grit(&db).args(["add", "-p", "book", "Ch 2"]).assert().success();
+    grit(&db)
+        .args(["add", "-r", "-a", "book", "Book"])
+        .assert()
+        .success();
+    grit(&db)
+        .args(["add", "-p", "book", "Ch 1"])
+        .assert()
+        .success();
+    grit(&db)
+        .args(["add", "-p", "book", "Ch 2"])
+        .assert()
+        .success();
     // ASCII layered graph
     let out = grit(&db).args(["graph", "book"]).assert().success();
     let g = String::from_utf8(out.get_output().stdout.clone()).unwrap();

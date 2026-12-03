@@ -178,7 +178,9 @@ impl App {
     pub fn add_child_tree(&self, spec: &TreeSpec, parent: &str) -> Result<NodeId, AppError> {
         Self::validate_tree(spec)?;
         match self.resolve(parent)? {
-            Resolved::MockDate(date) => Ok(self.store.create_tree_as_child_of_date_node(&date, spec)?),
+            Resolved::MockDate(date) => {
+                Ok(self.store.create_tree_as_child_of_date_node(&date, spec)?)
+            }
             Resolved::Id(0) => Err(AppError::NotFound("parent does not exist".into())),
             Resolved::Id(pid) => {
                 if self.store.get_node(pid)?.is_none() {
@@ -223,7 +225,9 @@ impl App {
             _ => return Err(AppError::NotFound("link target does not exist".into())),
         };
         match self.resolve(origin)? {
-            Resolved::MockDate(date) => Ok(self.store.create_link_from_date_node(&date, dest_id)?),
+            Resolved::MockDate(date) => {
+                Ok(self.store.create_link_from_date_node(&date, dest_id)?)
+            }
             Resolved::Id(0) => Err(AppError::NotFound("link origin does not exist".into())),
             Resolved::Id(origin_id) => Ok(self.store.create_link(origin_id, dest_id)?),
         }
@@ -246,7 +250,9 @@ impl App {
         let node_id = self.resolve_id(node)?;
         let origin_id = self.resolve_id(origin)?;
         match self.resolve(target)? {
-            Resolved::MockDate(d) => Ok(self.store.move_node_link(node_id, origin_id, 0, Some(&d))?),
+            Resolved::MockDate(d) => {
+                Ok(self.store.move_node_link(node_id, origin_id, 0, Some(&d))?)
+            }
             Resolved::Id(0) => Err(AppError::NotFound("target does not exist".into())),
             Resolved::Id(t) => Ok(self.store.move_node_link(node_id, origin_id, t, None)?),
         }
@@ -368,10 +374,16 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
     fn build(idx: usize, arena: &[TreeSpec], children_of: &[Vec<usize>]) -> TreeSpec {
         TreeSpec {
             name: arena[idx].name.clone(),
-            children: children_of[idx].iter().map(|&c| build(c, arena, children_of)).collect(),
+            children: children_of[idx]
+                .iter()
+                .map(|&c| build(c, arena, children_of))
+                .collect(),
         }
     }
-    Ok(root_idx.iter().map(|&i| build(i, &arena, &children_of)).collect())
+    Ok(root_idx
+        .iter()
+        .map(|&i| build(i, &arena, &children_of))
+        .collect())
 }
 
 #[cfg(test)]
@@ -390,7 +402,10 @@ mod tests {
         a.set_alias(id, Some("rooty")).unwrap();
         assert_eq!(a.resolve(&id.to_string()).unwrap(), Resolved::Id(id));
         assert_eq!(a.resolve("rooty").unwrap(), Resolved::Id(id));
-        assert_eq!(a.resolve("2020-11-10").unwrap(), Resolved::MockDate("2020-11-10".into()));
+        assert_eq!(
+            a.resolve("2020-11-10").unwrap(),
+            Resolved::MockDate("2020-11-10".into())
+        );
         let d = a.add_child("today task", "2020-11-10").unwrap();
         assert_eq!(a.resolve("2020-11-10").unwrap(), Resolved::Id(d.1));
         // well-formed alias that doesn't exist resolves to id 0 (not found later)
@@ -489,7 +504,9 @@ mod tests2 {
         let a = App::open_in_memory().unwrap();
         let id = a.add_root_with_alias("Book", "book").unwrap();
         assert_eq!(a.resolve("book").unwrap(), Resolved::Id(id));
-        let (cid, _) = a.add_child_with_alias("Chapter", &id.to_string(), "ch").unwrap();
+        let (cid, _) = a
+            .add_child_with_alias("Chapter", &id.to_string(), "ch")
+            .unwrap();
         assert_eq!(a.resolve("ch").unwrap(), Resolved::Id(cid));
         // duplicate alias rejected
         assert!(matches!(
@@ -503,19 +520,23 @@ mod tests2 {
         let a = App::open_in_memory().unwrap();
         let (t, date_id) = a.add_child("task", "2020-11-10").unwrap();
         let proj = a.add_root("proj").unwrap();
-        a.move_node(&t.to_string(), &date_id.to_string(), &proj.to_string()).unwrap();
+        a.move_node(&t.to_string(), &date_id.to_string(), &proj.to_string())
+            .unwrap();
         let g = a.get_graph(&proj.to_string()).unwrap().unwrap();
         assert_eq!(g.get(t).unwrap().parents, vec![proj]);
         // date node emptied and auto-deleted
         assert!(a.store.get_node(date_id).unwrap().is_none());
         // move to another date
-        a.move_node(&t.to_string(), &proj.to_string(), "2020-11-12").unwrap();
+        a.move_node(&t.to_string(), &proj.to_string(), "2020-11-12")
+            .unwrap();
         let g = a.get_graph("2020-11-12").unwrap().unwrap();
         let d = g.root_ids()[0];
         assert_eq!(g.get(t).unwrap().parents, vec![d]);
         // moving under own descendant is a cycle -> error
         let (sub, _) = a.add_child("sub", &t.to_string()).unwrap();
-        assert!(a.move_node(&t.to_string(), &d.to_string(), &sub.to_string()).is_err());
+        assert!(a
+            .move_node(&t.to_string(), &d.to_string(), &sub.to_string())
+            .is_err());
     }
 
     #[test]

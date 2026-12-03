@@ -73,7 +73,11 @@ fn row_to_node_row(row: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
 
 const NODE_COLS: &str = "node_id, node_name, node_alias, node_created, node_completed";
 
-fn create_tree_rec(conn: &Connection, spec: &TreeSpec, parent: Option<NodeId>) -> Result<NodeId, StoreError> {
+fn create_tree_rec(
+    conn: &Connection,
+    spec: &TreeSpec,
+    parent: Option<NodeId>,
+) -> Result<NodeId, StoreError> {
     let id = Store::create_node_c(conn, &spec.name, parent)?;
     for c in &spec.children {
         create_tree_rec(conn, c, Some(id))?;
@@ -114,7 +118,9 @@ impl Store {
     }
 
     fn migrate(&self) -> Result<(), StoreError> {
-        let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let v: i64 = self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if v < 0 {
             return Err(StoreError::Corrupt("negative user_version".into()));
         }
@@ -228,9 +234,9 @@ impl Store {
                     queue.push_back(pid);
                 }
                 if !graph.has_child(pid, cur) {
-                    graph
-                        .link(pid, cur)
-                        .map_err(|e| StoreError::Corrupt(format!("invalid link {pid}->{cur}: {e}")))?;
+                    graph.link(pid, cur).map_err(|e| {
+                        StoreError::Corrupt(format!("invalid link {pid}->{cur}: {e}"))
+                    })?;
                 }
             }
             for c in Self::child_rows_c(conn, cur)? {
@@ -240,9 +246,9 @@ impl Store {
                     queue.push_back(cid);
                 }
                 if !graph.has_child(cur, cid) {
-                    graph
-                        .link(cur, cid)
-                        .map_err(|e| StoreError::Corrupt(format!("invalid link {cur}->{cid}: {e}")))?;
+                    graph.link(cur, cid).map_err(|e| {
+                        StoreError::Corrupt(format!("invalid link {cur}->{cid}: {e}"))
+                    })?;
                 }
             }
         }
@@ -287,7 +293,11 @@ impl Store {
         Ok(())
     }
 
-    fn create_node_c(conn: &Connection, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+    fn create_node_c(
+        conn: &Connection,
+        name: &str,
+        parent_id: Option<NodeId>,
+    ) -> Result<NodeId, StoreError> {
         conn.execute("INSERT INTO nodes (node_name) VALUES (?1)", params![name])?;
         let id = conn.last_insert_rowid();
         if let Some(p) = parent_id {
@@ -309,7 +319,9 @@ impl Store {
 
     fn date_node_id_c(conn: &Connection, date: &str) -> Result<NodeId, StoreError> {
         if !is_date_name(date) {
-            return Err(StoreError::InvalidName(format!("invalid date node name: {date}")));
+            return Err(StoreError::InvalidName(format!(
+                "invalid date node name: {date}"
+            )));
         }
         if let Some(row) = conn
             .query_row(
@@ -350,14 +362,22 @@ impl Store {
     }
 
     /// Creates a whole tree (used by `import`). Transactional.
-    pub fn create_tree(&self, spec: &TreeSpec, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+    pub fn create_tree(
+        &self,
+        spec: &TreeSpec,
+        parent_id: Option<NodeId>,
+    ) -> Result<NodeId, StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let id = create_tree_rec(&tx, spec, parent_id)?;
         tx.commit()?;
         Ok(id)
     }
 
-    pub fn create_tree_as_child_of_date_node(&self, date: &str, spec: &TreeSpec) -> Result<NodeId, StoreError> {
+    pub fn create_tree_as_child_of_date_node(
+        &self,
+        date: &str,
+        spec: &TreeSpec,
+    ) -> Result<NodeId, StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let date_id = Self::date_node_id_c(&tx, date)?;
         let id = create_tree_rec(&tx, spec, Some(date_id))?;
@@ -548,8 +568,15 @@ impl Store {
             "DELETE FROM links WHERE origin_id = ?1 AND dest_id = ?2",
             params![origin, node],
         )?;
-        let origin_is_date = g.get(origin).map(|n| is_date_name(&n.name)).unwrap_or(false);
-        if origin_is_date && g.get(origin).map(|n| n.children.is_empty()).unwrap_or(false) {
+        let origin_is_date = g
+            .get(origin)
+            .map(|n| is_date_name(&n.name))
+            .unwrap_or(false);
+        if origin_is_date
+            && g.get(origin)
+                .map(|n| n.children.is_empty())
+                .unwrap_or(false)
+        {
             tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
         }
         tx.execute(
@@ -599,8 +626,14 @@ impl Store {
             return Err(StoreError::LinkNotFound(origin, dest));
         }
         let mut g = Self::graph_c(&tx, origin)?.ok_or(StoreError::NodeNotFound(origin))?;
-        let is_date = g.get(origin).map(|n| is_date_name(&n.name)).unwrap_or(false);
-        let childless = g.get(origin).map(|n| n.children.is_empty()).unwrap_or(false);
+        let is_date = g
+            .get(origin)
+            .map(|n| is_date_name(&n.name))
+            .unwrap_or(false);
+        let childless = g
+            .get(origin)
+            .map(|n| n.children.is_empty())
+            .unwrap_or(false);
         if is_date && childless {
             tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
         } else {
@@ -628,7 +661,10 @@ mod tests {
     #[test]
     fn schema_compatible_with_upstream() {
         let s = store();
-        let v: i64 = s.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        let v: i64 = s
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(v, 1);
         let tables: Vec<String> = s
             .conn
@@ -677,7 +713,9 @@ mod tests {
     #[test]
     fn date_node_auto_deleted_when_emptied() {
         let s = store();
-        let a = s.create_child_of_date_node("2020-11-10", "only task").unwrap();
+        let a = s
+            .create_child_of_date_node("2020-11-10", "only task")
+            .unwrap();
         assert!(s.get_node_by_name("2020-11-10").unwrap().is_some());
         s.delete_node(a).unwrap();
         assert!(s.get_node_by_name("2020-11-10").unwrap().is_none());
@@ -691,13 +729,22 @@ mod tests {
         let c = s.create_node("c", None).unwrap();
         s.create_link(a, b).unwrap();
         s.create_link(b, c).unwrap();
-        assert!(matches!(s.create_link(c, a), Err(StoreError::Link(LinkError::Cycle))));
+        assert!(matches!(
+            s.create_link(c, a),
+            Err(StoreError::Link(LinkError::Cycle))
+        ));
         let d = s.create_node("d", None).unwrap();
         s.create_link(a, d).unwrap();
         // a->b->c and a->d->c would be a diamond
-        assert!(matches!(s.create_link(d, c), Err(StoreError::Link(LinkError::Diamond))));
+        assert!(matches!(
+            s.create_link(d, c),
+            Err(StoreError::Link(LinkError::Diamond))
+        ));
         // duplicate
-        assert!(matches!(s.create_link(a, b), Err(StoreError::Link(LinkError::AlreadyExists))));
+        assert!(matches!(
+            s.create_link(a, b),
+            Err(StoreError::Link(LinkError::AlreadyExists))
+        ));
         // cannot unroot date node
         let date = s.create_child_of_date_node("2020-11-10", "x").unwrap();
         let date_id = s.get_node_by_name("2020-11-10").unwrap().unwrap().id;
@@ -742,7 +789,10 @@ mod tests {
         let a = s.create_node("a", None).unwrap();
         let b = s.create_node("b", None).unwrap();
         s.set_alias(a, Some("txt")).unwrap();
-        assert!(matches!(s.set_alias(b, Some("txt")), Err(StoreError::AliasExists)));
+        assert!(matches!(
+            s.set_alias(b, Some("txt")),
+            Err(StoreError::AliasExists)
+        ));
         s.set_alias(a, None).unwrap();
         assert!(s.get_node_by_alias("txt").unwrap().is_none());
     }
@@ -753,7 +803,10 @@ mod tests {
         let spec = TreeSpec {
             name: "book".into(),
             children: vec![
-                TreeSpec { name: "ch1".into(), children: vec![TreeSpec::new("read"), TreeSpec::new("ex")] },
+                TreeSpec {
+                    name: "ch1".into(),
+                    children: vec![TreeSpec::new("read"), TreeSpec::new("ex")],
+                },
                 TreeSpec::new("ch2"),
             ],
         };
@@ -833,9 +886,13 @@ mod tests2 {
         let dest = dir.join("bak.db");
         s.backup_to(&dest).unwrap();
         let check = Connection::open(&dest).unwrap();
-        let n: i64 = check.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap();
+        let n: i64 = check
+            .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 1);
-        let v: i64 = check.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        let v: i64 = check
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(v, 1);
         std::fs::remove_dir_all(&dir).ok();
     }

@@ -37,7 +37,8 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     if matches!(tui.mode, Mode::Graph { .. }) {
         draw_graph(tui, frame, main);
     } else if tui.show_stat {
-        let h = Layout::horizontal([Constraint::Percentage(68), Constraint::Percentage(32)]).split(main);
+        let h = Layout::horizontal([Constraint::Percentage(68), Constraint::Percentage(32)])
+            .split(main);
         draw_tree(tui, frame, h[0]);
         draw_stat(tui, frame, h[1]);
     } else {
@@ -59,10 +60,18 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
 fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     let h = Layout::horizontal([Constraint::Min(10), Constraint::Length(46)]).split(area);
     let view_node = tui.graph.get(tui.view_id);
-    let mut left = vec![Span::styled(" grit-rs ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))];
+    let mut left = vec![Span::styled(
+        " grit-rs ",
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD),
+    )];
     if let Some(n) = view_node {
         let st = tui.graph.status(n.id);
-        left.push(Span::styled(format!("{} ", st.checkbox()), status_style(st)));
+        left.push(Span::styled(
+            format!("{} ", st.checkbox()),
+            status_style(st),
+        ));
         left.push(Span::styled(
             n.name.clone(),
             Style::default().add_modifier(Modifier::BOLD),
@@ -75,13 +84,23 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
 
     let mut right_spans = Vec::new();
     if let Some(f) = &tui.filter {
-        right_spans.push(Span::styled(format!("filter: {f} "), Style::default().fg(Color::Magenta)));
+        right_spans.push(Span::styled(
+            format!("filter: {f} "),
+            Style::default().fg(Color::Magenta),
+        ));
     }
     if let Some(a) = &tui.armed {
-        right_spans.push(Span::styled(format!("{a:?}"), Style::default().fg(Color::Magenta)));
+        right_spans.push(Span::styled(
+            format!("{a:?}"),
+            Style::default().fg(Color::Magenta),
+        ));
     }
     right_spans.push(Span::styled(
-        format!(" tri:{:?}{} ", tui.sort_mode, if tui.hide_completed { " -cochés" } else { "" }),
+        format!(
+            " tri:{:?}{} ",
+            tui.sort_mode,
+            if tui.hide_completed { " -cochés" } else { "" }
+        ),
         dim(),
     ));
     right_spans.push(Span::styled(" ?: aide  q: quitter", dim()));
@@ -93,7 +112,7 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
 
 fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let height = area.height.saturating_sub(2) as usize; // borders
-    // keep selection visible
+                                                         // keep selection visible
     if tui.selected < tui.scroll {
         tui.scroll = tui.selected;
     }
@@ -105,19 +124,31 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     }
 
     let view_root = tui.graph.get(tui.view_id).cloned();
-    let view_is_date = view_root.as_ref().map(|n| n.is_date_node()).unwrap_or(false);
-    let view_date = view_root.as_ref().map(|n| n.name.clone()).unwrap_or_default();
+    let view_is_date = view_root
+        .as_ref()
+        .map(|n| n.is_date_node())
+        .unwrap_or(false);
+    let view_date = view_root
+        .as_ref()
+        .map(|n| n.name.clone())
+        .unwrap_or_default();
 
     let mut lines: Vec<Line> = Vec::new();
     for (i, row) in tui.rows.iter().enumerate() {
-        let Some(n) = tui.graph.get(row.id) else { continue };
+        let Some(n) = tui.graph.get(row.id) else {
+            continue;
+        };
         let mut spans: Vec<Span> = Vec::new();
         if row.depth > 0 {
             for g in &row.guides[..row.depth - 1] {
                 spans.push(Span::styled(if *g { "│   " } else { "    " }, dim()));
             }
             let branch = if row.multi_parent {
-                if row.is_last { "└·· " } else { "├·· " }
+                if row.is_last {
+                    "└·· "
+                } else {
+                    "├·· "
+                }
             } else if row.is_last {
                 "└── "
             } else {
@@ -127,7 +158,10 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         }
         let st = tui.graph.status(n.id);
         let mut checkbox = st.checkbox().to_string();
-        if view_is_date && st == Status::Completed && !n.is_completed_on_date(&view_date, DAY_START_OFFSET_HOURS) {
+        if view_is_date
+            && st == Status::Completed
+            && !n.is_completed_on_date(&view_date, DAY_START_OFFSET_HOURS)
+        {
             checkbox = "[*]".to_string();
         }
         let cb_style = if checkbox == "[*]" {
@@ -190,9 +224,15 @@ fn cell_style(tui: &Tui, c: &crate::graphviz::Cell, sel: Option<crate::model::No
 }
 
 fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
-    let Some(layout) = &tui.graph_layout else { return };
+    let Some(layout) = &tui.graph_layout else {
+        return;
+    };
     let (sel, sx, sy) = match tui.mode {
-        Mode::Graph { sel, scroll_x, scroll_y } => (sel, scroll_x, scroll_y),
+        Mode::Graph {
+            sel,
+            scroll_x,
+            scroll_y,
+        } => (sel, scroll_x, scroll_y),
         _ => (0, 0, 0),
     };
     let block = Block::default()
@@ -261,14 +301,23 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 .map(|n| n.children.iter().map(|c| format!("({c})")).collect())
                 .unwrap_or_default();
             if !parents.is_empty() {
-                lines.push(Line::from(Span::styled(format!("parents: {}", parents.join(" ")), dim())));
+                lines.push(Line::from(Span::styled(
+                    format!("parents: {}", parents.join(" ")),
+                    dim(),
+                )));
             }
             if !children.is_empty() {
-                lines.push(Line::from(Span::styled(format!("children: {}", children.join(" ")), dim())));
+                lines.push(Line::from(Span::styled(
+                    format!("children: {}", children.join(" ")),
+                    dim(),
+                )));
             }
         }
     }
-    frame.render_widget(Paragraph::new(lines).block(block).wrap(Wrap { trim: true }), area);
+    frame.render_widget(
+        Paragraph::new(lines).block(block).wrap(Wrap { trim: true }),
+        area,
+    );
 }
 
 fn draw_footer(tui: &Tui, frame: &mut Frame, area: Rect) {
@@ -309,7 +358,9 @@ fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str) {
     let _ = tui;
     let area = centered_rect(60, 18, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().title(format!(" {prompt} ")).borders(Borders::ALL);
+    let block = Block::default()
+        .title(format!(" {prompt} "))
+        .borders(Borders::ALL);
     let p = Paragraph::new(Line::from(Span::raw(buf.to_string()))).block(block);
     frame.render_widget(p, area);
     let x = area.x + 1 + buf.chars().count() as u16;
@@ -320,7 +371,9 @@ fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str) {
 fn draw_confirm(frame: &mut Frame, prompt: &str) {
     let area = centered_rect(50, 15, frame.area());
     frame.render_widget(Clear, area);
-    let block = Block::default().title(" confirmation ").borders(Borders::ALL);
+    let block = Block::default()
+        .title(" confirmation ")
+        .borders(Borders::ALL);
     let p = Paragraph::new(Line::from(vec![
         Span::raw(format!("{prompt}\n\n")),
         Span::styled("y: oui   n/Échap: non", Style::default().fg(Color::Yellow)),
@@ -332,7 +385,9 @@ fn draw_confirm(frame: &mut Frame, prompt: &str) {
 fn draw_help(frame: &mut Frame, area: Rect) {
     let rect = centered_rect(70, 80, area);
     frame.render_widget(Clear, rect);
-    let block = Block::default().title(" aide — raccourcis ").borders(Borders::ALL);
+    let block = Block::default()
+        .title(" aide — raccourcis ")
+        .borders(Borders::ALL);
     let lines = vec![
         "navigation :  j/k ou ↑/↓  ·  g/G début/fin  ·  Ctrl-d/Ctrl-u page",
         "arbre      :  h/← plier  ·  l/→/Entrée déplier  ·  L armer un lien  ·  Enter (lien armé) applique",
@@ -361,12 +416,17 @@ fn draw_help(frame: &mut Frame, area: Rect) {
 fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) {
     let rect = centered_rect(40, 60, area);
     frame.render_widget(Clear, rect);
-    let block = Block::default().title(" dates (Entrée: choisir, Échap: retour) ").borders(Borders::ALL);
+    let block = Block::default()
+        .title(" dates (Entrée: choisir, Échap: retour) ")
+        .borders(Borders::ALL);
     let list_items: Vec<ListItem> = items.iter().map(|i| ListItem::new(i.clone())).collect();
     let list = List::new(list_items).block(block).highlight_style(
-        Style::default().bg(Color::DarkGray).add_modifier(Modifier::BOLD),
+        Style::default()
+            .bg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
     );
-    let mut state = ListState::default().with_selected(Some(selected.min(items.len().saturating_sub(1))));
+    let mut state =
+        ListState::default().with_selected(Some(selected.min(items.len().saturating_sub(1))));
     frame.render_stateful_widget(list, rect, &mut state);
 }
 
@@ -384,13 +444,19 @@ fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
         .map(|c| ListItem::new(c.label().to_string()))
         .collect();
     let chunks = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(rect);
-    frame.render_widget(Paragraph::new(Line::from(Span::styled(
-        format!(":{query}"),
-        Style::default().fg(Color::Cyan),
-    ))), chunks[0]);
-    let list = List::new(items).block(block).highlight_style(
-        Style::default().bg(Color::DarkGray).add_modifier(Modifier::BOLD),
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            format!(":{query}"),
+            Style::default().fg(Color::Cyan),
+        ))),
+        chunks[0],
     );
-    let mut state = ListState::default().with_selected(Some(selected.min(filtered.len().saturating_sub(1))));
+    let list = List::new(items).block(block).highlight_style(
+        Style::default()
+            .bg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
+    );
+    let mut state =
+        ListState::default().with_selected(Some(selected.min(filtered.len().saturating_sub(1))));
     frame.render_stateful_widget(list, chunks[1], &mut state);
 }

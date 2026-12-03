@@ -62,14 +62,10 @@ pub enum Commands {
     },
     /// List children of the selected node (default: roots); `all` lists every node
     #[command(alias = "list")]
-    Ls {
-        node: Option<String>,
-    },
+    Ls { node: Option<String> },
     /// Search nodes by name (case-insensitive substring)
     #[command(alias = "search")]
-    Find {
-        text: String,
-    },
+    Find { text: String },
     /// Export the tree rooted at node (default: today) as indented lines (issue #36)
     Export {
         #[arg(short = 'i', long = "id-sort")]
@@ -78,13 +74,9 @@ pub enum Commands {
     },
     /// Print the sub-DAG rooted at node (default: today) as an ASCII layered
     /// graph, like upstream's docs/assets/fig2.png
-    Graph {
-        node: Option<String>,
-    },
+    Graph { node: Option<String> },
     /// Print Graphviz DOT for the sub-DAG rooted at node (pipe to `dot -Tpng`)
-    Dot {
-        node: Option<String>,
-    },
+    Dot { node: Option<String> },
     /// Move a node from one parent to another (PR #32, issue #9)
     #[command(alias = "mv")]
     Move {
@@ -93,9 +85,7 @@ pub enum Commands {
         target: String,
     },
     /// Generate shell completions (issue #8)
-    Completions {
-        shell: clap_complete::Shell,
-    },
+    Completions { shell: clap_complete::Shell },
     /// Hot-backup the database with SQLite's online backup API (issue #25)
     Backup {
         /// Destination file (default: <db>.bak)
@@ -105,37 +95,22 @@ pub enum Commands {
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
     /// Mark node(s) as completed
-    Check {
-        nodes: Vec<String>,
-    },
+    Check { nodes: Vec<String> },
     /// Revert node status to inactive
-    Uncheck {
-        nodes: Vec<String>,
-    },
+    Uncheck { nodes: Vec<String> },
     /// Create links from ORIGIN to TARGETS
     Link {
         origin: String,
         targets: Vec<String>,
     },
     /// Remove an existing link between two nodes
-    Unlink {
-        origin: String,
-        target: String,
-    },
+    Unlink { origin: String, target: String },
     /// Rename a node
-    Rename {
-        node: String,
-        name: Vec<String>,
-    },
+    Rename { node: String, name: Vec<String> },
     /// Create an alias
-    Alias {
-        node_id: String,
-        alias: String,
-    },
+    Alias { node_id: String, alias: String },
     /// Remove an alias
-    Unalias {
-        node_id: String,
-    },
+    Unalias { node_id: String },
     /// Remove node(s)
     #[command(alias = "rm")]
     Remove {
@@ -155,9 +130,7 @@ pub enum Commands {
         filename: Option<String>,
     },
     /// Display node information
-    Stat {
-        node: String,
-    },
+    Stat { node: String },
 }
 
 fn color_on() -> bool {
@@ -203,7 +176,12 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
     let today = today();
     match cmd {
         Commands::Tui => unreachable!(),
-        Commands::Add { predecessor, root, alias, name } => {
+        Commands::Add {
+            predecessor,
+            root,
+            alias,
+            name,
+        } => {
             let app = open_app(db)?;
             let name = name.join(" ");
             let alias_label = |id: i64| -> String {
@@ -219,7 +197,14 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
                 let label = alias_label(id);
-                println!("{}", if color { format!("\x1b[36m{label}\x1b[0m") } else { label });
+                println!(
+                    "{}",
+                    if color {
+                        format!("\x1b[36m{label}\x1b[0m")
+                    } else {
+                        label
+                    }
+                );
             } else {
                 let parent = predecessor.unwrap_or_else(|| today.clone());
                 let (id, pid) = match &alias {
@@ -228,11 +213,21 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
                 let child = alias_label(id);
-                let child = if color { format!("\x1b[36m{child}\x1b[0m") } else { child };
+                let child = if color {
+                    format!("\x1b[36m{child}\x1b[0m")
+                } else {
+                    child
+                };
                 println!("({pid}) -> {child}");
             }
         }
-        Commands::Tree { id_sort, unfinished_first, no_checked, progress, node } => {
+        Commands::Tree {
+            id_sort,
+            unfinished_first,
+            no_checked,
+            progress,
+            node,
+        } => {
             let app = open_app(db)?;
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
@@ -260,8 +255,18 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 None => {
                     let mut graphs = app.roots()?;
                     graphs.sort_by(|a, b| {
-                        let an = a.all_ids().first().and_then(|i| a.get(*i)).map(|n| n.name.clone()).unwrap_or_default();
-                        let bn = b.all_ids().first().and_then(|i| b.get(*i)).map(|n| n.name.clone()).unwrap_or_default();
+                        let an = a
+                            .all_ids()
+                            .first()
+                            .and_then(|i| a.get(*i))
+                            .map(|n| n.name.clone())
+                            .unwrap_or_default();
+                        let bn = b
+                            .all_ids()
+                            .first()
+                            .and_then(|i| b.get(*i))
+                            .map(|n| n.name.clone())
+                            .unwrap_or_default();
                         text::natural_cmp(&an, &bn)
                     });
                     for g in graphs {
@@ -272,8 +277,11 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 Some("all") => {
                     // PR #32 / issue #28: list every node, roots marked with '*'
                     let rows = app.all_nodes().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
-                    let root_ids: std::collections::HashSet<i64> =
-                        app.roots()?.iter().filter_map(|g| g.all_ids().first().copied()).collect();
+                    let root_ids: std::collections::HashSet<i64> = app
+                        .roots()?
+                        .iter()
+                        .filter_map(|g| g.all_ids().first().copied())
+                        .collect();
                     for row in rows {
                         let mark = if root_ids.contains(&row.id) { "*" } else { " " };
                         if let Ok(Some(g)) = app.get_graph(&row.id.to_string()) {
@@ -318,7 +326,11 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
             let root = view_root_id(&app, &sel)?;
-            let sort = if id_sort { text::SortMode::Id } else { text::SortMode::Name };
+            let sort = if id_sort {
+                text::SortMode::Id
+            } else {
+                text::SortMode::Name
+            };
             print!("{}", text::export_lines(&g, root, sort));
         }
         Commands::Graph { node } => {
@@ -341,7 +353,11 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let root = view_root_id(&app, &sel)?;
             print!("{}", crate::graphviz::to_dot(&g, root));
         }
-        Commands::Move { node, origin, target } => {
+        Commands::Move {
+            node,
+            origin,
+            target,
+        } => {
             let app = open_app(db)?;
             app.move_node(&node, &origin, &target)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
@@ -360,7 +376,9 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 p.push(".bak");
                 PathBuf::from(p)
             });
-            app.store.backup_to(&dest).map_err(|e| anyhow::anyhow!("{e}"))?;
+            app.store
+                .backup_to(&dest)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("backed up to {}", dest.display());
         }
         Commands::Lsd => {
@@ -396,28 +414,36 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
         }
         Commands::Unlink { origin, target } => {
             let app = open_app(db)?;
-            app.unlink(&origin, &target).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            app.unlink(&origin, &target)
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
         Commands::Rename { node, name } => {
             let app = open_app(db)?;
             let name = name.join(" ");
-            app.rename(&node, &name).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            app.rename(&node, &name)
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
         Commands::Alias { node_id, alias } => {
             let app = open_app(db)?;
             let id: i64 = node_id
                 .parse()
                 .map_err(|_| anyhow::anyhow!("Selector must be an integer"))?;
-            app.set_alias(id, Some(&alias)).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            app.set_alias(id, Some(&alias))
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
         Commands::Unalias { node_id } => {
             let app = open_app(db)?;
             let id: i64 = node_id
                 .parse()
                 .map_err(|_| anyhow::anyhow!("Selector must be an integer"))?;
-            app.set_alias(id, None).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            app.set_alias(id, None)
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Remove { recursive, verbose, nodes } => {
+        Commands::Remove {
+            recursive,
+            verbose,
+            nodes,
+        } => {
             let app = open_app(db)?;
             let mut msgs: Vec<String> = Vec::new();
             let mut errs: Vec<String> = Vec::new();
@@ -443,10 +469,14 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                                         msgs.push(format!("Orphaned: {} ({})", o.name, o.id));
                                     }
                                 }
-                                Err(e) => errs.push(format!("Couldn't remove {sel}: {}", err_msg(&e))),
+                                Err(e) => {
+                                    errs.push(format!("Couldn't remove {sel}: {}", err_msg(&e)))
+                                }
                             }
                         }
-                        Ok(None) => errs.push(format!("Couldn't remove {sel}: Node does not exist")),
+                        Ok(None) => {
+                            errs.push(format!("Couldn't remove {sel}: Node does not exist"))
+                        }
                         Err(e) => errs.push(format!("Couldn't remove {sel}: {}", err_msg(&e))),
                     }
                 }
@@ -460,7 +490,11 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 eprintln!("{e}");
             }
         }
-        Commands::Import { predecessor, root, filename } => {
+        Commands::Import {
+            predecessor,
+            root,
+            filename,
+        } => {
             let app = open_app(db)?;
             let reader: Box<dyn BufRead> = match &filename {
                 None => Box::new(std::io::stdin().lock()),
