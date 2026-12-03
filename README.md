@@ -49,6 +49,8 @@ grit-rs alias ID ALIAS / grit-rs unalias ID
 grit-rs remove [-r] [-v] NŒUD...
 grit-rs import [-p PRED | -r] [FICHIER]   # lignes indentées (défaut: stdin)
 grit-rs export [-i] [NŒUD]          # exporte l'arbre en lignes indentées (inverse d'import, issue #36)
+grit-rs graph [NŒUD]                # sous-DAG en graphe ASCII façon fig2.png (défaut: aujourd'hui)
+grit-rs dot [NŒUD]                  # export Graphviz DOT (pipe vers `dot -Tpng -o fig.png`)
 grit-rs stat NŒUD
 grit-rs completions bash|zsh|fish|powershell|elvish   # autocomplétion shell (issue #8)
 grit-rs backup [DEST]               # sauvegarde à chaud SQLite (défaut: <db>.bak, issue #25)
@@ -89,6 +91,7 @@ tâches par dossier versionnées avec git (issue #10).
 | `v` | voir un nœud (id, date ou alias) |
 | `C` | masquer/afficher les tâches cochées |
 | `O` | changer le tri : nom → id → statut |
+| `w` | **vue graphe** du sous-DAG sélectionné (style fig2.png : boîtes, flèches, liens croisés) ; `j/k` nœud, `←/→/PgUp/PgDn` pan, `espace` check, `Entrée` voir dans l'arbre, `w/Échap` retour |
 | `s`, `/`, `:` | panneau stat, filtre, palette de commandes |
 | `?`, `Échap`, `q` | aide, annuler, quitter |
 

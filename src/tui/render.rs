@@ -34,7 +34,9 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     draw_header(tui, frame, chunks[0]);
 
     let main = chunks[1];
-    if tui.show_stat {
+    if matches!(tui.mode, Mode::Graph { .. }) {
+        draw_graph(tui, frame, main);
+    } else if tui.show_stat {
         let h = Layout::horizontal([Constraint::Percentage(68), Constraint::Percentage(32)]).split(main);
         draw_tree(tui, frame, h[0]);
         draw_stat(tui, frame, h[1]);
@@ -50,7 +52,7 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
         Mode::Help => draw_help(frame, area),
         Mode::Dates { items, selected } => draw_dates(frame, area, items, *selected),
         Mode::Palette { query, selected } => draw_palette(frame, area, query, *selected),
-        Mode::Normal => {}
+        Mode::Normal | Mode::Graph { .. } => {}
     }
 }
 
@@ -161,6 +163,84 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     frame.render_widget(Paragraph::new(visible).block(block), area);
 }
 
+fn cell_style(tui: &Tui, c: &crate::graphviz::Cell, sel: Option<crate::model::NodeId>) -> Style {
+    use crate::model::Status;
+    let mut st = if c.border || c.text != ' ' {
+        let fg = match c.node.map(|id| tui.graph.status(id)) {
+            Some(Status::Completed) => Color::Green,
+            Some(Status::InProgress) => Color::Yellow,
+            _ => Color::Gray,
+        };
+        Style::default().fg(fg)
+    } else {
+        Style::default().fg(Color::DarkGray)
+    };
+    if c.text != ' '
+        && c.node
+            .and_then(|id| tui.graph.get(id))
+            .map(|n| n.is_root())
+            .unwrap_or(false)
+    {
+        st = st.add_modifier(Modifier::BOLD);
+    }
+    if c.node.is_some() && c.node == sel {
+        st = st.bg(Color::DarkGray);
+    }
+    st
+}
+
+fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
+    let Some(layout) = &tui.graph_layout else { return };
+    let (sel, sx, sy) = match tui.mode {
+        Mode::Graph { sel, scroll_x, scroll_y } => (sel, scroll_x, scroll_y),
+        _ => (0, 0, 0),
+    };
+    let block = Block::default()
+        .title(format!(
+            " graphe de ({}) — j/k: nœud  ←/→/PgUp/PgDn: pan  espace: check  Entrée: arbre  w/Échap: retour ",
+            tui.graph_root
+        ))
+        .borders(Borders::ALL);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let sel_id = layout.boxes.get(sel).map(|b| b.id);
+    let mut lines: Vec<Line> = Vec::new();
+    for y in 0..inner.height {
+        let gy = y as usize + sy as usize;
+        let mut spans: Vec<Span> = Vec::new();
+        let mut cur_style = Style::default();
+        let mut cur_text = String::new();
+        if gy < layout.h {
+            for x in 0..inner.width {
+                let gx = x as usize + sx as usize;
+                if gx >= layout.w {
+                    break;
+                }
+                let c = layout.at(gx, gy);
+                let style = cell_style(tui, c, sel_id);
+                if style != cur_style && !cur_text.is_empty() {
+                    spans.push(Span::styled(std::mem::take(&mut cur_text), cur_style));
+                }
+                cur_style = style;
+                let ch = if c.text != ' ' {
+                    c.text
+                } else if c.arrow {
+                    '▶'
+                } else {
+                    crate::graphviz::mask_char(c.mask)
+                };
+                cur_text.push(ch);
+            }
+        }
+        if !cur_text.is_empty() {
+            spans.push(Span::styled(cur_text, cur_style));
+        }
+        lines.push(Line::from(spans));
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
 fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let block = Block::default().title(" stat ").borders(Borders::ALL);
     let mut lines: Vec<Line> = Vec::new();
@@ -204,7 +284,7 @@ fn draw_footer(tui: &Tui, frame: &mut Frame, area: Rect) {
         ));
     }
     let hints = Line::from(Span::styled(
-        " j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter ",
+        " j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter ",
         dim(),
     ));
     frame.render_widget(Paragraph::new(vec![msg_line, hints]), area);
@@ -260,7 +340,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         "édition    :  a enfant  ·  A racine  ·  r renommer  ·  e alias (vide = supprimer)",
         "liens      :  L armer un lien depuis la sélection  ·  u armer un unlink\n           :  m déplacer la sélection vers un autre parent (Entrée sur la cible)",
         "           :  d supprimer  ·  D supprimer récursivement  ·  i importer un fichier",
-        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut",
+        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre",
         "           :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer",
         "divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter",
         "",

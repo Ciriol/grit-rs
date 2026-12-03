@@ -167,6 +167,65 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
             };
             quit
         }
+        Mode::Graph { .. } => {
+            let (mut sel, mut sx, mut sy) = match &tui.mode {
+                Mode::Graph { sel, scroll_x, scroll_y } => (*sel, *scroll_x, *scroll_y),
+                _ => unreachable!(),
+            };
+            let n_boxes = tui.graph_layout.as_ref().map(|l| l.boxes.len()).unwrap_or(0);
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('w') => {
+                    tui.mode = Mode::Normal;
+                }
+                KeyCode::Char('j') | KeyCode::Down => {
+                    if n_boxes > 0 {
+                        sel = (sel + 1).min(n_boxes - 1);
+                    }
+                }
+                KeyCode::Char('k') | KeyCode::Up => sel = sel.saturating_sub(1),
+                KeyCode::Left | KeyCode::Char('h') => sx = sx.saturating_sub(4),
+                KeyCode::Right | KeyCode::Char('l') => sx = sx.saturating_add(4),
+                KeyCode::PageUp => sy = sy.saturating_sub(4),
+                KeyCode::PageDown => sy = sy.saturating_add(4),
+                KeyCode::Enter => {
+                    let id = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id));
+                    tui.mode = Mode::Normal;
+                    if let Some(id) = id {
+                        tui.set_view(&id.to_string());
+                    }
+                }
+                KeyCode::Char(' ') | KeyCode::Char('x') => {
+                    let id = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id));
+                    if let Some(id) = id {
+                        let st = tui.graph.status(id);
+                        let r = if st == crate::model::Status::Completed {
+                            tui.app.uncheck(&id.to_string())
+                        } else {
+                            tui.app.check(&id.to_string())
+                        };
+                        match r {
+                            Ok(()) => {
+                                tui.reload();
+                                tui.refresh_graph();
+                                sel = sel.min(n_boxes.saturating_sub(1));
+                            }
+                            Err(e) => tui.error(e.to_string()),
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if matches!(tui.mode, Mode::Graph { .. }) {
+                tui.mode = Mode::Graph { sel, scroll_x: sx, scroll_y: sy };
+            }
+            false
+        }
         Mode::Normal => handle_normal(tui, key),
     }
 }
@@ -239,6 +298,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         }
         PalCmd::HideCompleted => tui.toggle_hide_completed(),
         PalCmd::SortMode => tui.cycle_sort_mode(),
+        PalCmd::GraphView => tui.enter_graph(),
         PalCmd::Delete => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
@@ -378,6 +438,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
         }
         KeyCode::Char('C') => tui.toggle_hide_completed(),
         KeyCode::Char('O') => tui.cycle_sort_mode(),
+        KeyCode::Char('w') => tui.enter_graph(),
         KeyCode::Char('u') => {
             if let Some(id) = tui.selected_id() {
                 tui.arm(Armed::Unlink(id));
@@ -683,6 +744,48 @@ mod tests {
         let date2 = g.root_ids()[0];
         assert_eq!(g.get(lid).unwrap().parents, vec![date2]);
         let _ = gid;
+    }
+
+    #[test]
+    fn graph_view() {
+        let mut tui = tui_with_data();
+        // select the date root (row 0) and open the graph view
+        tui.selected = 0;
+        handle_key(&mut tui, key('w'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        let lay = tui.graph_layout.as_ref().unwrap();
+        assert!(lay.boxes.len() >= 6); // date + 3 tasks + groceries + 2 children
+        // navigate between nodes
+        handle_key(&mut tui, key('j'));
+        assert!(matches!(&tui.mode, Mode::Graph { sel, .. } if *sel == 1));
+        handle_key(&mut tui, key('k'));
+        assert!(matches!(&tui.mode, Mode::Graph { sel, .. } if *sel == 0));
+        // check the selected node from the graph view
+        handle_key(&mut tui, key(' '));
+        let id = tui.graph_selected_id().unwrap();
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert_eq!(g.status(id), crate::model::Status::Completed);
+        // Enter goes back to the tree rooted at the selected node
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        assert_eq!(tui.view, id.to_string());
+        // w then Esc returns to normal tree view
+        handle_key(&mut tui, key('w'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+    }
+
+    #[test]
+    fn graph_view_renders() {
+        let mut tui = tui_with_data();
+        tui.enter_graph();
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("2020-11-10"), "{content}");
+        assert!(content.contains("Get groceries"), "{content}");
     }
 
     #[test]

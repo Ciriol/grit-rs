@@ -290,3 +290,24 @@ fn completions_and_backup() {
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap();
     assert!(n >= 2);
 }
+
+#[test]
+fn graph_and_dot_commands() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "-a", "book", "Book"]).assert().success();
+    grit(&db).args(["add", "-p", "book", "Ch 1"]).assert().success();
+    grit(&db).args(["add", "-p", "book", "Ch 2"]).assert().success();
+    // ASCII layered graph
+    let out = grit(&db).args(["graph", "book"]).assert().success();
+    let g = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(g.contains("Book (1:book)"), "graph:\n{g}");
+    assert!(g.contains("Ch 1"), "graph:\n{g}");
+    assert!(g.contains('▶'), "graph:\n{g}");
+    assert!(g.contains('╭'), "graph:\n{g}");
+    // DOT export
+    let out = grit(&db).args(["dot", "book"]).assert().success();
+    let dot = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(dot.contains("digraph grit {"), "dot:\n{dot}");
+    assert!(dot.contains("rankdir=LR"), "dot:\n{dot}");
+    assert!(dot.contains("\"1\" -> \"2\";"), "dot:\n{dot}");
+}

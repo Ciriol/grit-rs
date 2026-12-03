@@ -76,6 +76,15 @@ pub enum Commands {
         id_sort: bool,
         node: Option<String>,
     },
+    /// Print the sub-DAG rooted at node (default: today) as an ASCII layered
+    /// graph, like upstream's docs/assets/fig2.png
+    Graph {
+        node: Option<String>,
+    },
+    /// Print Graphviz DOT for the sub-DAG rooted at node (pipe to `dot -Tpng`)
+    Dot {
+        node: Option<String>,
+    },
     /// Move a node from one parent to another (PR #32, issue #9)
     #[command(alias = "mv")]
     Move {
@@ -311,6 +320,26 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let root = view_root_id(&app, &sel)?;
             let sort = if id_sort { text::SortMode::Id } else { text::SortMode::Name };
             print!("{}", text::export_lines(&g, root, sort));
+        }
+        Commands::Graph { node } => {
+            let app = open_app(db)?;
+            let sel = node.unwrap_or_else(|| today.clone());
+            let g = app
+                .get_graph(&sel)
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+            let root = view_root_id(&app, &sel)?;
+            print!("{}", crate::graphviz::layout(&g, root).render());
+        }
+        Commands::Dot { node } => {
+            let app = open_app(db)?;
+            let sel = node.unwrap_or_else(|| today.clone());
+            let g = app
+                .get_graph(&sel)
+                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+            let root = view_root_id(&app, &sel)?;
+            print!("{}", crate::graphviz::to_dot(&g, root));
         }
         Commands::Move { node, origin, target } => {
             let app = open_app(db)?;

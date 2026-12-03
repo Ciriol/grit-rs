@@ -7,6 +7,7 @@
 
 pub mod app;
 pub mod cli;
+pub mod graphviz;
 pub mod model;
 pub mod store;
 pub mod text;

@@ -69,6 +69,7 @@ pub enum PalCmd {
     Move,
     HideCompleted,
     SortMode,
+    GraphView,
     Delete,
     DeleteRecursive,
     Import,
@@ -96,6 +97,7 @@ impl PalCmd {
             PalCmd::Move => "move selected to new parent (m)",
             PalCmd::HideCompleted => "toggle hide completed (C)",
             PalCmd::SortMode => "cycle sort mode: name/id/status (O)",
+            PalCmd::GraphView => "graph view of selection (w)",
             PalCmd::Delete => "delete (d)",
             PalCmd::DeleteRecursive => "delete recursive (D)",
             PalCmd::Import => "import file (i)",
@@ -123,6 +125,7 @@ impl PalCmd {
             PalCmd::Move,
             PalCmd::HideCompleted,
             PalCmd::SortMode,
+            PalCmd::GraphView,
             PalCmd::Delete,
             PalCmd::DeleteRecursive,
             PalCmd::Import,
@@ -141,6 +144,8 @@ impl PalCmd {
 #[derive(Debug, Clone)]
 pub enum Mode {
     Normal,
+    /// Layered digraph view (fig2-style) of `graph_root`'s sub-DAG.
+    Graph { sel: usize, scroll_x: u16, scroll_y: u16 },
     Input(InputState),
     Confirm(ConfirmState),
     Help,
@@ -170,6 +175,8 @@ pub struct Tui {
     pub armed: Option<Armed>,
     pub sort_mode: SortMode,
     pub hide_completed: bool,
+    pub graph_layout: Option<crate::graphviz::Layout>,
+    pub graph_root: NodeId,
 }
 
 impl Tui {
@@ -190,6 +197,8 @@ impl Tui {
             armed: None,
             sort_mode: SortMode::Name,
             hide_completed: false,
+            graph_layout: None,
+            graph_root: 0,
         };
         tui.reload();
         tui
@@ -570,6 +579,36 @@ impl Tui {
                 self.reload();
             }
             Err(e) => self.error(Self::err_text(&e)),
+        }
+    }
+
+    /// Enters the graph view for the currently selected node (or the view root).
+    pub fn enter_graph(&mut self) {
+        let root = self.selected_id().unwrap_or(self.view_id);
+        if self.graph.get(root).is_none() {
+            self.error("node does not exist");
+            return;
+        }
+        self.graph_root = root;
+        self.graph_layout = Some(crate::graphviz::layout(&self.graph, root));
+        self.mode = Mode::Graph { sel: 0, scroll_x: 0, scroll_y: 0 };
+        self.info(format!("vue graphe de ({root}) — w/Échap: retour, Entrée: voir dans l'arbre"));
+    }
+
+    pub fn graph_selected_id(&self) -> Option<NodeId> {
+        match &self.mode {
+            Mode::Graph { sel, .. } => self
+                .graph_layout
+                .as_ref()
+                .and_then(|l| l.boxes.get(*sel).map(|b| b.id)),
+            _ => None,
+        }
+    }
+
+    /// Rebuilds the graph layout after a mutation.
+    pub fn refresh_graph(&mut self) {
+        if self.graph_layout.is_some() {
+            self.graph_layout = Some(crate::graphviz::layout(&self.graph, self.graph_root));
         }
     }
 
