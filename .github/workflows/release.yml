@@ -53,10 +53,10 @@ jobs:
           cp README.md LICENSE "dist/${name}/"
           cd dist
           case "${{ matrix.os }}" in
-            windows-latest) tar -a -c -f "../${name}.zip" "${name}" ;;
-            *) tar czf "../${name}.tar.gz" "${name}" ;;
+            windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
+            *) tar czf "${name}.tar.gz" "${name}" ;;
           esac
-          ls -la ..
+          ls -la .
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-${{ matrix.target }}
