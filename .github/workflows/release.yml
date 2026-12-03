@@ -60,7 +60,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-${{ matrix.target }}
-          path: dist/grit-rs-*.tar.gz, dist/grit-rs-*.zip
+          if-no-files-found: error
+          path: |
+            dist/grit-rs-*.tar.gz
+            dist/grit-rs-*.zip
 
   release:
     name: GitHub release
@@ -76,7 +79,9 @@ jobs:
         run: ls -la artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/grit-rs-*.tar.gz,artifacts/grit-rs-*.zip
+          files: |
+            artifacts/**/*.tar.gz
+            artifacts/**/*.zip
           generate_release_notes: true
           make_latest: true
 
