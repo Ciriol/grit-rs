@@ -1,0 +1,292 @@
+//! End-to-end tests of the CLI against a temporary database.
+
+use assert_cmd::Command;
+use tempfile::TempDir;
+
+fn grit(db: &TempDir) -> Command {
+    let mut cmd = Command::cargo_bin("grit-rs").unwrap();
+    cmd.arg("--db").arg(db.path().join("graph.db"));
+    cmd
+}
+
+#[test]
+fn add_tree_check_flow() {
+    let db = TempDir::new().unwrap();
+
+    // add three tasks under today's date node
+    for name in ["Take out the trash", "Do the laundry", "Call Dad"] {
+        let out = grit(&db).args(["add", name]).assert().success();
+        let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+        assert!(stdout.contains("->"), "stdout: {stdout}");
+    }
+
+    // default `tree` shows today's date node with 3 children
+    let out = grit(&db).arg("tree").assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Call Dad"), "stdout:\n{stdout}");
+    assert!(stdout.contains("├──"), "stdout:\n{stdout}");
+    assert!(stdout.contains("└──"), "stdout:\n{stdout}");
+
+    // lsd lists the date node
+    let out = grit(&db).arg("lsd").assert().success();
+    let lsd = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(lsd.contains("[ ]"), "lsd:\n{lsd}");
+
+    // grab the id of "Take out the trash" via tree output
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let id_line = tree.lines().find(|l| l.contains("Take out the trash")).unwrap().to_string();
+    let id: String = id_line
+        .split('(')
+        .nth(1)
+        .and_then(|s| s.split(')').next())
+        .unwrap()
+        .to_string();
+    let out = grit(&db).args(["check", &id]).assert().success();
+    drop(out);
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("[x] Take out the trash"), "tree:\n{tree}");
+    assert!(tree.contains("[~]"), "tree:\n{tree}"); // date node in progress
+
+    // uncheck reverts
+    grit(&db).args(["uncheck", &id]).assert().success();
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("[ ] Take out the trash"), "tree:\n{tree}");
+}
+
+#[test]
+fn subtasks_and_stat() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "Get groceries"]).assert().success();
+    // find id of "Get groceries"
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let gid = tree
+        .lines()
+        .find(|l| l.contains("Get groceries"))
+        .unwrap()
+        .split('(')
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap()
+        .to_string();
+    for name in ["Bread", "Milk", "Eggs"] {
+        grit(&db).args(["add", "-p", &gid, name]).assert().success();
+    }
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("├──[ ] Bread"), "tree:\n{tree}");
+    assert!(tree.contains("└──[ ] Milk"), "tree:\n{tree}");
+
+    let out = grit(&db).args(["stat", &gid]).assert().success();
+    let stat = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stat.contains("Children: 3"), "stat:\n{stat}");
+    assert!(stat.contains("Status: inactive (0/3)"), "stat:\n{stat}");
+
+    // check the parent -> whole branch completed
+    grit(&db).args(["check", &gid]).assert().success();
+    let out = grit(&db).args(["tree", &gid]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("[x] Get groceries"), "tree:\n{tree}");
+    assert!(!tree.contains("[ ]"), "tree:\n{tree}");
+}
+
+#[test]
+fn roots_alias_link_and_remove() {
+    let db = TempDir::new().unwrap();
+    let out = grit(&db).args(["add", "-r", "Textbooks"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let root_id = stdout.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+
+    grit(&db).args(["alias", &root_id, "textbooks"]).assert().success();
+    let out = grit(&db).args(["add", "-r", "Higher Algebra"]).assert().success();
+    let alg = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let alg_id = alg.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+
+    // link textbooks -> algebra, then ls textbooks shows it
+    grit(&db).args(["link", "textbooks", &alg_id]).assert().success();
+    let out = grit(&db).args(["ls", "textbooks"]).assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(ls.contains("Higher Algebra ("), "ls:\n{ls}");
+    assert!(!ls.contains(":textbooks"), "ls:\n{ls}");
+
+    // ls with no args lists roots (date nodes excluded)
+    let out = grit(&db).arg("ls").assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(ls.contains("Textbooks"), "ls:\n{ls}");
+    assert!(!ls.contains("Higher Algebra"), "ls:\n{ls}");
+
+    // cycle is rejected
+    let _ = grit(&db).args(["link", &alg_id, "textbooks"]).assert(); // error goes to stderr, exit 0 per-target
+    let out = grit(&db).args(["ls", "textbooks"]).assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(!ls.contains("Textbooks"), "ls:\n{ls}");
+
+    // unlink then remove
+    grit(&db).args(["unlink", "textbooks", &alg_id]).assert().success();
+    grit(&db).args(["remove", "-v", &root_id]).assert().success();
+    let out = grit(&db).arg("ls").assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(!ls.contains("Textbooks"), "ls:\n{ls}");
+}
+
+#[test]
+fn import_from_stdin() {
+    let db = TempDir::new().unwrap();
+    let mut cmd = grit(&db);
+    cmd.args(["import", "-p", "2020-11-10"])
+        .write_stdin("Book\n\tChapter 1\n\t\tRead\n\tChapter 2\n")
+        .assert()
+        .success();
+    let out = grit(&db).args(["tree", "2020-11-10"]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("Book"), "tree:\n{tree}");
+    assert!(tree.contains("Chapter 1"), "tree:\n{tree}");
+    assert!(tree.contains("Read"), "tree:\n{tree}");
+    assert!(!tree.contains("Imported"), "tree:\n{tree}");
+}
+
+#[test]
+fn db_schema_is_upstream_compatible() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "hello"]).assert().success();
+    // The file must be a SQLite DB with user_version = 1 and the two tables.
+    let path = db.path().join("graph.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(v, 1);
+    let n: i64 = conn
+        .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
+        .unwrap();
+    assert!(n >= 2); // date node + task
+}
+
+fn node_id_of(_db: &TempDir, tree_out: &str, name: &str) -> String {
+    tree_out
+        .lines()
+        .find(|l| l.contains(name))
+        .unwrap()
+        .split('(')
+        .nth(1)
+        .unwrap()
+        .split(')')
+        .next()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn move_ls_all_find() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "Projet"]).assert().success();
+    let out = grit(&db).arg("ls").assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let proj = node_id_of(&db, &ls, "Projet");
+
+    grit(&db).args(["add", "tache A"]).assert().success();
+    grit(&db).args(["add", "tache B"]).assert().success();
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let a = node_id_of(&db, &tree, "tache A");
+    let b = node_id_of(&db, &tree, "tache B");
+    let date = node_id_of(&db, &tree, "20"); // the date node line
+
+    // move tache A from the date node to Projet
+    grit(&db).args(["move", &a, &date, &proj]).assert().success();
+    let out = grit(&db).args(["ls", &proj]).assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(ls.contains("tache A"), "ls:\n{ls}");
+
+    // ls all lists every node with roots marked '*'
+    let out = grit(&db).args(["ls", "all"]).assert().success();
+    let all = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(all.contains("*") && all.contains("tache B") && all.contains("Projet"), "all:\n{all}");
+
+    // find searches by name, case-insensitive
+    let out = grit(&db).args(["find", "TACHE"]).assert().success();
+    let found = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(found.contains("tache A") && found.contains("tache B"), "find:\n{found}");
+    drop(b);
+}
+
+#[test]
+fn export_then_import_roundtrip() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "Courses"]).assert().success();
+    let out = grit(&db).arg("ls").assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let courses = node_id_of(&db, &ls, "Courses");
+    grit(&db).args(["add", "-p", &courses, "Lait"]).assert().success();
+    grit(&db).args(["add", "-p", &courses, "Pain"]).assert().success();
+
+    let out = grit(&db).args(["export", &courses]).assert().success();
+    let exported = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert_eq!(exported, "Courses\n\tLait\n\tPain\n");
+
+    // re-import under a new root in another db
+    let db2 = TempDir::new().unwrap();
+    let mut cmd = grit(&db2);
+    cmd.args(["import", "-r"]).write_stdin(exported.into_bytes()).assert().success();
+    let out = grit(&db2).args(["ls"]).assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(ls.contains("Courses"), "ls:\n{ls}");
+    let courses2 = node_id_of(&db2, &ls, "Courses");
+    let out = grit(&db2).args(["ls", &courses2]).assert().success();
+    let ls = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(ls.contains("Lait") && ls.contains("Pain"), "ls:\n{ls}");
+}
+
+#[test]
+fn tree_flags_and_add_alias() {
+    let db = TempDir::new().unwrap();
+    let out = grit(&db).args(["add", "-a", "t1", "zz first"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains(":t1"), "stdout: {stdout}");
+    grit(&db).args(["add", "aa second"]).assert().success();
+    grit(&db).args(["add", "mm third"]).assert().success();
+
+    // default: natural name sort
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let pos = |t: &str, n: &str| t.find(n).unwrap();
+    assert!(pos(&tree, "aa second") < pos(&tree, "mm third") && pos(&tree, "mm third") < pos(&tree, "zz first"));
+
+    // -i: id sort (creation order)
+    let out = grit(&db).args(["tree", "-i"]).assert().success();
+    let tree_i = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(pos(&tree_i, "zz first") < pos(&tree_i, "aa second") && pos(&tree_i, "aa second") < pos(&tree_i, "mm third"), "tree -i:\n{tree_i}");
+
+    // check one and use -C to hide it, --progress to prune
+    let out = grit(&db).arg("tree").assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    let id = node_id_of(&db, &tree, "mm third");
+    grit(&db).args(["check", &id]).assert().success();
+    let out = grit(&db).args(["tree", "-C"]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(!tree.contains("mm third"), "tree -C:\n{tree}");
+    assert!(tree.contains("aa second"));
+}
+
+#[test]
+fn completions_and_backup() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "x"]).assert().success();
+    for shell in ["bash", "zsh", "fish"] {
+        let out = grit(&db).args(["completions", shell]).assert().success();
+        let s = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+        assert!(s.contains("grit-rs"), "shell {shell}: {s:.80}");
+    }
+    let out = grit(&db).arg("backup").assert().success();
+    let s = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(s.contains("backed up to"), "stdout: {s}");
+    let bak = db.path().join("graph.db.bak");
+    assert!(bak.exists());
+    // the backup is a valid, readable copy
+    let conn = rusqlite::Connection::open(&bak).unwrap();
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap();
+    assert!(n >= 2);
+}

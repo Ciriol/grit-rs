@@ -1,0 +1,842 @@
+//! SQLite storage layer. The schema is identical to the Go original's
+//! `graph.db` (`PRAGMA user_version = 1`), so databases are interchangeable
+//! with climech/grit.
+
+use std::collections::{HashSet, VecDeque};
+use std::path::Path;
+
+use chrono::Local;
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::model::{is_date_name, Graph, LinkError, Node, NodeId, TreeSpec};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeRow {
+    pub id: NodeId,
+    pub name: String,
+    pub alias: Option<String>,
+    pub created: i64,
+    pub completed: Option<i64>,
+}
+
+impl From<NodeRow> for Node {
+    fn from(r: NodeRow) -> Node {
+        Node {
+            id: r.id,
+            name: r.name,
+            alias: r.alias,
+            created: r.created,
+            completed: r.completed,
+            parents: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error(transparent)]
+    Sql(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error("node does not exist: {0}")]
+    NodeNotFound(NodeId),
+    #[error("link does not exist: {0} -> {1}")]
+    LinkNotFound(NodeId, NodeId),
+    #[error("parent does not exist")]
+    ParentNotFound,
+    #[error("alias already exists")]
+    AliasExists,
+    #[error("invalid link: {0}")]
+    Link(#[from] LinkError),
+    #[error("corrupt database: {0}")]
+    Corrupt(String),
+    #[error("database version {0} is not supported by this version of grit-rs")]
+    UnsupportedVersion(i64),
+    #[error("invalid name: {0}")]
+    InvalidName(String),
+}
+
+pub struct Store {
+    conn: Connection,
+}
+
+fn row_to_node_row(row: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
+    Ok(NodeRow {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        alias: row.get(2)?,
+        created: row.get(3)?,
+        completed: row.get(4)?,
+    })
+}
+
+const NODE_COLS: &str = "node_id, node_name, node_alias, node_created, node_completed";
+
+fn create_tree_rec(conn: &Connection, spec: &TreeSpec, parent: Option<NodeId>) -> Result<NodeId, StoreError> {
+    let id = Store::create_node_c(conn, &spec.name, parent)?;
+    for c in &spec.children {
+        create_tree_rec(conn, c, Some(id))?;
+    }
+    Ok(id)
+}
+
+fn node_to_row(n: &Node) -> NodeRow {
+    NodeRow {
+        id: n.id,
+        name: n.name.clone(),
+        alias: n.alias.clone(),
+        created: n.created,
+        completed: n.completed,
+    }
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let conn = Connection::open(path)?;
+        Self::init_conn(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self, StoreError> {
+        Self::init_conn(Connection::open_in_memory()?)
+    }
+
+    fn init_conn(conn: Connection) -> Result<Self, StoreError> {
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let store = Store { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
+    fn migrate(&self) -> Result<(), StoreError> {
+        let v: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if v < 0 {
+            return Err(StoreError::Corrupt("negative user_version".into()));
+        }
+        if v > 1 {
+            return Err(StoreError::UnsupportedVersion(v));
+        }
+        if v == 0 {
+            self.conn.execute_batch(
+                "CREATE TABLE nodes (
+                    node_id INTEGER PRIMARY KEY,
+                    node_name VARCHAR(100) NOT NULL,
+                    node_alias VARCHAR(100) DEFAULT NULL,
+                    node_created INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+                    node_completed INTEGER DEFAULT NULL,
+                    UNIQUE(node_alias)
+                );
+                CREATE TABLE links (
+                    link_id INTEGER PRIMARY KEY,
+                    origin_id INTEGER NOT NULL,
+                    dest_id INTEGER NOT NULL,
+                    FOREIGN KEY (origin_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+                    FOREIGN KEY (dest_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+                    CHECK(origin_id != dest_id),
+                    UNIQUE(origin_id, dest_id)
+                );
+                PRAGMA user_version = 1;",
+            )?;
+        }
+        Ok(())
+    }
+
+    // ----- reads -----
+
+    fn node_row_c(conn: &Connection, id: NodeId) -> Result<Option<NodeRow>, StoreError> {
+        Ok(conn
+            .query_row(
+                &format!("SELECT {NODE_COLS} FROM nodes WHERE node_id = ?1"),
+                params![id],
+                row_to_node_row,
+            )
+            .optional()?)
+    }
+
+    pub fn get_node(&self, id: NodeId) -> Result<Option<NodeRow>, StoreError> {
+        Self::node_row_c(&self.conn, id)
+    }
+
+    pub fn get_node_by_name(&self, name: &str) -> Result<Option<NodeRow>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {NODE_COLS} FROM nodes WHERE node_name = ?1"),
+                params![name],
+                row_to_node_row,
+            )
+            .optional()?)
+    }
+
+    pub fn get_node_by_alias(&self, alias: &str) -> Result<Option<NodeRow>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {NODE_COLS} FROM nodes WHERE node_alias = ?1"),
+                params![alias],
+                row_to_node_row,
+            )
+            .optional()?)
+    }
+
+    pub fn get_roots(&self) -> Result<Vec<NodeRow>, StoreError> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {NODE_COLS} FROM nodes
+             WHERE NOT EXISTS(SELECT 1 FROM links WHERE dest_id = node_id)
+             ORDER BY node_id"
+        ))?;
+        let rows = stmt.query_map([], row_to_node_row)?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    fn parent_rows_c(conn: &Connection, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.origin_id = n.node_id WHERE l.dest_id = ?1"
+        ))?;
+        let rows = stmt.query_map(params![id], row_to_node_row)?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    fn child_rows_c(conn: &Connection, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.dest_id = n.node_id WHERE l.origin_id = ?1"
+        ))?;
+        let rows = stmt.query_map(params![id], row_to_node_row)?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Builds the whole connected component of `id` as an in-memory multitree
+    /// via BFS over links in both directions (like the Go `getGraph`).
+    fn graph_c(conn: &Connection, id: NodeId) -> Result<Option<Graph>, StoreError> {
+        let Some(row) = Self::node_row_c(conn, id)? else {
+            return Ok(None);
+        };
+        let mut graph = Graph::new();
+        graph.add_node(row.into());
+        let mut queue: VecDeque<NodeId> = VecDeque::from([id]);
+        let mut visited: HashSet<NodeId> = HashSet::from([id]);
+        while let Some(cur) = queue.pop_front() {
+            for p in Self::parent_rows_c(conn, cur)? {
+                let pid = p.id;
+                if visited.insert(pid) {
+                    graph.add_node(p.into());
+                    queue.push_back(pid);
+                }
+                if !graph.has_child(pid, cur) {
+                    graph
+                        .link(pid, cur)
+                        .map_err(|e| StoreError::Corrupt(format!("invalid link {pid}->{cur}: {e}")))?;
+                }
+            }
+            for c in Self::child_rows_c(conn, cur)? {
+                let cid = c.id;
+                if visited.insert(cid) {
+                    graph.add_node(c.into());
+                    queue.push_back(cid);
+                }
+                if !graph.has_child(cur, cid) {
+                    graph
+                        .link(cur, cid)
+                        .map_err(|e| StoreError::Corrupt(format!("invalid link {cur}->{cid}: {e}")))?;
+                }
+            }
+        }
+        for n in graph.nodes.values_mut() {
+            n.children.sort_unstable();
+            n.parents.sort_unstable();
+        }
+        Ok(Some(graph))
+    }
+
+    pub fn get_graph(&self, id: NodeId) -> Result<Option<Graph>, StoreError> {
+        Self::graph_c(&self.conn, id)
+    }
+
+    // ----- writes -----
+
+    fn apply_backprop_c(conn: &Connection, start: NodeId) -> Result<(), StoreError> {
+        let mut g = Self::graph_c(conn, start)?.ok_or(StoreError::NodeNotFound(start))?;
+        for (id, val) in g.backprop(start) {
+            conn.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![val, id],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn create_link_c(conn: &Connection, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        let mut g = Self::graph_c(conn, origin)?.ok_or(StoreError::NodeNotFound(origin))?;
+        if !g.nodes.contains_key(&dest) {
+            let g2 = Self::graph_c(conn, dest)?.ok_or(StoreError::NodeNotFound(dest))?;
+            for (_, n) in g2.nodes {
+                g.add_node(n);
+            }
+        }
+        g.link(origin, dest)?;
+        conn.execute(
+            "INSERT INTO links (origin_id, dest_id) VALUES (?1, ?2)",
+            params![origin, dest],
+        )?;
+        Self::apply_backprop_c(conn, origin)?;
+        Ok(())
+    }
+
+    fn create_node_c(conn: &Connection, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+        conn.execute("INSERT INTO nodes (node_name) VALUES (?1)", params![name])?;
+        let id = conn.last_insert_rowid();
+        if let Some(p) = parent_id {
+            if Self::node_row_c(conn, p)?.is_none() {
+                return Err(StoreError::ParentNotFound);
+            }
+            Self::create_link_c(conn, p, id)?;
+        }
+        Ok(id)
+    }
+
+    /// Creates a node (optionally linked to a parent). Transactional.
+    pub fn create_node(&self, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let id = Self::create_node_c(&tx, name, parent_id)?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    fn date_node_id_c(conn: &Connection, date: &str) -> Result<NodeId, StoreError> {
+        if !is_date_name(date) {
+            return Err(StoreError::InvalidName(format!("invalid date node name: {date}")));
+        }
+        if let Some(row) = conn
+            .query_row(
+                &format!("SELECT {NODE_COLS} FROM nodes WHERE node_name = ?1"),
+                params![date],
+                row_to_node_row,
+            )
+            .optional()?
+        {
+            return Ok(row.id);
+        }
+        Self::create_node_c(conn, date, None)
+    }
+
+    /// Creates a node as a child of the given date node, creating the date
+    /// node first if needed.
+    pub fn create_child_of_date_node(&self, date: &str, name: &str) -> Result<NodeId, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let date_id = Self::date_node_id_c(&tx, date)?;
+        let id = Self::create_node_c(&tx, name, Some(date_id))?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn create_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        Self::create_link_c(&tx, origin, dest)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn create_link_from_date_node(&self, date: &str, dest: NodeId) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let date_id = Self::date_node_id_c(&tx, date)?;
+        Self::create_link_c(&tx, date_id, dest)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Creates a whole tree (used by `import`). Transactional.
+    pub fn create_tree(&self, spec: &TreeSpec, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let id = create_tree_rec(&tx, spec, parent_id)?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn create_tree_as_child_of_date_node(&self, date: &str, spec: &TreeSpec) -> Result<NodeId, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let date_id = Self::date_node_id_c(&tx, date)?;
+        let id = create_tree_rec(&tx, spec, Some(date_id))?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Marks the node (and all its descendants) completed, or reverts them
+    /// to inactive, then propagates the change upward. Transactional.
+    pub fn set_checked(&self, id: NodeId, check: bool) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
+        let now = check.then(|| Local::now().timestamp());
+        let mut targets = vec![id];
+        targets.extend(g.descendant_ids(id));
+        for t in targets {
+            tx.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![now, t],
+            )?;
+            if let Some(n) = g.get_mut(t) {
+                n.completed = now;
+            }
+        }
+        for (uid, val) in g.backprop(id) {
+            tx.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![val, uid],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn rename_node(&self, id: NodeId, name: &str) -> Result<(), StoreError> {
+        let n = self.conn.execute(
+            "UPDATE nodes SET node_name = ?1 WHERE node_id = ?2",
+            params![name, id],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NodeNotFound(id));
+        }
+        Ok(())
+    }
+
+    pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), StoreError> {
+        let r = self.conn.execute(
+            "UPDATE nodes SET node_alias = ?1 WHERE node_id = ?2",
+            params![alias, id],
+        );
+        match r {
+            Ok(0) => Err(StoreError::NodeNotFound(id)),
+            Ok(_) => Ok(()),
+            Err(e) => {
+                if let rusqlite::Error::SqliteFailure(ext, _) = &e {
+                    if ext.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE {
+                        return Err(StoreError::AliasExists);
+                    }
+                }
+                Err(e.into())
+            }
+        }
+    }
+
+    /// Deletes a single node, auto-deletes its emptied date-node parents and
+    /// propagates status upward. Returns the orphaned children.
+    pub fn delete_node(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
+        let node = g.get(id).unwrap().clone();
+        tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
+        // Auto-delete any empty date nodes among the parents.
+        for &p in &node.parents {
+            let Some(pn) = g.get(p) else { continue };
+            if is_date_name(&pn.name) && pn.children.len() == 1 {
+                tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
+            }
+        }
+        for (uid, val) in g.backprop(id) {
+            tx.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![val, uid],
+            )?;
+        }
+        tx.commit()?;
+        Ok(node
+            .children
+            .iter()
+            .filter_map(|&c| Self::node_row_c(&self.conn, c).ok().flatten())
+            .collect())
+    }
+
+    /// Deletes the node and all descendants that have a single parent.
+    /// Multi-parent descendants survive (unlinked). Returns deleted rows.
+    pub fn delete_node_recursive(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
+        let mut deleted = vec![g.get(id).unwrap().clone()];
+        tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
+        for d in g.descendant_ids(id) {
+            let dn = g.get(d).unwrap();
+            if dn.parents.len() == 1 {
+                tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![d])?;
+                deleted.push(dn.clone());
+            }
+        }
+        // Auto-delete emptied date-node parents of the removed root.
+        for &p in &g.get(id).unwrap().parents {
+            if let Some(pn) = g.get(p) {
+                if is_date_name(&pn.name) && pn.children.len() == 1 {
+                    tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
+                }
+            }
+        }
+        for (uid, val) in g.backprop(id) {
+            tx.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![val, uid],
+            )?;
+        }
+        tx.commit()?;
+        Ok(deleted.iter().map(node_to_row).collect())
+    }
+
+    /// All nodes in the database, ordered by id.
+    pub fn all_nodes(&self) -> Result<Vec<NodeRow>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("SELECT {NODE_COLS} FROM nodes ORDER BY node_id"))?;
+        let rows = stmt.query_map([], row_to_node_row)?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Case-insensitive substring search on node names.
+    pub fn find_nodes(&self, pattern: &str) -> Result<Vec<NodeRow>, StoreError> {
+        let pat = format!("%{}%", pattern.to_lowercase());
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT {NODE_COLS} FROM nodes WHERE lower(node_name) LIKE ?1 ORDER BY node_id"
+        ))?;
+        let rows = stmt.query_map(params![pat], row_to_node_row)?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Atomically moves the link `origin -> node` to `target -> node`
+    /// (upstream PR #32 `move`): validates the new link first, then swaps.
+    /// `target_date`, if given, is a not-yet-existing date node to create.
+    pub fn move_node_link(
+        &self,
+        node: NodeId,
+        origin: NodeId,
+        target: NodeId,
+        target_date: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut g = Self::graph_c(&tx, node)?.ok_or(StoreError::NodeNotFound(node))?;
+        if !g.has_child(origin, node) {
+            return Err(StoreError::LinkNotFound(origin, node));
+        }
+        // resolve/create the target
+        let target_id = match target_date {
+            Some(date) => Self::date_node_id_c(&tx, date)?,
+            None => {
+                if Self::node_row_c(&tx, target)?.is_none() {
+                    return Err(StoreError::NodeNotFound(target));
+                }
+                target
+            }
+        };
+        // Validate the new edge on the graph WITH the old link still present
+        // (otherwise a cycle detached from every root would go unnoticed).
+        if !g.nodes.contains_key(&target_id) {
+            let g2 = Self::graph_c(&tx, target_id)?.ok_or(StoreError::NodeNotFound(target_id))?;
+            for (_, n) in g2.nodes {
+                g.add_node(n);
+            }
+        }
+        if target_id == origin {
+            // moving to the same parent: no-op
+            tx.commit()?;
+            return Ok(());
+        }
+        if let Err(e) = g.validate_new_link(target_id, node) {
+            return Err(StoreError::Link(e));
+        }
+        g.unlink(origin, node).map_err(StoreError::Link)?;
+        // apply: remove old link, maybe delete emptied date origin, add new link
+        tx.execute(
+            "DELETE FROM links WHERE origin_id = ?1 AND dest_id = ?2",
+            params![origin, node],
+        )?;
+        let origin_is_date = g.get(origin).map(|n| is_date_name(&n.name)).unwrap_or(false);
+        if origin_is_date && g.get(origin).map(|n| n.children.is_empty()).unwrap_or(false) {
+            tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
+        }
+        tx.execute(
+            "INSERT INTO links (origin_id, dest_id) VALUES (?1, ?2)",
+            params![target_id, node],
+        )?;
+        g.link(target_id, node).map_err(StoreError::Link)?;
+        for (uid, val) in g.backprop(node) {
+            tx.execute(
+                "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                params![val, uid],
+            )?;
+        }
+        // backprop from the old origin as well (its status may change); if the
+        // origin was a date node that got deleted, graph_c returns None
+        if !origin_is_date {
+            if let Some(mut g2) = Self::graph_c(&tx, origin)? {
+                for (uid, val) in g2.backprop(origin) {
+                    tx.execute(
+                        "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                        params![val, uid],
+                    )?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Hot backup of the database to `dest` using SQLite's online backup API
+    /// (upstream issue #25). Safe while the DB is in use.
+    pub fn backup_to(&self, dest: &Path) -> Result<(), StoreError> {
+        let mut dest_conn = Connection::open(dest)?;
+        let backup = rusqlite::backup::Backup::new(&self.conn, &mut dest_conn)?;
+        backup.run_to_completion(5, std::time::Duration::from_millis(100), None)?;
+        Ok(())
+    }
+
+    /// Removes a link; auto-deletes the origin date node if it becomes empty.
+    pub fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        let tx = self.conn.unchecked_transaction()?;
+        let n = tx.execute(
+            "DELETE FROM links WHERE origin_id = ?1 AND dest_id = ?2",
+            params![origin, dest],
+        )?;
+        if n == 0 {
+            return Err(StoreError::LinkNotFound(origin, dest));
+        }
+        let mut g = Self::graph_c(&tx, origin)?.ok_or(StoreError::NodeNotFound(origin))?;
+        let is_date = g.get(origin).map(|n| is_date_name(&n.name)).unwrap_or(false);
+        let childless = g.get(origin).map(|n| n.children.is_empty()).unwrap_or(false);
+        if is_date && childless {
+            tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
+        } else {
+            for (uid, val) in g.backprop(origin) {
+                tx.execute(
+                    "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                    params![val, uid],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::is_date_name;
+
+    fn store() -> Store {
+        Store::open_in_memory().unwrap()
+    }
+
+    #[test]
+    fn schema_compatible_with_upstream() {
+        let s = store();
+        let v: i64 = s.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 1);
+        let tables: Vec<String> = s
+            .conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tables, vec!["links", "nodes"]);
+    }
+
+    #[test]
+    fn create_and_check_propagates() {
+        let s = store();
+        let d = s.create_child_of_date_node("2020-11-10", "task a").unwrap();
+        let date = s.get_node_by_name("2020-11-10").unwrap().unwrap();
+        assert!(is_date_name(&date.name));
+        let b = s.create_node("task b", Some(date.id)).unwrap();
+        let c = s.create_node("task c", Some(d)).unwrap();
+
+        // graph: date -> a -> c, date -> b
+        let g = s.get_graph(date.id).unwrap().unwrap();
+        assert_eq!(g.status(date.id), crate::model::Status::Inactive);
+        assert_eq!(g.status(d), crate::model::Status::Inactive);
+
+        s.set_checked(c, true).unwrap();
+        let g = s.get_graph(date.id).unwrap().unwrap();
+        assert_eq!(g.status(c), crate::model::Status::Completed);
+        // d's only child is c -> d becomes completed too (all children done)
+        assert_eq!(g.status(d), crate::model::Status::Completed);
+        // but the date node still has open child b -> in progress
+        assert_eq!(g.status(date.id), crate::model::Status::InProgress);
+
+        s.set_checked(d, true).unwrap(); // checks d and c
+        s.set_checked(b, true).unwrap();
+        let g = s.get_graph(date.id).unwrap().unwrap();
+        assert_eq!(g.status(date.id), crate::model::Status::Completed);
+
+        s.set_checked(d, false).unwrap(); // unchecks d and c
+        let g = s.get_graph(date.id).unwrap().unwrap();
+        assert_eq!(g.status(d), crate::model::Status::Inactive);
+        assert_eq!(g.status(date.id), crate::model::Status::InProgress); // b still done
+    }
+
+    #[test]
+    fn date_node_auto_deleted_when_emptied() {
+        let s = store();
+        let a = s.create_child_of_date_node("2020-11-10", "only task").unwrap();
+        assert!(s.get_node_by_name("2020-11-10").unwrap().is_some());
+        s.delete_node(a).unwrap();
+        assert!(s.get_node_by_name("2020-11-10").unwrap().is_none());
+    }
+
+    #[test]
+    fn link_validation() {
+        let s = store();
+        let a = s.create_node("a", None).unwrap();
+        let b = s.create_node("b", None).unwrap();
+        let c = s.create_node("c", None).unwrap();
+        s.create_link(a, b).unwrap();
+        s.create_link(b, c).unwrap();
+        assert!(matches!(s.create_link(c, a), Err(StoreError::Link(LinkError::Cycle))));
+        let d = s.create_node("d", None).unwrap();
+        s.create_link(a, d).unwrap();
+        // a->b->c and a->d->c would be a diamond
+        assert!(matches!(s.create_link(d, c), Err(StoreError::Link(LinkError::Diamond))));
+        // duplicate
+        assert!(matches!(s.create_link(a, b), Err(StoreError::Link(LinkError::AlreadyExists))));
+        // cannot unroot date node
+        let date = s.create_child_of_date_node("2020-11-10", "x").unwrap();
+        let date_id = s.get_node_by_name("2020-11-10").unwrap().unwrap().id;
+        assert!(matches!(
+            s.create_link(date, date_id),
+            Err(StoreError::Link(LinkError::CannotUnrootDateNode))
+        ));
+    }
+
+    #[test]
+    fn delete_recursive_keeps_multi_parent_nodes() {
+        let s = store();
+        let root = s.create_node("root", None).unwrap();
+        let child = s.create_node("child", Some(root)).unwrap();
+        let shared = s.create_node("shared", Some(child)).unwrap();
+        let other = s.create_node("other", None).unwrap();
+        s.create_link(other, shared).unwrap(); // shared has 2 parents
+
+        let deleted = s.delete_node_recursive(root).unwrap();
+        let ids: Vec<NodeId> = deleted.iter().map(|d| d.id).collect();
+        assert!(ids.contains(&root) && ids.contains(&child));
+        assert!(!ids.contains(&shared));
+        assert!(s.get_node(shared).unwrap().is_some());
+        // shared now rooted under `other` only
+        let g = s.get_graph(other).unwrap().unwrap();
+        assert_eq!(g.get(shared).unwrap().parents, vec![other]);
+    }
+
+    #[test]
+    fn delete_link_empties_date_node() {
+        let s = store();
+        let a = s.create_child_of_date_node("2020-11-10", "t").unwrap();
+        let date_id = s.get_node_by_name("2020-11-10").unwrap().unwrap().id;
+        s.delete_link(date_id, a).unwrap();
+        assert!(s.get_node_by_name("2020-11-10").unwrap().is_none());
+        assert!(s.get_node(a).unwrap().is_some()); // child survives as root
+    }
+
+    #[test]
+    fn alias_unique() {
+        let s = store();
+        let a = s.create_node("a", None).unwrap();
+        let b = s.create_node("b", None).unwrap();
+        s.set_alias(a, Some("txt")).unwrap();
+        assert!(matches!(s.set_alias(b, Some("txt")), Err(StoreError::AliasExists)));
+        s.set_alias(a, None).unwrap();
+        assert!(s.get_node_by_alias("txt").unwrap().is_none());
+    }
+
+    #[test]
+    fn create_tree_import() {
+        let s = store();
+        let spec = TreeSpec {
+            name: "book".into(),
+            children: vec![
+                TreeSpec { name: "ch1".into(), children: vec![TreeSpec::new("read"), TreeSpec::new("ex")] },
+                TreeSpec::new("ch2"),
+            ],
+        };
+        let root = s.create_tree(&spec, None).unwrap();
+        let g = s.get_graph(root).unwrap().unwrap();
+        assert_eq!(g.descendant_ids(root).len(), 4);
+        assert_eq!(spec.count(), 5);
+    }
+}
+
+#[cfg(test)]
+mod tests2 {
+    use super::*;
+
+    #[test]
+    fn all_and_find() {
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_node("Buy milk", None).unwrap();
+        let b = s.create_node("Buy bread", None).unwrap();
+        s.create_node("Read book", Some(a)).unwrap();
+        let all = s.all_nodes().unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].id, a.min(b));
+        let found = s.find_nodes("buy").unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(s.find_nodes("zzz").unwrap().is_empty());
+    }
+
+    #[test]
+    fn move_node_link_basic() {
+        let s = Store::open_in_memory().unwrap();
+        let date = s.create_child_of_date_node("2020-11-10", "task").unwrap();
+        let date_id = s.get_node_by_name("2020-11-10").unwrap().unwrap().id;
+        let other = s.create_node("other", None).unwrap();
+        s.move_node_link(date, date_id, other, None).unwrap();
+        let g = s.get_graph(other).unwrap().unwrap();
+        assert!(g.get(date).unwrap().parents.contains(&other));
+        assert!(!g.get(date).unwrap().parents.contains(&date_id));
+        // date node emptied -> auto-deleted
+        assert!(s.get_node(date_id).unwrap().is_none());
+    }
+
+    #[test]
+    fn move_node_link_to_date_and_cycle_rejected() {
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_node("a", None).unwrap();
+        let b = s.create_node("b", Some(a)).unwrap();
+        let c = s.create_node("c", Some(b)).unwrap();
+        let r = s.create_node("r", None).unwrap();
+        // moving b under its own descendant c (b->c still present) = cycle: rejected
+        assert!(matches!(
+            s.move_node_link(b, a, c, None),
+            Err(StoreError::Link(LinkError::Cycle))
+        ));
+        // ...and nothing changed
+        let g = s.get_graph(a).unwrap().unwrap();
+        assert!(g.get(b).unwrap().parents.contains(&a));
+        assert!(g.get(c).unwrap().parents.contains(&b));
+        // move c from b to the unrelated root r: valid cross-parent move
+        s.move_node_link(c, b, r, None).unwrap();
+        let g = s.get_graph(r).unwrap().unwrap();
+        assert_eq!(g.get(c).unwrap().parents, vec![r]);
+        // move to another date
+        s.move_node_link(c, r, 0, Some("2020-11-11")).unwrap();
+        let d2 = s.get_node_by_name("2020-11-11").unwrap().unwrap();
+        let g = s.get_graph(d2.id).unwrap().unwrap();
+        assert_eq!(g.get(c).unwrap().parents, vec![d2.id]);
+    }
+
+    #[test]
+    fn backup_to_copies_db() {
+        let s = Store::open_in_memory().unwrap();
+        // in-memory can't be backed up to a file meaningfully via path? it can: source is memory, dest file
+        s.create_node("hello", None).unwrap();
+        let dir = std::env::temp_dir().join(format!("gritrs-backup-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("bak.db");
+        s.backup_to(&dest).unwrap();
+        let check = Connection::open(&dest).unwrap();
+        let n: i64 = check.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+        let v: i64 = check.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

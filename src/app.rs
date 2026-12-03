@@ -1,0 +1,531 @@
+//! Business logic layer, mirroring the Go `app` package: selectors
+//! (id / date / alias), node operations and tree import.
+
+use std::io::BufRead;
+use std::path::{Path, PathBuf};
+
+use crate::model::{
+    is_date_name, validate_node_alias, validate_node_name, Graph, Node, NodeId, TreeSpec,
+};
+use crate::store::{NodeRow, Store, StoreError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("{0}")]
+    InvalidSelector(String),
+    #[error("{0}")]
+    InvalidName(String),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// A parsed selector: either a concrete node id, or a well-formed date that
+/// doesn't exist in the DB yet (a "mock" date node, id 0 in the Go original).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resolved {
+    Id(NodeId),
+    MockDate(String),
+}
+
+pub struct App {
+    pub store: Store,
+}
+
+impl App {
+    pub fn open(path: &Path) -> Result<Self, AppError> {
+        Ok(App {
+            store: Store::open(path)?,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn open_in_memory() -> Result<Self, AppError> {
+        Ok(App {
+            store: Store::open_in_memory()?,
+        })
+    }
+
+    /// Default database location, identical to the Go original:
+    /// `$XDG_CONFIG_HOME/grit/graph.db` (i.e. `~/.config/grit/graph.db`).
+    /// `XDG_CONFIG_HOME` is honored explicitly when set, on every platform
+    /// (upstream issue #18: on macOS the Go configdir ignores it).
+    pub fn default_path() -> PathBuf {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            if !xdg.is_empty() {
+                return PathBuf::from(xdg).join("grit").join("graph.db");
+            }
+        }
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("grit")
+            .join("graph.db")
+    }
+
+    // ----- selectors -----
+
+    pub fn resolve(&self, selector: &str) -> Result<Resolved, AppError> {
+        // Positive integer -> node id.
+        if let Ok(id) = selector.parse::<i64>() {
+            if id > 0 {
+                return Ok(Resolved::Id(id));
+            }
+            return Err(AppError::InvalidSelector("invalid selector".into()));
+        }
+        // Date -> existing date node, or mock d-node.
+        if is_date_name(selector) {
+            if let Some(row) = self.store.get_node_by_name(selector)? {
+                return Ok(Resolved::Id(row.id));
+            }
+            return Ok(Resolved::MockDate(selector.to_string()));
+        }
+        // Alias.
+        if validate_node_alias(selector).is_ok() {
+            if let Some(row) = self.store.get_node_by_alias(selector)? {
+                return Ok(Resolved::Id(row.id));
+            }
+            return Ok(Resolved::Id(0)); // well-formed but not found
+        }
+        Err(AppError::InvalidSelector(format!(
+            "invalid selector: {selector}"
+        )))
+    }
+
+    fn resolve_id(&self, selector: &str) -> Result<NodeId, AppError> {
+        match self.resolve(selector)? {
+            Resolved::Id(id) if id > 0 => Ok(id),
+            Resolved::Id(_) => Err(AppError::NotFound("node does not exist".into())),
+            Resolved::MockDate(_) => Err(AppError::NotFound("node does not exist".into())),
+        }
+    }
+
+    fn validate_new_name(name: &str) -> Result<(), AppError> {
+        validate_node_name(name).map_err(AppError::InvalidName)?;
+        if is_date_name(name) {
+            return Err(AppError::InvalidName(format!("{name} is a reserved name")));
+        }
+        Ok(())
+    }
+
+    // ----- node operations -----
+
+    /// Creates a root node, returns its id.
+    pub fn add_root(&self, name: &str) -> Result<NodeId, AppError> {
+        Self::validate_new_name(name)?;
+        Ok(self.store.create_node(name, None)?)
+    }
+
+    /// Creates a root node and sets its alias (PR #32 `add -a ALIAS`).
+    pub fn add_root_with_alias(&self, name: &str, alias: &str) -> Result<NodeId, AppError> {
+        let id = self.add_root(name)?;
+        self.set_alias(id, Some(alias))?;
+        Ok(id)
+    }
+
+    /// Creates a node under `parent` and sets its alias (PR #32 `add -a`).
+    pub fn add_child_with_alias(
+        &self,
+        name: &str,
+        parent: &str,
+        alias: &str,
+    ) -> Result<(NodeId, NodeId), AppError> {
+        let (id, pid) = self.add_child(name, parent)?;
+        self.set_alias(id, Some(alias))?;
+        Ok((id, pid))
+    }
+
+    /// Creates a node under the given parent selector. Returns
+    /// (child id, parent id).
+    pub fn add_child(&self, name: &str, parent: &str) -> Result<(NodeId, NodeId), AppError> {
+        Self::validate_new_name(name)?;
+        match self.resolve(parent)? {
+            Resolved::MockDate(date) => {
+                let id = self.store.create_child_of_date_node(&date, name)?;
+                let pid = self
+                    .store
+                    .get_node_by_name(&date)?
+                    .map(|r| r.id)
+                    .unwrap_or(0);
+                Ok((id, pid))
+            }
+            Resolved::Id(0) => Err(AppError::NotFound("parent does not exist".into())),
+            Resolved::Id(pid) => {
+                if self.store.get_node(pid)?.is_none() {
+                    return Err(AppError::NotFound("parent does not exist".into()));
+                }
+                let id = self.store.create_node(name, Some(pid))?;
+                Ok((id, pid))
+            }
+        }
+    }
+
+    fn validate_tree(spec: &TreeSpec) -> Result<(), AppError> {
+        Self::validate_new_name(&spec.name)?;
+        for c in &spec.children {
+            Self::validate_tree(c)?;
+        }
+        Ok(())
+    }
+
+    pub fn add_root_tree(&self, spec: &TreeSpec) -> Result<NodeId, AppError> {
+        Self::validate_tree(spec)?;
+        Ok(self.store.create_tree(spec, None)?)
+    }
+
+    pub fn add_child_tree(&self, spec: &TreeSpec, parent: &str) -> Result<NodeId, AppError> {
+        Self::validate_tree(spec)?;
+        match self.resolve(parent)? {
+            Resolved::MockDate(date) => Ok(self.store.create_tree_as_child_of_date_node(&date, spec)?),
+            Resolved::Id(0) => Err(AppError::NotFound("parent does not exist".into())),
+            Resolved::Id(pid) => {
+                if self.store.get_node(pid)?.is_none() {
+                    return Err(AppError::NotFound("parent does not exist".into()));
+                }
+                Ok(self.store.create_tree(spec, Some(pid))?)
+            }
+        }
+    }
+
+    pub fn rename(&self, selector: &str, name: &str) -> Result<(), AppError> {
+        if is_date_name(name) {
+            return Err(AppError::Forbidden("date nodes cannot be renamed".into()));
+        }
+        let id = self.resolve_id(selector)?;
+        Self::validate_new_name(name)?;
+        if let Some(row) = self.store.get_node(id)? {
+            if is_date_name(&row.name) {
+                return Err(AppError::Forbidden("date nodes cannot be renamed".into()));
+            }
+        }
+        Ok(self.store.rename_node(id, name)?)
+    }
+
+    /// Returns the connected-component graph of the selected node, or a
+    /// single-node mock graph for a not-yet-existing date.
+    pub fn get_graph(&self, selector: &str) -> Result<Option<Graph>, AppError> {
+        match self.resolve(selector)? {
+            Resolved::Id(0) => Ok(None),
+            Resolved::MockDate(date) => {
+                let mut g = Graph::new();
+                g.add_node(Node::new(0, date));
+                Ok(Some(g))
+            }
+            Resolved::Id(id) => Ok(self.store.get_graph(id)?),
+        }
+    }
+
+    pub fn link(&self, origin: &str, dest: &str) -> Result<(), AppError> {
+        let dest_id = match self.resolve(dest)? {
+            Resolved::Id(id) if id > 0 => id,
+            _ => return Err(AppError::NotFound("link target does not exist".into())),
+        };
+        match self.resolve(origin)? {
+            Resolved::MockDate(date) => Ok(self.store.create_link_from_date_node(&date, dest_id)?),
+            Resolved::Id(0) => Err(AppError::NotFound("link origin does not exist".into())),
+            Resolved::Id(origin_id) => Ok(self.store.create_link(origin_id, dest_id)?),
+        }
+    }
+
+    pub fn unlink(&self, origin: &str, dest: &str) -> Result<(), AppError> {
+        let origin_id = self.resolve_id(origin)?;
+        let dest_id = self.resolve_id(dest)?;
+        if origin_id == 0 || dest_id == 0 {
+            return Err(AppError::NotFound("link does not exist".into()));
+        }
+        Ok(self.store.delete_link(origin_id, dest_id)?)
+    }
+
+    /// Moves a node from one parent to another: removes `origin -> node` and
+    /// creates `target -> node`, atomically, with multitree validation
+    /// (upstream PR #32 `move NODE ORIGIN TARGET`, issue #9). `target` may be
+    /// a date (the date node is created if needed).
+    pub fn move_node(&self, node: &str, origin: &str, target: &str) -> Result<(), AppError> {
+        let node_id = self.resolve_id(node)?;
+        let origin_id = self.resolve_id(origin)?;
+        match self.resolve(target)? {
+            Resolved::MockDate(d) => Ok(self.store.move_node_link(node_id, origin_id, 0, Some(&d))?),
+            Resolved::Id(0) => Err(AppError::NotFound("target does not exist".into())),
+            Resolved::Id(t) => Ok(self.store.move_node_link(node_id, origin_id, t, None)?),
+        }
+    }
+
+    /// All nodes in the DB (upstream PR #32 `ls all`, issue #28).
+    pub fn all_nodes(&self) -> Result<Vec<NodeRow>, AppError> {
+        Ok(self.store.all_nodes()?)
+    }
+
+    /// Case-insensitive name search (issue #6 search half).
+    pub fn find(&self, pattern: &str) -> Result<Vec<NodeRow>, AppError> {
+        Ok(self.store.find_nodes(pattern)?)
+    }
+
+    pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), AppError> {
+        match self.store.set_alias(id, alias) {
+            Err(StoreError::AliasExists) => Err(AppError::Forbidden("alias already exists".into())),
+            other => Ok(other?),
+        }
+    }
+
+    /// Deletes a node; returns the orphaned children.
+    pub fn remove_node(&self, selector: &str) -> Result<Vec<NodeRow>, AppError> {
+        let id = self.resolve_id(selector)?;
+        Ok(self.store.delete_node(id)?)
+    }
+
+    pub fn remove_node_recursive(&self, selector: &str) -> Result<Vec<NodeRow>, AppError> {
+        let id = self.resolve_id(selector)?;
+        Ok(self.store.delete_node_recursive(id)?)
+    }
+
+    pub fn check(&self, selector: &str) -> Result<(), AppError> {
+        let id = self.resolve_id(selector)?;
+        Ok(self.store.set_checked(id, true)?)
+    }
+
+    pub fn uncheck(&self, selector: &str) -> Result<(), AppError> {
+        let id = self.resolve_id(selector)?;
+        Ok(self.store.set_checked(id, false)?)
+    }
+
+    /// Root nodes excluding date nodes, each as a full graph (accurate status).
+    pub fn roots(&self) -> Result<Vec<Graph>, AppError> {
+        let mut out = Vec::new();
+        for row in self.store.get_roots()? {
+            if !is_date_name(&row.name) {
+                if let Some(g) = self.store.get_graph(row.id)? {
+                    out.push(g);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// All date nodes, each as a full graph.
+    pub fn date_nodes(&self) -> Result<Vec<Graph>, AppError> {
+        let mut out = Vec::new();
+        for row in self.store.get_roots()? {
+            if is_date_name(&row.name) {
+                if let Some(g) = self.store.get_graph(row.id)? {
+                    out.push(g);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    // ----- import -----
+
+    /// Parses tab/space-indented lines into trees (Go `ImportTrees`).
+    pub fn import_trees(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
+        parse_import(reader)
+    }
+}
+
+/// Parses indented lines into a list of root `TreeSpec`s. Indentation is
+/// counted in leading tabs/spaces; a line becomes a child of the nearest
+/// previous line with a strictly smaller indent.
+pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
+    let mut arena: Vec<TreeSpec> = Vec::new();
+    let mut parent_of: Vec<Option<usize>> = Vec::new();
+    let mut root_idx: Vec<usize> = Vec::new();
+    let mut stack: Vec<(usize, usize)> = Vec::new(); // (indent, arena index)
+
+    for (i, line) in reader.lines().enumerate() {
+        let line = line.map_err(|e| AppError::InvalidName(format!("read error: {e}")))?;
+        let indent = line.chars().take_while(|c| *c == '\t' || *c == ' ').count();
+        let name = line.trim_start_matches(['\t', ' ']);
+        if name.is_empty() {
+            continue;
+        }
+        validate_node_name(name)
+            .map_err(|e| AppError::InvalidName(format!("line {}: {e}", i + 1)))?;
+        if is_date_name(name) {
+            return Err(AppError::InvalidName(format!(
+                "line {}: {name} is a reserved name",
+                i + 1
+            )));
+        }
+        while stack.last().map(|&(ind, _)| ind >= indent).unwrap_or(false) {
+            stack.pop();
+        }
+        let idx = arena.len();
+        arena.push(TreeSpec::new(name));
+        parent_of.push(stack.last().map(|&(_, p)| p));
+        stack.push((indent, idx));
+    }
+
+    // children always have a higher arena index than their parent
+    let mut children_of: Vec<Vec<usize>> = vec![Vec::new(); arena.len()];
+    for (i, parent) in parent_of.iter().enumerate() {
+        match parent {
+            Some(p) => children_of[*p].push(i),
+            None => root_idx.push(i),
+        }
+    }
+    fn build(idx: usize, arena: &[TreeSpec], children_of: &[Vec<usize>]) -> TreeSpec {
+        TreeSpec {
+            name: arena[idx].name.clone(),
+            children: children_of[idx].iter().map(|&c| build(c, arena, children_of)).collect(),
+        }
+    }
+    Ok(root_idx.iter().map(|&i| build(i, &arena, &children_of)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn app() -> App {
+        App::open_in_memory().unwrap()
+    }
+
+    #[test]
+    fn selectors() {
+        let a = app();
+        let id = a.add_root("my root").unwrap();
+        a.set_alias(id, Some("rooty")).unwrap();
+        assert_eq!(a.resolve(&id.to_string()).unwrap(), Resolved::Id(id));
+        assert_eq!(a.resolve("rooty").unwrap(), Resolved::Id(id));
+        assert_eq!(a.resolve("2020-11-10").unwrap(), Resolved::MockDate("2020-11-10".into()));
+        let d = a.add_child("today task", "2020-11-10").unwrap();
+        assert_eq!(a.resolve("2020-11-10").unwrap(), Resolved::Id(d.1));
+        // well-formed alias that doesn't exist resolves to id 0 (not found later)
+        assert_eq!(a.resolve("nope").unwrap(), Resolved::Id(0));
+        assert!(matches!(a.resolve("0"), Err(AppError::InvalidSelector(_))));
+    }
+
+    #[test]
+    fn add_check_link_flow() {
+        let a = app();
+        let (t1, date_id) = a.add_child("Take out the trash", "2020-11-10").unwrap();
+        let (groceries, _) = a.add_child("Get groceries", "2020-11-10").unwrap();
+        let (bread, _) = a.add_child("Bread", &groceries.to_string()).unwrap();
+        a.check(&t1.to_string()).unwrap();
+        let g = a.get_graph("2020-11-10").unwrap().unwrap();
+        assert_eq!(g.status(t1), crate::model::Status::Completed);
+        assert_eq!(g.status(date_id), crate::model::Status::InProgress);
+        // cross-link bread under a separate root (multi-parent, no diamond:
+        // the two parents live under different roots)
+        let proj = a.add_root("project").unwrap();
+        a.link(&proj.to_string(), &bread.to_string()).unwrap();
+        let g = a.get_graph(&proj.to_string()).unwrap().unwrap();
+        assert_eq!(g.get(bread).unwrap().parents.len(), 2);
+        // checking proj completes its descendant bread
+        a.check(&proj.to_string()).unwrap();
+        let g = a.get_graph(&groceries.to_string()).unwrap().unwrap();
+        assert_eq!(g.status(bread), crate::model::Status::Completed);
+        assert_eq!(g.status(groceries), crate::model::Status::InProgress);
+        a.uncheck(&proj.to_string()).unwrap();
+        let g = a.get_graph(&groceries.to_string()).unwrap().unwrap();
+        assert_eq!(g.status(bread), crate::model::Status::Inactive);
+    }
+
+    #[test]
+    fn rename_guards() {
+        let a = app();
+        let id = a.add_root("x").unwrap();
+        a.rename(&id.to_string(), "y").unwrap();
+        assert!(matches!(
+            a.rename(&id.to_string(), "2020-11-10"),
+            Err(AppError::Forbidden(_))
+        ));
+        assert!(matches!(
+            a.rename(&id.to_string(), ""),
+            Err(AppError::InvalidName(_))
+        ));
+    }
+
+    #[test]
+    fn roots_and_date_nodes() {
+        let a = app();
+        a.add_root("project").unwrap();
+        a.add_child("task", "2020-11-10").unwrap();
+        let roots = a.roots().unwrap();
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].get(1).unwrap().name, "project");
+        let dates = a.date_nodes().unwrap();
+        assert_eq!(dates.len(), 1);
+        assert_eq!(dates[0].get(2).unwrap().name, "2020-11-10");
+    }
+
+    #[test]
+    fn import_parsing() {
+        let input = "Book\n\tChapter 1\n\t\tRead\n\t\tExercises\n\tChapter 2\nOther\n";
+        let trees = parse_import(Cursor::new(input)).unwrap();
+        assert_eq!(trees.len(), 2);
+        assert_eq!(trees[0].name, "Book");
+        assert_eq!(trees[0].children.len(), 2);
+        assert_eq!(trees[0].children[0].name, "Chapter 1");
+        assert_eq!(trees[0].children[0].children.len(), 2);
+        assert_eq!(trees[1].name, "Other");
+        assert_eq!(trees[0].count(), 5);
+
+        let bad = parse_import(Cursor::new("2020-11-10\n"));
+        assert!(bad.is_err());
+    }
+
+    #[test]
+    fn remove_node_orphans() {
+        let a = app();
+        let (parent, _) = a.add_child("parent", "2020-11-10").unwrap();
+        let (child, _) = a.add_child("child", &parent.to_string()).unwrap();
+        let orphans = a.remove_node(&parent.to_string()).unwrap();
+        assert_eq!(orphans.len(), 1);
+        assert_eq!(orphans[0].id, child);
+        assert!(a.store.get_node(parent).unwrap().is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests2 {
+    use super::*;
+
+    #[test]
+    fn add_with_alias() {
+        let a = App::open_in_memory().unwrap();
+        let id = a.add_root_with_alias("Book", "book").unwrap();
+        assert_eq!(a.resolve("book").unwrap(), Resolved::Id(id));
+        let (cid, _) = a.add_child_with_alias("Chapter", &id.to_string(), "ch").unwrap();
+        assert_eq!(a.resolve("ch").unwrap(), Resolved::Id(cid));
+        // duplicate alias rejected
+        assert!(matches!(
+            a.add_root_with_alias("Other", "book"),
+            Err(AppError::Forbidden(_))
+        ));
+    }
+
+    #[test]
+    fn move_node_flow() {
+        let a = App::open_in_memory().unwrap();
+        let (t, date_id) = a.add_child("task", "2020-11-10").unwrap();
+        let proj = a.add_root("proj").unwrap();
+        a.move_node(&t.to_string(), &date_id.to_string(), &proj.to_string()).unwrap();
+        let g = a.get_graph(&proj.to_string()).unwrap().unwrap();
+        assert_eq!(g.get(t).unwrap().parents, vec![proj]);
+        // date node emptied and auto-deleted
+        assert!(a.store.get_node(date_id).unwrap().is_none());
+        // move to another date
+        a.move_node(&t.to_string(), &proj.to_string(), "2020-11-12").unwrap();
+        let g = a.get_graph("2020-11-12").unwrap().unwrap();
+        let d = g.root_ids()[0];
+        assert_eq!(g.get(t).unwrap().parents, vec![d]);
+        // moving under own descendant is a cycle -> error
+        let (sub, _) = a.add_child("sub", &t.to_string()).unwrap();
+        assert!(a.move_node(&t.to_string(), &d.to_string(), &sub.to_string()).is_err());
+    }
+
+    #[test]
+    fn all_and_find() {
+        let a = App::open_in_memory().unwrap();
+        a.add_root("Alpha").unwrap();
+        a.add_child("beta task", "2020-11-10").unwrap();
+        assert_eq!(a.all_nodes().unwrap().len(), 3); // root + date + task
+        let found = a.find("TASK").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "beta task");
+    }
+}

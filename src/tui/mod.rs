@@ -1,0 +1,693 @@
+//! Interactive TUI (ratatui + crossterm).
+
+pub mod render;
+pub mod state;
+
+use std::io;
+use std::path::Path;
+use std::time::Duration;
+
+use crossterm::event::{poll, read, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::backend::CrosstermBackend;
+use ratatui::Terminal;
+
+use crate::app::App;
+use crate::model::today;
+use state::{Armed, ConfirmAction, ConfirmState, InputAction, InputState, Mode, PalCmd, Tui};
+
+pub fn run(db: &Path) -> anyhow::Result<()> {
+    let app = App::open(db)?;
+    let mut tui = Tui::new(app, today());
+    tui.info("bienvenue dans grit-rs — ? pour l'aide");
+
+    ratatui::init();
+    let backend = CrosstermBackend::new(io::stdout());
+    let mut terminal = Terminal::new(backend)?;
+    let res = event_loop(&mut tui, &mut terminal);
+    ratatui::restore();
+    res
+}
+
+fn event_loop(tui: &mut Tui, terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> anyhow::Result<()> {
+    loop {
+        terminal.draw(|f| render::draw(tui, f))?;
+        if !poll(Duration::from_millis(500))? {
+            continue;
+        }
+        match read()? {
+            Event::Key(key) if key.kind == KeyEventKind::Press => {
+                if handle_key(tui, key) {
+                    break;
+                }
+            }
+            Event::Resize(..) => {}
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Returns true when the user asked to quit.
+fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
+    match &mut tui.mode {
+        Mode::Input(_) => {
+            // clone to appease the borrow checker when submitting
+            let mut st = match &tui.mode {
+                Mode::Input(s) => s.clone(),
+                _ => unreachable!(),
+            };
+            match key.code {
+                KeyCode::Esc => tui.mode = Mode::Normal,
+                KeyCode::Enter => tui.do_input(&st),
+                KeyCode::Backspace => {
+                    st.buf.pop();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::Char(c) => {
+                    st.buf.push(c);
+                    tui.mode = Mode::Input(st);
+                }
+                _ => tui.mode = Mode::Input(st),
+            }
+            false
+        }
+        Mode::Confirm(_) => {
+            let action = match &tui.mode {
+                Mode::Confirm(s) => s.action,
+                _ => unreachable!(),
+            };
+            match key.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') => {
+                    tui.mode = Mode::Normal;
+                    tui.do_confirm(action);
+                }
+                _ => tui.mode = Mode::Normal,
+            }
+            false
+        }
+        Mode::Help => {
+            tui.mode = Mode::Normal;
+            false
+        }
+        Mode::Dates { .. } => {
+            let (items, mut selected) = match &tui.mode {
+                Mode::Dates { items, selected } => (items.clone(), *selected),
+                _ => unreachable!(),
+            };
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('q') => tui.mode = Mode::Normal,
+                KeyCode::Char('j') | KeyCode::Down => {
+                    if selected + 1 < items.len() {
+                        selected += 1;
+                    }
+                    tui.mode = Mode::Dates { items, selected };
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    selected = selected.saturating_sub(1);
+                    tui.mode = Mode::Dates { items, selected };
+                }
+                KeyCode::Enter => {
+                    if let Some(d) = items.get(selected) {
+                        let d = d.clone();
+                        tui.mode = Mode::Normal;
+                        tui.set_view(&d);
+                    }
+                }
+                _ => tui.mode = Mode::Dates { items, selected },
+            }
+            false
+        }
+        Mode::Palette { .. } => {
+            let (mut query, mut selected) = match &tui.mode {
+                Mode::Palette { query, selected } => (query.clone(), *selected),
+                _ => unreachable!(),
+            };
+            let quit = match key.code {
+                KeyCode::Esc => {
+                    tui.mode = Mode::Normal;
+                    false
+                }
+                KeyCode::Enter => {
+                    let cmd = PalCmd::all()
+                        .iter()
+                        .filter(|c| c.label().to_lowercase().contains(&query.to_lowercase()))
+                        .nth(selected)
+                        .copied();
+                    tui.mode = Mode::Normal;
+                    if let Some(cmd) = cmd {
+                        run_palette_cmd(tui, cmd)
+                    } else {
+                        false
+                    }
+                }
+                KeyCode::Backspace => {
+                    query.pop();
+                    tui.mode = Mode::Palette { query, selected: 0 };
+                    false
+                }
+                KeyCode::Char(c) => {
+                    query.push(c);
+                    tui.mode = Mode::Palette { query, selected: 0 };
+                    false
+                }
+                KeyCode::Down => {
+                    selected += 1;
+                    tui.mode = Mode::Palette { query, selected };
+                    false
+                }
+                KeyCode::Up => {
+                    selected = selected.saturating_sub(1);
+                    tui.mode = Mode::Palette { query, selected };
+                    false
+                }
+                _ => {
+                    tui.mode = Mode::Palette { query, selected };
+                    false
+                }
+            };
+            quit
+        }
+        Mode::Normal => handle_normal(tui, key),
+    }
+}
+
+fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
+    match cmd {
+        PalCmd::AddChild => tui.mode = Mode::Input(InputState {
+            prompt: "nouvelle tâche enfant :".into(),
+            buf: String::new(),
+            action: InputAction::AddChild,
+        }),
+        PalCmd::AddRoot => tui.mode = Mode::Input(InputState {
+            prompt: "nouvelle racine :".into(),
+            buf: String::new(),
+            action: InputAction::AddRoot,
+        }),
+        PalCmd::Rename => tui.mode = Mode::Input(InputState {
+            prompt: "nouveau nom :".into(),
+            buf: tui
+                .selected_id()
+                .and_then(|id| tui.graph.get(id))
+                .map(|n| n.name.clone())
+                .unwrap_or_default(),
+            action: InputAction::Rename,
+        }),
+        PalCmd::Alias => tui.mode = Mode::Input(InputState {
+            prompt: "alias (vide pour supprimer) :".into(),
+            buf: String::new(),
+            action: InputAction::Alias,
+        }),
+        PalCmd::Check => {
+            if let Some(id) = tui.selected_id() {
+                let sel = id.to_string();
+                match tui.app.check(&sel) {
+                    Ok(()) => {
+                        tui.info(format!("checked ({id})"));
+                        tui.reload();
+                    }
+                    Err(e) => tui.error(e.to_string()),
+                }
+            }
+        }
+        PalCmd::Uncheck => {
+            if let Some(id) = tui.selected_id() {
+                let sel = id.to_string();
+                match tui.app.uncheck(&sel) {
+                    Ok(()) => {
+                        tui.info(format!("unchecked ({id})"));
+                        tui.reload();
+                    }
+                    Err(e) => tui.error(e.to_string()),
+                }
+            }
+        }
+        PalCmd::Link => {
+            if let Some(id) = tui.selected_id() {
+                tui.arm(Armed::Link(id));
+            }
+        }
+        PalCmd::Unlink => {
+            if let Some(id) = tui.selected_id() {
+                tui.arm(Armed::Unlink(id));
+            }
+        }
+        PalCmd::Move => {
+            if let Some(id) = tui.selected_id() {
+                let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                tui.arm(Armed::Move { node: id, origin });
+            }
+        }
+        PalCmd::HideCompleted => tui.toggle_hide_completed(),
+        PalCmd::SortMode => tui.cycle_sort_mode(),
+        PalCmd::Delete => {
+            if let Some(id) = tui.selected_id() {
+                tui.mode = Mode::Confirm(ConfirmState {
+                    prompt: format!("supprimer le nœud ({id}) ? ses enfants seront orphelins"),
+                    action: ConfirmAction::Delete,
+                });
+            }
+        }
+        PalCmd::DeleteRecursive => {
+            if let Some(id) = tui.selected_id() {
+                tui.mode = Mode::Confirm(ConfirmState {
+                    prompt: format!("supprimer ({id}) et tout son sous-arbre ?"),
+                    action: ConfirmAction::DeleteRecursive,
+                });
+            }
+        }
+        PalCmd::Import => tui.mode = Mode::Input(InputState {
+            prompt: "fichier à importer (lignes indentées) :".into(),
+            buf: String::new(),
+            action: InputAction::ImportFile,
+        }),
+        PalCmd::ViewNode => tui.mode = Mode::Input(InputState {
+            prompt: "voir le nœud (id, date AAAA-MM-JJ ou alias) :".into(),
+            buf: String::new(),
+            action: InputAction::ViewNode,
+        }),
+        PalCmd::Today => tui.set_view(&today()),
+        PalCmd::Dates => {
+            let items = tui.date_list();
+            let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);
+            tui.mode = Mode::Dates { items, selected };
+        }
+        PalCmd::Stat => tui.show_stat = !tui.show_stat,
+        PalCmd::Filter => tui.mode = Mode::Input(InputState {
+            prompt: "filtrer (vide pour tout afficher) :".into(),
+            buf: tui.filter.clone().unwrap_or_default(),
+            action: InputAction::Filter,
+        }),
+        PalCmd::Reload => {
+            tui.reload();
+            tui.info("rechargé");
+        }
+        PalCmd::Help => tui.mode = Mode::Help,
+        PalCmd::Quit => return true,
+    }
+    false
+}
+
+fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    match key.code {
+        KeyCode::Char('q') => return true,
+        KeyCode::Char('?') => tui.mode = Mode::Help,
+        KeyCode::Char(':') => tui.mode = Mode::Palette { query: String::new(), selected: 0 },
+        KeyCode::Char('/') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "filtrer :".into(),
+                buf: tui.filter.clone().unwrap_or_default(),
+                action: InputAction::Filter,
+            })
+        }
+        KeyCode::Esc => {
+            tui.armed = None;
+            tui.filter = None;
+            tui.rebuild_rows();
+            tui.message = None;
+        }
+        KeyCode::Char('j') | KeyCode::Down => tui.move_sel(1),
+        KeyCode::Char('k') | KeyCode::Up => tui.move_sel(-1),
+        KeyCode::Char('g') | KeyCode::Home => tui.selected = 0,
+        KeyCode::Char('G') | KeyCode::End => {
+            if !tui.rows.is_empty() {
+                tui.selected = tui.rows.len() - 1;
+            }
+        }
+        KeyCode::PageDown => tui.move_sel(10),
+        KeyCode::PageUp => tui.move_sel(-10),
+        KeyCode::Char('d') if ctrl => tui.move_sel(10),
+        KeyCode::Char('u') if ctrl => tui.move_sel(-10),
+        KeyCode::Char('h') | KeyCode::Left => tui.collapse(),
+        KeyCode::Char('l') | KeyCode::Right => tui.toggle_expand(),
+        KeyCode::Enter => {
+            if tui.armed.is_some() {
+                tui.perform_armed();
+            } else {
+                tui.toggle_expand();
+            }
+        }
+        KeyCode::Char(' ') | KeyCode::Char('x') => tui.toggle_check(),
+        KeyCode::Char('a') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "nouvelle tâche enfant :".into(),
+                buf: String::new(),
+                action: InputAction::AddChild,
+            })
+        }
+        KeyCode::Char('A') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "nouvelle racine :".into(),
+                buf: String::new(),
+                action: InputAction::AddRoot,
+            })
+        }
+        KeyCode::Char('r') => {
+            let cur = tui
+                .selected_id()
+                .and_then(|id| tui.graph.get(id))
+                .map(|n| n.name.clone())
+                .unwrap_or_default();
+            tui.mode = Mode::Input(InputState {
+                prompt: "nouveau nom :".into(),
+                buf: cur,
+                action: InputAction::Rename,
+            })
+        }
+        KeyCode::Char('e') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "alias (vide pour supprimer) :".into(),
+                buf: tui
+                    .selected_id()
+                    .and_then(|id| tui.graph.get(id))
+                    .and_then(|n| n.alias.clone())
+                    .unwrap_or_default(),
+                action: InputAction::Alias,
+            })
+        }
+        KeyCode::Char('L') => {
+            if let Some(id) = tui.selected_id() {
+                tui.arm(Armed::Link(id));
+            }
+        }
+        KeyCode::Char('m') => {
+            if let Some(id) = tui.selected_id() {
+                let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                tui.arm(Armed::Move { node: id, origin });
+            }
+        }
+        KeyCode::Char('C') => tui.toggle_hide_completed(),
+        KeyCode::Char('O') => tui.cycle_sort_mode(),
+        KeyCode::Char('u') => {
+            if let Some(id) = tui.selected_id() {
+                tui.arm(Armed::Unlink(id));
+            }
+        }
+        KeyCode::Char('d') => {
+            if let Some(id) = tui.selected_id() {
+                tui.mode = Mode::Confirm(ConfirmState {
+                    prompt: format!("supprimer le nœud ({id}) ? ses enfants seront orphelins"),
+                    action: ConfirmAction::Delete,
+                });
+            }
+        }
+        KeyCode::Char('D') => {
+            if let Some(id) = tui.selected_id() {
+                tui.mode = Mode::Confirm(ConfirmState {
+                    prompt: format!("supprimer ({id}) et tout son sous-arbre ?"),
+                    action: ConfirmAction::DeleteRecursive,
+                });
+            }
+        }
+        KeyCode::Char('i') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "fichier à importer (lignes indentées) :".into(),
+                buf: String::new(),
+                action: InputAction::ImportFile,
+            })
+        }
+        KeyCode::Char('v') => {
+            tui.mode = Mode::Input(InputState {
+                prompt: "voir le nœud (id, date AAAA-MM-JJ ou alias) :".into(),
+                buf: String::new(),
+                action: InputAction::ViewNode,
+            })
+        }
+        KeyCode::Char('s') => tui.show_stat = !tui.show_stat,
+        KeyCode::Char('R') => {
+            tui.reload();
+            tui.info("rechargé depuis la base");
+        }
+        KeyCode::Char('t') | KeyCode::Tab => {
+            let items = tui.date_list();
+            let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);
+            tui.mode = Mode::Dates { items, selected };
+        }
+        KeyCode::Char('T') => tui.set_view(&today()),
+        KeyCode::Char(',') => tui.step_date(false),
+        KeyCode::Char('.') => tui.step_date(true),
+        _ => {}
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::App;
+    use ratatui::backend::TestBackend;
+    use state::InputAction;
+
+    fn tui_with_data() -> Tui {
+        let app = App::open_in_memory().unwrap();
+        app.add_child("Take out the trash", "2020-11-10").unwrap();
+        app.add_child("Do the laundry", "2020-11-10").unwrap();
+        let (g, _) = app.add_child("Get groceries", "2020-11-10").unwrap();
+        app.add_child("Bread", &g.to_string()).unwrap();
+        app.add_child("Milk", &g.to_string()).unwrap();
+        Tui::new(app, "2020-11-10".to_string())
+    }
+
+    fn key(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+    }
+
+    fn type_text(tui: &mut Tui, text: &str) {
+        for c in text.chars() {
+            handle_key(tui, key(c));
+        }
+    }
+
+    #[test]
+    fn navigation_and_expand() {
+        let mut tui = tui_with_data();
+        // rows: date(0), groceries, Bread, Milk, laundry, trash (name-sorted)
+        assert!(tui.rows.len() >= 4);
+        assert_eq!(tui.selected, 0);
+        handle_key(&mut tui, key('j'));
+        assert_eq!(tui.selected, 1);
+        handle_key(&mut tui, key('k'));
+        assert_eq!(tui.selected, 0);
+        handle_key(&mut tui, key('G'));
+        assert_eq!(tui.selected, tui.rows.len() - 1);
+        handle_key(&mut tui, key('g'));
+        assert_eq!(tui.selected, 0);
+        // collapse the groceries node (find its row by name)
+        let pos = tui
+            .rows
+            .iter()
+            .position(|r| tui.graph.get(r.id).map(|n| n.name == "Get groceries").unwrap_or(false))
+            .unwrap();
+        tui.selected = pos;
+        let id = tui.rows[pos].id;
+        handle_key(&mut tui, key('l')); // expand/collapse toggle
+        assert!(tui.collapsed.contains(&id));
+        let n = tui.rows.len();
+        handle_key(&mut tui, key('l'));
+        assert!(!tui.collapsed.contains(&id));
+        assert!(tui.rows.len() > n);
+    }
+
+    #[test]
+    fn add_child_via_input() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('a'));
+        assert!(matches!(&tui.mode, Mode::Input(st) if st.action == InputAction::AddChild));
+        type_text(&mut tui, "Call Dad");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // node exists now
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert!(g.nodes.values().any(|n| n.name == "Call Dad"));
+        assert!(tui.rows.iter().any(|r| tui.graph.get(r.id).map(|n| n.name == "Call Dad").unwrap_or(false)));
+    }
+
+    #[test]
+    fn check_toggle_and_status() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('j')); // select first child
+        let id = tui.selected_id().unwrap();
+        handle_key(&mut tui, key(' '));
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert_eq!(g.status(id), crate::model::Status::Completed);
+        // date node now in progress
+        let date_id = g.root_ids()[0];
+        assert_eq!(g.status(date_id), crate::model::Status::InProgress);
+        handle_key(&mut tui, key(' ')); // toggle back
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert_eq!(g.status(id), crate::model::Status::Inactive);
+    }
+
+    #[test]
+    fn rename_and_alias() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('j'));
+        let id = tui.selected_id().unwrap();
+        handle_key(&mut tui, key('r'));
+        type_text(&mut tui, "X");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        // name starts with old name + X? we prefilled the buffer with current name
+        let g = tui.app.get_graph(&id.to_string()).unwrap().unwrap();
+        assert!(g.get(id).unwrap().name.ends_with('X'));
+        handle_key(&mut tui, key('e'));
+        type_text(&mut tui, "ali");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(tui.app.resolve("ali").unwrap(), crate::app::Resolved::Id(id));
+    }
+
+    #[test]
+    fn link_armed_and_performed() {
+        let mut tui = tui_with_data();
+        let root = tui.app.add_root("projet").unwrap();
+        // select a task under the date, arm link from it is odd; arm from root instead
+        tui.set_view(&root.to_string());
+        let target = {
+            let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+            *g.all_ids().iter().find(|&&i| tui.app.store.get_node(i).unwrap().map(|n| n.name == "Bread").unwrap_or(false)).unwrap()
+        };
+        handle_key(&mut tui, key('L'));
+        assert!(matches!(tui.armed, Some(Armed::Link(id)) if id == root));
+        tui.set_view("2020-11-10");
+        // move to Bread row
+        let pos = tui.rows.iter().position(|r| r.id == target).unwrap();
+        tui.selected = pos;
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        let g = tui.app.get_graph(&root.to_string()).unwrap().unwrap();
+        assert!(g.get(target).unwrap().parents.contains(&root));
+    }
+
+    #[test]
+    fn delete_with_confirm() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('j'));
+        let id = tui.selected_id().unwrap();
+        handle_key(&mut tui, key('d'));
+        assert!(matches!(tui.mode, Mode::Confirm(_)));
+        handle_key(&mut tui, key('y'));
+        assert!(tui.app.store.get_node(id).unwrap().is_none());
+    }
+
+    #[test]
+    fn dates_picker_and_step() {
+        let mut tui = tui_with_data();
+        tui.app.add_child("later", "2020-11-12").unwrap();
+        handle_key(&mut tui, key('t'));
+        match &tui.mode {
+            Mode::Dates { items, .. } => {
+                assert!(items.contains(&"2020-11-12".to_string()));
+                assert!(items.contains(&"2020-11-10".to_string()));
+            }
+            other => panic!("expected Dates, got {other:?}"),
+        }
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // step to next date
+        tui.step_date(true);
+        assert_eq!(tui.view, "2020-11-12");
+        tui.step_date(false);
+        assert_eq!(tui.view, "2020-11-10");
+    }
+
+    #[test]
+    fn filter_and_palette_and_help() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('/'));
+        type_text(&mut tui, "bread");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        // visible set = matches + their ancestors; every row must be in it
+        let mut visible: std::collections::HashSet<crate::model::NodeId> = tui
+            .graph
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.name.to_lowercase().contains("bread"))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in visible.clone() {
+            visible.extend(tui.graph.ancestor_ids(id));
+        }
+        assert!(tui.rows.iter().all(|r| visible.contains(&r.id)));
+        assert!(tui.rows.iter().any(|r| tui.graph.get(r.id).unwrap().name == "Bread"));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(tui.filter.is_none());
+        handle_key(&mut tui, key('?'));
+        assert!(matches!(tui.mode, Mode::Help));
+        handle_key(&mut tui, key('x'));
+        assert!(matches!(tui.mode, Mode::Normal));
+        handle_key(&mut tui, key(':'));
+        assert!(matches!(tui.mode, Mode::Palette { .. }));
+        type_text(&mut tui, "quit");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        // palette quit returns true from handle_key — but here we called it through type/enter
+    }
+
+    #[test]
+    fn renders_without_panic() {
+        let mut tui = tui_with_data();
+        tui.show_stat = true;
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        tui.mode = Mode::Help;
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        tui.mode = Mode::Input(InputState {
+            prompt: "test".into(),
+            buf: "abc".into(),
+            action: InputAction::AddChild,
+        });
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        tui.mode = Mode::Dates { items: vec!["2020-11-10".into()], selected: 0 };
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        tui.mode = Mode::Palette { query: "a".into(), selected: 0 };
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("2020-11-10"));
+    }
+
+    #[test]
+    fn move_hide_sort_keys() {
+        let mut tui = tui_with_data();
+        let gpos = tui.rows.iter().position(|r| tui.graph.get(r.id).map(|n| n.name == "Get groceries").unwrap_or(false)).unwrap();
+        let gid = tui.rows[gpos].id;
+        // check the leaf "Bread" -> Completed
+        let bpos = tui.rows.iter().position(|r| tui.graph.get(r.id).map(|n| n.name == "Bread").unwrap_or(false)).unwrap();
+        tui.selected = bpos;
+        let bid = tui.rows[bpos].id;
+        handle_key(&mut tui, key(' '));
+        assert_eq!(tui.graph.status(bid), crate::model::Status::Completed);
+        // C hides it
+        handle_key(&mut tui, key('C'));
+        assert!(tui.hide_completed);
+        assert!(!tui.rows.iter().any(|r| r.id == bid));
+        handle_key(&mut tui, key('C'));
+        assert!(tui.rows.iter().any(|r| r.id == bid));
+        // O cycles sort mode
+        assert_eq!(tui.sort_mode, crate::text::SortMode::Name);
+        handle_key(&mut tui, key('O'));
+        assert_eq!(tui.sort_mode, crate::text::SortMode::Id);
+        handle_key(&mut tui, key('O'));
+        assert_eq!(tui.sort_mode, crate::text::SortMode::Status);
+        // m arms a move of "Do the laundry" from the date node
+        let lpos = tui.rows.iter().position(|r| tui.graph.get(r.id).map(|n| n.name == "Do the laundry").unwrap_or(false)).unwrap();
+        let lid = tui.rows[lpos].id;
+        tui.selected = lpos;
+        handle_key(&mut tui, key('m'));
+        let date1 = tui.app.get_graph("2020-11-10").unwrap().unwrap().root_ids()[0];
+        assert!(matches!(tui.armed, Some(Armed::Move { node, origin }) if node == lid && origin == Some(date1)));
+        // switch view to another date and Enter on its (mock) root row: moves the task there
+        tui.set_view("2020-11-12");
+        tui.selected = 0;
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
+        let date2 = g.root_ids()[0];
+        assert_eq!(g.get(lid).unwrap().parents, vec![date2]);
+        let _ = gid;
+    }
+
+    #[test]
+    fn quit_key() {
+        let mut tui = tui_with_data();
+        assert!(handle_key(&mut tui, key('q')));
+    }
+}
