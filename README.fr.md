@@ -187,7 +187,7 @@ fichier couvrent sauvegarde et synchro
 ## Développement
 
 ```sh
-cargo test                 # 75 tests (64 unitaires + 11 intégration CLI bout-en-bout)
+cargo test                 # 76 tests (65 unitaires + 11 intégration CLI bout-en-bout)
 cargo clippy --all-targets  # 0 warning
 cargo fmt --check
 ```

@@ -183,7 +183,7 @@ file ([#25](https://github.com/climech/grit/issues/25)).
 ## Development
 
 ```sh
-cargo test                 # 75 tests (64 unit + 11 end-to-end CLI)
+cargo test                 # 76 tests (65 unit + 11 end-to-end CLI)
 cargo clippy --all-targets  # 0 warnings
 cargo fmt --check
 ```
