@@ -322,6 +322,20 @@ impl App {
         Ok(out)
     }
 
+    /// Names of all date nodes (root nodes whose name is a `YYYY-MM-DD` date).
+    /// Unlike `date_nodes`, immune to cross-links: `get_graph` is a
+    /// bidirectional BFS, so a date node's graph may contain another date
+    /// node reached through a multi-parent task.
+    pub fn date_node_names(&self) -> Result<Vec<String>, AppError> {
+        Ok(self
+            .store
+            .get_roots()?
+            .into_iter()
+            .filter(|r| is_date_name(&r.name))
+            .map(|r| r.name)
+            .collect())
+    }
+
     // ----- calendar support (schema v2) -----
 
     /// Per-date-node counters (total/open over the whole subtree) for the

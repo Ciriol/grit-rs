@@ -699,19 +699,7 @@ impl Tui {
     }
 
     pub fn date_list(&self) -> Vec<String> {
-        let mut dates: Vec<String> = self
-            .app
-            .date_nodes()
-            .ok()
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|g| {
-                g.all_ids()
-                    .first()
-                    .and_then(|i| g.get(*i))
-                    .map(|n| n.name.clone())
-            })
-            .collect();
+        let mut dates: Vec<String> = self.app.date_node_names().unwrap_or_default();
         dates.sort();
         dates.reverse(); // most recent first
         let t = today();

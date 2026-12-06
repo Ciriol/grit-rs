@@ -778,6 +778,31 @@ mod tests {
     }
 
     #[test]
+    fn date_list_stays_unique_with_cross_linked_task() {
+        // A task with two parents (one under each date) makes the
+        // bidirectional BFS of one date's graph contain the other date node;
+        // the picker must still list each date exactly once.
+        let tui = tui_with_data();
+        tui.app.add_child("later", "2020-11-12").unwrap();
+        let milk = tui
+            .app
+            .all_nodes()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.name == "Milk")
+            .unwrap()
+            .id;
+        tui.app.link("2020-11-12", &milk.to_string()).unwrap();
+        let dates = tui.date_list();
+        let mut uniq = dates.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(dates.len(), uniq.len(), "dates: {dates:?}");
+        assert!(dates.contains(&"2020-11-12".to_string()));
+        assert!(dates.contains(&"2020-11-10".to_string()));
+    }
+
+    #[test]
     fn filter_and_palette_and_help() {
         let mut tui = tui_with_data();
         handle_key(&mut tui, key('/'));
