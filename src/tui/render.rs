@@ -350,20 +350,20 @@ fn pane_block(title: String, focused: bool) -> Block<'static> {
         })
 }
 
-/// Default view: calendar pane on the whole left side, tree top-right,
-/// agenda (or stat panel) bottom-right.
+/// Default view: tree top-left and agenda (or stat panel) bottom-left,
+/// calendar pane on the whole right side.
 fn draw_dashboard(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let cols =
-        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).split(area);
-    draw_calendar_pane(tui, frame, cols[0]);
+        Layout::horizontal([Constraint::Percentage(58), Constraint::Percentage(42)]).split(area);
     let rows =
-        Layout::vertical([Constraint::Percentage(60), Constraint::Percentage(40)]).split(cols[1]);
+        Layout::vertical([Constraint::Percentage(60), Constraint::Percentage(40)]).split(cols[0]);
     draw_tree(tui, frame, rows[0]);
     if tui.show_stat {
         draw_stat(tui, frame, rows[1]);
     } else {
         draw_agenda_pane(tui, frame, rows[1]);
     }
+    draw_calendar_pane(tui, frame, cols[1]);
 }
 
 fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
@@ -590,7 +590,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         "édition    :  a enfant  ·  A racine  ·  r renommer  ·  e alias (vide = supprimer)",
         "liens      :  L armer un lien depuis la sélection  ·  u armer un unlink\n           :  m déplacer la sélection vers un autre parent (Entrée sur la cible)",
         "           :  d supprimer  ·  D supprimer récursivement  ·  i importer un fichier",
-        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre\n           :  tableau de bord : calendrier à gauche, arbre en haut à droite, agenda en bas à droite\n           :  Tab (ou c/g) change de panneau  ·  clic sur une date = arbre de ce jour\n           :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,\n           :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge",
+        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre\n           :  tableau de bord : arbre en haut à gauche, agenda en bas à gauche, calendrier à droite\n           :  Tab (ou c) change de panneau  ·  clic sur une date = arbre de ce jour\n           :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,\n           :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge",
         "           :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer",
         "divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter",
         "",

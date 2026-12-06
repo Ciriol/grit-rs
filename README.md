@@ -20,9 +20,10 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 (`[~]` sinon).
 
 - **TUI interactive** (ratatui) lancée par défaut : **tableau de bord à 3
-  panneaux** — calendrier à gauche, arbre en haut à droite, agenda en bas à
-  droite — avec navigation vim, check en un appui, liens croisés, **clic sur
-  une date pour charger son arbre**, **vue graphe façon fig2** (`w`)…
+  panneaux** — arbre en haut à gauche, agenda en bas à gauche, calendrier à
+  droite sur toute la hauteur — avec navigation vim, check en un appui,
+  liens croisés, **clic sur une date pour charger son arbre**, **vue graphe
+  façon fig2** (`w`)…
 - **CLI fidèle** à l'original Go + ajouts issus de ses issues (voir ci-dessous)
 - **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
   (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
@@ -68,7 +69,7 @@ $ grit-rs tree
  └──[x] Take out the trash (2)
 ```
 
-Sans argument, `grit-rs` ouvre la **TUI** : tableau de bord calendrier / arbre du jour / agenda (clic sur une date du calendrier pour charger l'arbre de ce jour). La vue graphe
+Sans argument, `grit-rs` ouvre la **TUI** : tableau de bord arbre du jour / agenda à gauche, calendrier à droite (clic sur une date du calendrier pour charger l'arbre de ce jour). La vue graphe
 du même arbre (`w` dans la TUI, ou `grit-rs graph`) :
 
 ```
