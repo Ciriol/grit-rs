@@ -11,8 +11,8 @@ use ratatui::Frame;
 
 use crate::model::{today, Status, DAY_START_OFFSET_HOURS};
 use crate::store::DateStat;
-use crate::text;
 use crate::t;
+use crate::text;
 use crate::tui::state::{Focus, Mode, PalCmd, Tui};
 
 fn dim() -> Style {
@@ -297,7 +297,9 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 }
 
 fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
-    let block = Block::default().title(t!("tui-stat-title")).borders(Borders::ALL);
+    let block = Block::default()
+        .title(t!("tui-stat-title"))
+        .borders(Borders::ALL);
     let mut lines: Vec<Line> = Vec::new();
     if let Some(id) = tui.selected_id() {
         if let Some(n) = tui.graph.get(id) {
@@ -334,7 +336,6 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         area,
     );
 }
-
 
 fn pane_block(title: String, focused: bool) -> Block<'static> {
     Block::default()
@@ -385,7 +386,9 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     if inner.width < 7 || inner.height < 2 {
         return;
     }
-    let mut days: Vec<String> = (0..7).map(|i| crate::i18n::t(&format!("day-{i}"))).collect();
+    let mut days: Vec<String> = (0..7)
+        .map(|i| crate::i18n::t(&format!("day-{i}")))
+        .collect();
     if !week_monday {
         days.rotate_right(1);
     }
@@ -398,7 +401,9 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let hcols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(head);
     for (i, d) in days.iter().enumerate() {
         frame.render_widget(
-            Paragraph::new(d.clone()).alignment(Alignment::Center).style(dim()),
+            Paragraph::new(d.clone())
+                .alignment(Alignment::Center)
+                .style(dim()),
             hcols[i],
         );
     }
@@ -489,8 +494,8 @@ fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         })
         .collect();
     if rows.is_empty() {
-        let p = Paragraph::new(Line::from(Span::styled(t!("tui-agenda-empty"), dim())))
-        .block(block);
+        let p =
+            Paragraph::new(Line::from(Span::styled(t!("tui-agenda-empty"), dim()))).block(block);
         frame.render_widget(p, area);
         return;
     }
@@ -578,9 +583,22 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         .title(t!("tui-help-title"))
         .borders(Borders::ALL);
     let help_keys = [
-        "tui-help-01", "tui-help-02", "tui-help-03", "tui-help-04", "tui-help-05", "tui-help-06",
-        "tui-help-07", "tui-help-08", "tui-help-09", "tui-help-10", "tui-help-11", "tui-help-12",
-        "tui-help-13", "tui-help-14", "tui-help-15", "tui-help-16",
+        "tui-help-01",
+        "tui-help-02",
+        "tui-help-03",
+        "tui-help-04",
+        "tui-help-05",
+        "tui-help-06",
+        "tui-help-07",
+        "tui-help-08",
+        "tui-help-09",
+        "tui-help-10",
+        "tui-help-11",
+        "tui-help-12",
+        "tui-help-13",
+        "tui-help-14",
+        "tui-help-15",
+        "tui-help-16",
     ];
     let mut lines: Vec<String> = help_keys.iter().map(|k| crate::i18n::t(k)).collect();
     lines.push(String::new());
@@ -617,16 +635,15 @@ fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) 
 fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
     let rect = centered_rect(60, 60, area);
     frame.render_widget(Clear, rect);
-    let block = Block::default().title(t!("tui-palette-title")).borders(Borders::ALL);
+    let block = Block::default()
+        .title(t!("tui-palette-title"))
+        .borders(Borders::ALL);
     let filtered: Vec<PalCmd> = PalCmd::all()
         .iter()
         .copied()
         .filter(|c| c.label().to_lowercase().contains(&query.to_lowercase()))
         .collect();
-    let items: Vec<ListItem> = filtered
-        .iter()
-        .map(|c| ListItem::new(c.label()))
-        .collect();
+    let items: Vec<ListItem> = filtered.iter().map(|c| ListItem::new(c.label())).collect();
     let chunks = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(rect);
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(

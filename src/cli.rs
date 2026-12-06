@@ -400,7 +400,10 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             app.store
                 .backup_to(&dest)
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
-            println!("{}", t!("cli-backed-up", "dest" => dest.display().to_string()));
+            println!(
+                "{}",
+                t!("cli-backed-up", "dest" => dest.display().to_string())
+            );
         }
         Commands::Lsd => {
             let app = open_app(db)?;
@@ -413,7 +416,9 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for sel in &nodes {
                 if let Err(e) = app.check(sel) {
-                    return Err(anyhow::anyhow!(t!("cli-couldnt-check", "err" => err_msg(&e))));
+                    return Err(anyhow::anyhow!(
+                        t!("cli-couldnt-check", "err" => err_msg(&e))
+                    ));
                 }
             }
         }
@@ -421,7 +426,9 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for sel in &nodes {
                 if let Err(e) = app.uncheck(sel) {
-                    return Err(anyhow::anyhow!(t!("cli-couldnt-uncheck", "err" => err_msg(&e))));
+                    return Err(anyhow::anyhow!(
+                        t!("cli-couldnt-uncheck", "err" => err_msg(&e))
+                    ));
                 }
             }
         }
@@ -429,7 +436,10 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for t in &targets {
                 if let Err(e) = app.link(&origin, t) {
-                    eprintln!("{}", t!("cli-couldnt-link", "origin" => origin.as_str(), "target" => t, "err" => err_msg(&e)));
+                    eprintln!(
+                        "{}",
+                        t!("cli-couldnt-link", "origin" => origin.as_str(), "target" => t, "err" => err_msg(&e))
+                    );
                 }
             }
         }
@@ -476,7 +486,9 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                                 msgs.push(t!("cli-removed", "name" => n.name, "id" => n.id));
                             }
                         }
-                        Err(e) => errs.push(t!("cli-couldnt-remove", "sel" => sel, "err" => err_msg(&e))),
+                        Err(e) => {
+                            errs.push(t!("cli-couldnt-remove", "sel" => sel, "err" => err_msg(&e)))
+                        }
                     }
                 } else {
                     match app.get_graph(sel) {
@@ -549,7 +561,10 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             for e in &errs {
                 eprintln!("{e}");
             }
-            println!("{}", t!("cli-imported", "trees" => trees_total, "nodes" => nodes_total));
+            println!(
+                "{}",
+                t!("cli-imported", "trees" => trees_total, "nodes" => nodes_total)
+            );
         }
         Commands::Ical { cmd } => match cmd {
             IcalCmd::Import { path } => {

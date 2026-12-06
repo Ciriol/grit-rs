@@ -92,7 +92,9 @@ impl App {
             }
             return Ok(Resolved::Id(0)); // well-formed but not found
         }
-Err(AppError::InvalidSelector(t!("err-invalid-selector-detail", "sel" => selector)))
+        Err(AppError::InvalidSelector(
+            t!("err-invalid-selector-detail", "sel" => selector),
+        ))
     }
 
     fn resolve_id(&self, selector: &str) -> Result<NodeId, AppError> {
@@ -106,7 +108,9 @@ Err(AppError::InvalidSelector(t!("err-invalid-selector-detail", "sel" => selecto
     fn validate_new_name(name: &str) -> Result<(), AppError> {
         validate_node_name(name).map_err(AppError::InvalidName)?;
         if is_date_name(name) {
-            return Err(AppError::InvalidName(t!("err-reserved-name", "name" => name)));
+            return Err(AppError::InvalidName(
+                t!("err-reserved-name", "name" => name),
+            ));
         }
         Ok(())
     }
@@ -371,7 +375,8 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
     let mut stack: Vec<(usize, usize)> = Vec::new(); // (indent, arena index)
 
     for (i, line) in reader.lines().enumerate() {
-        let line = line.map_err(|e| AppError::InvalidName(t!("err-read", "err" => e.to_string())))?;
+        let line =
+            line.map_err(|e| AppError::InvalidName(t!("err-read", "err" => e.to_string())))?;
         let indent = line.chars().take_while(|c| *c == '\t' || *c == ' ').count();
         let name = line.trim_start_matches(['\t', ' ']);
         if name.is_empty() {

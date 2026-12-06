@@ -449,7 +449,10 @@ fn ical_import_file_and_idempotent_reimport() {
 #[test]
 fn i18n_fr_via_env() {
     let db = TempDir::new().unwrap();
-    grit(&db).args(["add", "-r", "Tâche test"]).assert().success();
+    grit(&db)
+        .args(["add", "-r", "Tâche test"])
+        .assert()
+        .success();
     let out = grit(&db)
         .env("GRIT_LANG", "fr")
         .args(["stat", "1"])
@@ -520,10 +523,17 @@ fn i18n_plural_in_import_summary() {
         .write_stdin("Book\n\tChapter 1\nOther\n")
         .assert()
         .success();
-    let out = grit(&db).args(["import", "-r"]).write_stdin("Solo\n").assert().success();
+    let out = grit(&db)
+        .args(["import", "-r"])
+        .write_stdin("Solo\n")
+        .assert()
+        .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     // one tree with one node -> singular forms
-    assert!(stdout.contains("Imported 1 tree (1 node)"), "stdout: {stdout}");
+    assert!(
+        stdout.contains("Imported 1 tree (1 node)"),
+        "stdout: {stdout}"
+    );
     let out = grit(&db)
         .env("GRIT_LANG", "fr")
         .args(["import", "-r"])
@@ -531,5 +541,8 @@ fn i18n_plural_in_import_summary() {
         .assert()
         .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(stdout.contains("2 arbres importés (3 nœuds)"), "stdout: {stdout}");
+    assert!(
+        stdout.contains("2 arbres importés (3 nœuds)"),
+        "stdout: {stdout}"
+    );
 }

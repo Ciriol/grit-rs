@@ -104,9 +104,9 @@ fn build_bundle(requested: &[LanguageIdentifier]) -> FluentBundle<FluentResource
 /// (`--lang` / `GRIT_LANG`); when `None`, the environment is used.
 pub fn init(lang: Option<&str>) {
     let requested: Vec<LanguageIdentifier> = match lang.map(str::trim) {
-        Some(l) if !l.is_empty() => vec![l.parse().unwrap_or_else(|_| {
-            DEFAULT_LOCALE.parse().unwrap()
-        })],
+        Some(l) if !l.is_empty() => vec![l
+            .parse()
+            .unwrap_or_else(|_| DEFAULT_LOCALE.parse().unwrap())],
         _ => requested_from_env(),
     };
     let bundle = build_bundle(&requested);

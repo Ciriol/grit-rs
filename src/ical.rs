@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use icalendar::{Calendar, CalendarComponent, Component, DatePerhapsTime, Property};
 
 use crate::app::{App, AppError};
-use crate::t;
 use crate::model::{is_date_name, validate_node_name};
+use crate::t;
 
 /// Max size of one `.ics` file (like chroncal).
 pub const MAX_ICS_BYTES: u64 = 8 * 1024 * 1024;
@@ -210,7 +210,9 @@ fn import_file(app: &App, path: &Path, summary: &mut ImportSummary) {
         Ok(m) => m,
         Err(e) => {
             summary.skipped += 1;
-            summary.warnings.push(t!("ical-unreadable", "source" => source, "err" => e.to_string()));
+            summary
+                .warnings
+                .push(t!("ical-unreadable", "source" => source, "err" => e.to_string()));
             return;
         }
     };
@@ -280,10 +282,15 @@ fn collect_ics(dir: &Path, files: &mut Vec<PathBuf>, summary: &mut ImportSummary
 /// stdin when called with `-` from the CLI.
 pub fn import_path(app: &App, path: &Path) -> Result<ImportSummary, AppError> {
     let mut summary = ImportSummary::default();
-    let md = fs::symlink_metadata(path)
-        .map_err(|e| AppError::Ical(t!("ical-path-error", "path" => path.display().to_string(), "err" => e.to_string())))?;
+    let md = fs::symlink_metadata(path).map_err(|e| {
+        AppError::Ical(
+            t!("ical-path-error", "path" => path.display().to_string(), "err" => e.to_string()),
+        )
+    })?;
     if md.file_type().is_symlink() {
-        return Err(AppError::Ical(t!("ical-symlink", "path" => path.display().to_string())));
+        return Err(AppError::Ical(
+            t!("ical-symlink", "path" => path.display().to_string()),
+        ));
     }
     if md.is_dir() {
         let mut files = Vec::new();
