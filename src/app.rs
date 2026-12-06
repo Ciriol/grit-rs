@@ -324,8 +324,8 @@ impl App {
 
     // ----- calendar support (schema v2) -----
 
-    /// Per-date-node counters (total/open direct children) for the calendar
-    /// view, restricted to the `[from, to]` date range.
+    /// Per-date-node counters (total/open over the whole subtree) for the
+    /// calendar view, restricted to the `[from, to]` date range.
     pub fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, AppError> {
         Ok(self.store.date_stats(from, to)?)
     }

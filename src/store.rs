@@ -20,7 +20,8 @@ pub struct NodeRow {
     pub completed: Option<i64>,
 }
 
-/// Counters of one date node for the calendar view.
+/// Counters of one date node for the calendar view: `total`/`open` count the
+/// node's whole subtree (recursive), not just its direct children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DateStat {
     pub date: String,
@@ -595,8 +596,9 @@ impl Store {
     }
 
     /// Per-date-node counters for the calendar view: for every root node
-    /// whose name is a `YYYY-MM-DD` date in `[from, to]`, the number of
-    /// direct children (`total`) and how many are still open (`open`).
+    /// whose name is a `YYYY-MM-DD` date in `[from, to]`, the size of its
+    /// whole subtree (`total`, recursive; a multi-parent node is counted once
+    /// per date) and how many descendants are still open (`open`).
     pub fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError> {
         if !is_date_name(from) || !is_date_name(to) {
             return Err(StoreError::InvalidName(format!(
@@ -604,17 +606,27 @@ impl Store {
             )));
         }
         let mut stmt = self.conn.prepare(
-            "SELECT d.node_name,
-                    COUNT(c.node_id),
-                    COALESCE(SUM(CASE WHEN c.node_completed IS NULL THEN 1 ELSE 0 END), 0)
-             FROM nodes d
-             LEFT JOIN links l ON l.origin_id = d.node_id
-             LEFT JOIN nodes c ON c.node_id = l.dest_id
-             WHERE d.node_name GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-               AND d.node_name BETWEEN ?1 AND ?2
-               AND NOT EXISTS (SELECT 1 FROM links lp WHERE lp.dest_id = d.node_id)
-             GROUP BY d.node_id
-             ORDER BY d.node_name",
+            "WITH RECURSIVE date_nodes AS (
+                SELECT node_id, node_name FROM nodes
+                WHERE node_name GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+                  AND node_name BETWEEN ?1 AND ?2
+                  AND NOT EXISTS (SELECT 1 FROM links lp WHERE lp.dest_id = nodes.node_id)
+             ),
+             sub(d_id, node_id) AS (
+                SELECT dn.node_id, l.dest_id
+                FROM date_nodes dn JOIN links l ON l.origin_id = dn.node_id
+                UNION
+                SELECT s.d_id, l.dest_id
+                FROM sub s JOIN links l ON l.origin_id = s.node_id
+             )
+             SELECT dn.node_name,
+                    COUNT(s.node_id),
+                    COALESCE(SUM(CASE WHEN n.node_completed IS NULL THEN 1 ELSE 0 END), 0)
+             FROM date_nodes dn
+             LEFT JOIN sub s ON s.d_id = dn.node_id
+             LEFT JOIN nodes n ON n.node_id = s.node_id
+             GROUP BY dn.node_id
+             ORDER BY dn.node_name",
         )?;
         let rows = stmt.query_map(params![from, to], |r| {
             Ok(DateStat {
@@ -846,18 +858,22 @@ mod tests {
     }
 
     #[test]
-    fn date_stats_counts_open_and_total() {
+    fn date_stats_counts_whole_subtree_recursively() {
         let s = store();
-        s.create_child_of_date_node("2020-11-10", "a").unwrap();
+        let a = s.create_child_of_date_node("2020-11-10", "a").unwrap();
         let b = s.create_child_of_date_node("2020-11-10", "b").unwrap();
-        s.create_child_of_date_node("2020-11-11", "c").unwrap();
+        s.create_node("a-child", Some(a)).unwrap(); // grandchild: counted too
+        let c = s.create_child_of_date_node("2020-11-11", "c").unwrap();
         s.create_node("root task", None).unwrap();
+        // multi-parent: c also linked under 2020-11-10 -> counted in both subtrees
+        let d10 = s.get_node_by_name("2020-11-10").unwrap().unwrap();
+        s.create_link(d10.id, c).unwrap();
         s.set_checked(b, true).unwrap();
         let stats = s.date_stats("2020-11-01", "2020-11-30").unwrap();
         assert_eq!(stats.len(), 2);
         assert_eq!(stats[0].date, "2020-11-10");
-        assert_eq!(stats[0].total, 2);
-        assert_eq!(stats[0].open, 1);
+        assert_eq!(stats[0].total, 4); // a, a-child, b, c
+        assert_eq!(stats[0].open, 3); // b is completed
         assert_eq!(stats[1].date, "2020-11-11");
         assert_eq!((stats[1].total, stats[1].open), (1, 1));
         // range filtering
@@ -867,9 +883,8 @@ mod tests {
         assert!(s.date_stats("nope", "2020-11-30").is_err());
         // an emptied date node is auto-deleted and disappears from the stats
         s.delete_node(b).unwrap();
-        // date 2020-11-10 still has child a
         let stats = s.date_stats("2020-11-01", "2020-11-30").unwrap();
-        assert_eq!(stats[0].total, 1);
+        assert_eq!(stats[0].total, 3); // a, a-child, c
     }
 
     #[test]

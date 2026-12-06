@@ -969,10 +969,10 @@ mod tests {
             matches!(&tui.mode, Mode::Calendar { sub: CalSub::Month, cursor, week_monday, .. }
                 if *cursor == NaiveDate::from_ymd_opt(2020, 11, 10).unwrap() && *week_monday)
         );
-        // month stats: 2020-11-10 has 3 direct children, all open
+        // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
         let stats = tui.cal_month_stats();
         let s = stats.iter().find(|s| s.date == "2020-11-10").unwrap();
-        assert_eq!((s.total, s.open), (3, 3));
+        assert_eq!((s.total, s.open), (5, 5));
         // h/l = ±1 day, j/k = ±7 days, [/] = ±1 month (clamped day)
         handle_key(&mut tui, key('l'));
         assert!(matches!(&tui.mode, Mode::Calendar { cursor, .. }
@@ -1015,7 +1015,7 @@ mod tests {
         let rows = tui.cal_agenda_rows();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].date, "2020-11-10");
-        assert_eq!((rows[0].total, rows[0].open), (3, 2)); // trash checked
+        assert_eq!((rows[0].total, rows[0].open), (5, 4)); // trash checked
                                                            // Enter opens that day's tree
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(matches!(tui.mode, Mode::Normal));
@@ -1051,7 +1051,7 @@ mod tests {
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let content = terminal.backend().to_string();
         assert!(content.contains("novembre 2020"), "{content}");
-        assert!(content.contains("3/3"), "{content}"); // 2020-11-10 cell
+        assert!(content.contains("5/5"), "{content}"); // 2020-11-10 cell (subtree)
                                                        // agenda sub-view renders too
         handle_key(&mut tui, key('g'));
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();

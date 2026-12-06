@@ -121,7 +121,7 @@ Un nœud se désigne par son **id** (`(42)`), sa **date** (`2020-11-10`) ou son
 | `u` puis `Entrée` sur la cible | supprimer un lien |
 | `m` puis `Entrée` sur le nouveau parent | déplacer la sélection |
 | `w` | **vue graphe** du sous-DAG (style fig2) : `j/k` nœud, `←/→/PgUp/PgDn` pan, `espace` check, `Entrée` voir dans l'arbre, `w/Échap` retour |
-| `c` | **vue calendrier** (mois des nœuds date, cellule = `ouverts/total`) : `←/→/h/l` ±1 j, `↑/↓/j/k` ±7 j, `[`/`]` ±1 mois, `t` aujourd'hui, `W` semaine lun/dim (persisté), `g` agenda (fenêtre glissante), `Entrée` ouvre l'arbre du jour, `a` ajoute sous ce jour, `c`/`Échap` retour |
+| `c` | **vue calendrier** (mois des nœuds date, cellule = `ouverts/total` du **sous-arbre**) : `←/→/h/l` ±1 j, `↑/↓/j/k` ±7 j, `[`/`]` ±1 mois, `t` aujourd'hui, `W` semaine lun/dim (persisté), `g` agenda (fenêtre glissante), `Entrée` ouvre l'arbre du jour, `a` ajoute sous ce jour, `c`/`Échap` retour |
 | `d` / `D` | supprimer (récursivement) avec confirmation |
 | `i` | importer un fichier de lignes indentées |
 | `t`, `T`, `,`/`.` | liste des dates, aujourd'hui, jour précédent/suivant |
