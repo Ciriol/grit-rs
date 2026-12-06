@@ -116,7 +116,11 @@ du même arbre (`w` dans la TUI, ou `grit-rs graph`) :
 Un nœud se désigne par son **id** (`(42)`), sa **date** (`2020-11-10`) ou son
 **alias**. Options globales : `--db CHEMIN` (ou env `GRIT_DB`) pour la base
 (défaut `$XDG_CONFIG_HOME/grit/graph.db` si posé, sinon
-`~/.config/grit/graph.db` comme l'original — XDG honoré même sur macOS).
+`~/.config/grit/graph.db` comme l'original — XDG honoré même sur macOS), et
+`--lang en|fr` (ou env `GRIT_LANG`) pour la langue de l'interface — défaut :
+`LC_ALL` / `LC_MESSAGES` / `LANG`, sinon anglais. Les messages sont localisés
+avec Mozilla Fluent (`locales/en.ftl`, `locales/fr.ftl`, embarqués dans le
+binaire ; l'anglais sert de repli).
 
 ## Raccourcis TUI
 

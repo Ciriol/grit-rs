@@ -103,19 +103,19 @@ impl Status {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum LinkError {
-    #[error("link already exists")]
+    #[error("{}", crate::i18n::t("err-link-exists"))]
     AlreadyExists,
-    #[error("cycles are not allowed")]
+    #[error("{}", crate::i18n::t("err-link-cycle"))]
     Cycle,
-    #[error("diamonds are not allowed")]
+    #[error("{}", crate::i18n::t("err-link-diamond"))]
     Diamond,
-    #[error("cannot unroot date node")]
+    #[error("{}", crate::i18n::t("err-link-unroot-date"))]
     CannotUnrootDateNode,
-    #[error("cannot link a node to itself")]
+    #[error("{}", crate::i18n::t("err-link-self"))]
     SelfLoop,
-    #[error("link does not exist")]
+    #[error("{}", crate::i18n::t("err-link-not-found"))]
     NotFound,
-    #[error("node does not exist: {0}")]
+    #[error("{}", crate::i18n::t_args("err-node-not-found-id", &[("id", .0.to_string())]))]
     NodeNotFound(NodeId),
 }
 
@@ -462,10 +462,10 @@ pub fn is_date_name(name: &str) -> bool {
 
 pub fn validate_date_node_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
-        return Err("invalid date node name: empty string".into());
+        return Err(crate::t!("err-date-name-empty"));
     }
     if !is_date_name(name) {
-        return Err(format!("invalid date node name: {name}"));
+        return Err(crate::t!("err-date-name", "date" => name));
     }
     Ok(())
 }
@@ -473,23 +473,23 @@ pub fn validate_date_node_name(name: &str) -> Result<(), String> {
 /// Node names: non-empty, at most 100 bytes (as in Go's `len`), not a date.
 pub fn validate_node_name(name: &str) -> Result<(), String> {
     if is_date_name(name) {
-        return Err("name is reserved".into());
+        return Err(crate::t!("err-name-reserved"));
     }
     if name.is_empty() {
-        return Err("invalid node name (empty name)".into());
+        return Err(crate::t!("err-name-empty"));
     }
     if name.len() > 100 {
-        return Err("invalid node name (name too long)".into());
+        return Err(crate::t!("err-name-too-long"));
     }
     Ok(())
 }
 
 pub fn validate_node_alias(alias: &str) -> Result<(), String> {
     if alias.is_empty() {
-        return Err("invalid alias (empty)".into());
+        return Err(crate::t!("err-alias-empty"));
     }
     if alias.len() > 100 {
-        return Err("invalid alias (too long)".into());
+        return Err(crate::t!("err-alias-too-long"));
     }
     Ok(())
 }
@@ -548,7 +548,7 @@ mod tests {
         assert!(!is_date_name(""));
         assert_eq!(
             validate_node_name("2020-11-10"),
-            Err("name is reserved".into())
+            Err(crate::t!("err-name-reserved"))
         );
         assert!(validate_node_name("ok").is_ok());
         assert!(validate_node_name("").is_err());

@@ -49,21 +49,21 @@ pub enum StoreError {
     Sql(#[from] rusqlite::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
-    #[error("node does not exist: {0}")]
+    #[error("{}", crate::i18n::t_args("err-node-not-found-id", &[("id", .0.to_string())]))]
     NodeNotFound(NodeId),
-    #[error("link does not exist: {0} -> {1}")]
+    #[error("{}", crate::i18n::t_args("err-store-link-not-found", &[("origin", .0.to_string()), ("dest", .1.to_string())]))]
     LinkNotFound(NodeId, NodeId),
-    #[error("parent does not exist")]
+    #[error("{}", crate::i18n::t("err-parent-not-found"))]
     ParentNotFound,
-    #[error("alias already exists")]
+    #[error("{}", crate::i18n::t("err-alias-exists"))]
     AliasExists,
-    #[error("invalid link: {0}")]
+    #[error(transparent)]
     Link(#[from] LinkError),
-    #[error("corrupt database: {0}")]
+    #[error("{}", crate::i18n::t_args("err-store-corrupt", &[("detail", .0.clone())]))]
     Corrupt(String),
-    #[error("database version {0} is not supported by this version of grit-rs")]
+    #[error("{}", crate::i18n::t_args("err-store-version", &[("version", .0.to_string())]))]
     UnsupportedVersion(i64),
-    #[error("invalid name: {0}")]
+    #[error("{}", crate::i18n::t_args("err-store-invalid-name", &[("detail", .0.clone())]))]
     InvalidName(String),
 }
 
@@ -341,8 +341,9 @@ impl Store {
 
     fn date_node_id_c(conn: &Connection, date: &str) -> Result<NodeId, StoreError> {
         if !is_date_name(date) {
-            return Err(StoreError::InvalidName(format!(
-                "invalid date node name: {date}"
+            return Err(StoreError::InvalidName(crate::t!(
+                "err-date-name",
+                "date" => date
             )));
         }
         if let Some(row) = conn
@@ -601,8 +602,10 @@ impl Store {
     /// per date) and how many descendants are still open (`open`).
     pub fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError> {
         if !is_date_name(from) || !is_date_name(to) {
-            return Err(StoreError::InvalidName(format!(
-                "invalid date range: {from}..{to}"
+            return Err(StoreError::InvalidName(crate::t!(
+                "err-date-range",
+                "from" => from,
+                "to" => to
             )));
         }
         let mut stmt = self.conn.prepare(

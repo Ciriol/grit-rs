@@ -12,6 +12,7 @@ use ratatui::Frame;
 use crate::model::{today, Status, DAY_START_OFFSET_HOURS};
 use crate::store::DateStat;
 use crate::text;
+use crate::t;
 use crate::tui::state::{Focus, Mode, PalCmd, Tui};
 
 fn dim() -> Style {
@@ -84,7 +85,7 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     let mut right_spans = Vec::new();
     if let Some(f) = &tui.filter {
         right_spans.push(Span::styled(
-            format!("filter: {f} "),
+            format!("{} ", t!("tui-filter", "f" => f)),
             Style::default().fg(Color::Magenta),
         ));
     }
@@ -95,18 +96,22 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
         ));
     }
     right_spans.push(Span::styled(
-        format!(" panneau:{} ", tui.focus.name()),
+        format!(" {}:{} ", t!("tui-pane"), tui.focus.name()),
         Style::default().fg(Color::Cyan),
     ));
     right_spans.push(Span::styled(
-        format!(
-            " tri:{:?}{} ",
-            tui.sort_mode,
-            if tui.hide_completed { " -cochés" } else { "" }
+        t!(
+            "tui-sort",
+            "mode" => format!("{:?}", tui.sort_mode),
+            "hidden" => if tui.hide_completed {
+                t!("tui-sort-hidden")
+            } else {
+                String::new()
+            }
         ),
         dim(),
     ));
-    right_spans.push(Span::styled(" ?: aide  q: quitter", dim()));
+    right_spans.push(Span::styled(t!("tui-hint-help-quit"), dim()));
     frame.render_widget(
         Paragraph::new(Line::from(right_spans)).alignment(Alignment::Right),
         h[1],
@@ -140,7 +145,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     for (i, row) in tui.rows.iter().enumerate() {
         if row.id == -1 {
             // separator before the undated root nodes
-            let mut line = Line::from(Span::styled("── racines sans date ──", dim()));
+            let mut line = Line::from(Span::styled(t!("tui-undated-roots"), dim()));
             if i == tui.selected {
                 line = line.style(Style::default().bg(Color::DarkGray));
             }
@@ -199,10 +204,10 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         lines.push(line);
     }
 
-    let title = if tui.filter.is_some() {
-        format!(" arbre (filtre: {}) ", tui.filter.as_deref().unwrap_or(""))
+    let title = if let Some(f) = &tui.filter {
+        t!("tui-tree-title-filter", "f" => f)
     } else {
-        " arbre ".to_string()
+        t!("tui-tree-title")
     };
     let block = pane_block(title, tui.focus == Focus::Tree);
     tui.tree_area = area;
@@ -249,10 +254,7 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         _ => (0, 0, 0),
     };
     let block = Block::default()
-        .title(format!(
-            " graphe de ({}) — j/k: nœud  ←/→/PgUp/PgDn: pan  espace: check  Entrée: arbre  w/Échap: retour ",
-            tui.graph_root
-        ))
+        .title(t!("tui-graph-title", "root" => tui.graph_root))
         .borders(Borders::ALL);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -295,7 +297,7 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 }
 
 fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
-    let block = Block::default().title(" stat ").borders(Borders::ALL);
+    let block = Block::default().title(t!("tui-stat-title")).borders(Borders::ALL);
     let mut lines: Vec<Line> = Vec::new();
     if let Some(id) = tui.selected_id() {
         if let Some(n) = tui.graph.get(id) {
@@ -315,13 +317,13 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 .unwrap_or_default();
             if !parents.is_empty() {
                 lines.push(Line::from(Span::styled(
-                    format!("parents: {}", parents.join(" ")),
+                    t!("tui-parents", "list" => parents.join(" ")),
                     dim(),
                 )));
             }
             if !children.is_empty() {
                 lines.push(Line::from(Span::styled(
-                    format!("children: {}", children.join(" ")),
+                    t!("tui-children", "list" => children.join(" ")),
                     dim(),
                 )));
             }
@@ -333,20 +335,6 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     );
 }
 
-const MONTHS_FR: [&str; 12] = [
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-];
 
 fn pane_block(title: String, focused: bool) -> Block<'static> {
     Block::default()
@@ -385,10 +373,10 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     }
     let anchor = Tui::month_anchor(cursor, week_monday);
     let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
-    let title = format!(
-        " calendrier — {} {} ",
-        MONTHS_FR[cursor.month0() as usize],
-        cursor.year()
+    let title = t!(
+        "tui-calendar-title",
+        "month" => crate::i18n::t(&format!("month-{}", cursor.month0() + 1)),
+        "year" => cursor.year()
     );
     let block = pane_block(title, tui.focus == Focus::Calendar);
     let inner = block.inner(area);
@@ -397,9 +385,9 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     if inner.width < 7 || inner.height < 2 {
         return;
     }
-    let mut days_fr = ["lu", "ma", "me", "je", "ve", "sa", "di"];
+    let mut days: Vec<String> = (0..7).map(|i| crate::i18n::t(&format!("day-{i}"))).collect();
     if !week_monday {
-        days_fr.rotate_right(1);
+        days.rotate_right(1);
     }
     let head = Rect {
         x: inner.x,
@@ -408,9 +396,9 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         height: 1,
     };
     let hcols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(head);
-    for (i, d) in days_fr.iter().enumerate() {
+    for (i, d) in days.iter().enumerate() {
         frame.render_widget(
-            Paragraph::new(*d).alignment(Alignment::Center).style(dim()),
+            Paragraph::new(d.clone()).alignment(Alignment::Center).style(dim()),
             hcols[i],
         );
     }
@@ -464,10 +452,10 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 
 fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let rows = tui.cal_agenda_rows();
-    let title = format!(
-        " agenda — {} jours à partir du {} ",
-        rows.len(),
-        tui.cal_cursor.format("%Y-%m-%d")
+    let title = t!(
+        "tui-agenda-title",
+        "count" => rows.len(),
+        "date" => tui.cal_cursor.format("%Y-%m-%d").to_string()
     );
     let block = pane_block(title, tui.focus == Focus::Agenda);
     let inner = block.inner(area);
@@ -496,15 +484,12 @@ fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     Style::default().add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(format!("{}/{}", r.open, r.total), st),
-                Span::styled(" ouverts", dim()),
+                Span::styled(t!("tui-agenda-open"), dim()),
             ]))
         })
         .collect();
     if rows.is_empty() {
-        let p = Paragraph::new(Line::from(Span::styled(
-            " aucune tâche dans les 30 prochains jours ",
-            dim(),
-        )))
+        let p = Paragraph::new(Line::from(Span::styled(t!("tui-agenda-empty"), dim())))
         .block(block);
         frame.render_widget(p, area);
         return;
@@ -535,9 +520,9 @@ fn draw_footer(tui: &Tui, frame: &mut Frame, area: Rect) {
         ));
     }
     let hints_text = match tui.focus {
-        Focus::Calendar => " calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour  a: ajouter  Tab/Échap: panneau arbre ",
-        Focus::Agenda => " agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour  Tab/Échap: panneau arbre ",
-        Focus::Tree => " Tab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  c: calendrier  g: agenda  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter ",
+        Focus::Calendar => t!("tui-hint-calendar"),
+        Focus::Agenda => t!("tui-hint-agenda"),
+        Focus::Tree => t!("tui-hint-tree"),
     };
     let hints = Line::from(Span::styled(hints_text, dim()));
     frame.render_widget(Paragraph::new(vec![msg_line, hints]), area);
@@ -576,11 +561,11 @@ fn draw_confirm(frame: &mut Frame, prompt: &str) {
     let area = centered_rect(50, 15, frame.area());
     frame.render_widget(Clear, area);
     let block = Block::default()
-        .title(" confirmation ")
+        .title(t!("tui-confirm-title"))
         .borders(Borders::ALL);
     let p = Paragraph::new(Line::from(vec![
         Span::raw(format!("{prompt}\n\n")),
-        Span::styled("y: oui   n/Échap: non", Style::default().fg(Color::Yellow)),
+        Span::styled(t!("tui-confirm-yn"), Style::default().fg(Color::Yellow)),
     ]))
     .block(block);
     frame.render_widget(p, area);
@@ -590,22 +575,17 @@ fn draw_help(frame: &mut Frame, area: Rect) {
     let rect = centered_rect(70, 80, area);
     frame.render_widget(Clear, rect);
     let block = Block::default()
-        .title(" aide — raccourcis ")
+        .title(t!("tui-help-title"))
         .borders(Borders::ALL);
-    let lines = vec![
-        "navigation :  j/k ou ↑/↓  ·  g/G début/fin  ·  Ctrl-d/Ctrl-u page",
-        "arbre      :  h/← plier  ·  l/→/Entrée déplier  ·  L armer un lien  ·  Enter (lien armé) applique",
-        "tâches     :  espace/x cocher-décocher (propagation auto)",
-        "édition    :  a enfant  ·  A racine  ·  r renommer  ·  e alias (vide = supprimer)",
-        "liens      :  L armer un lien depuis la sélection  ·  u armer un unlink\n           :  m déplacer la sélection vers un autre parent (Entrée sur la cible)",
-        "           :  d supprimer  ·  D supprimer récursivement  ·  i importer un fichier",
-        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre\n           :  tableau de bord : arbre en haut à gauche, agenda en bas à gauche, calendrier à droite\n           :  Tab (ou c) change de panneau  ·  clic sur une date = arbre de ce jour\n           :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,\n           :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge",
-        "           :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer",
-        "divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter",
-        "",
-        "les nœuds à plusieurs parents sont reliés par des pointillés (··)",
-        "[*] = tâche faite un autre jour que la date actuellement affichée",
+    let help_keys = [
+        "tui-help-01", "tui-help-02", "tui-help-03", "tui-help-04", "tui-help-05", "tui-help-06",
+        "tui-help-07", "tui-help-08", "tui-help-09", "tui-help-10", "tui-help-11", "tui-help-12",
+        "tui-help-13", "tui-help-14", "tui-help-15", "tui-help-16",
     ];
+    let mut lines: Vec<String> = help_keys.iter().map(|k| crate::i18n::t(k)).collect();
+    lines.push(String::new());
+    lines.push(t!("tui-help-18"));
+    lines.push(t!("tui-help-19"));
     let p = Paragraph::new(
         lines
             .into_iter()
@@ -621,7 +601,7 @@ fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) 
     let rect = centered_rect(40, 60, area);
     frame.render_widget(Clear, rect);
     let block = Block::default()
-        .title(" dates (Entrée: choisir, Échap: retour) ")
+        .title(t!("tui-dates-title"))
         .borders(Borders::ALL);
     let list_items: Vec<ListItem> = items.iter().map(|i| ListItem::new(i.clone())).collect();
     let list = List::new(list_items).block(block).highlight_style(
@@ -637,7 +617,7 @@ fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) 
 fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
     let rect = centered_rect(60, 60, area);
     frame.render_widget(Clear, rect);
-    let block = Block::default().title(" palette ").borders(Borders::ALL);
+    let block = Block::default().title(t!("tui-palette-title")).borders(Borders::ALL);
     let filtered: Vec<PalCmd> = PalCmd::all()
         .iter()
         .copied()
@@ -645,7 +625,7 @@ fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
         .collect();
     let items: Vec<ListItem> = filtered
         .iter()
-        .map(|c| ListItem::new(c.label().to_string()))
+        .map(|c| ListItem::new(c.label()))
         .collect();
     let chunks = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(rect);
     frame.render_widget(

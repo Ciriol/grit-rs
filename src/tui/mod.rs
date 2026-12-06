@@ -16,6 +16,7 @@ use ratatui::Terminal;
 
 use crate::app::App;
 use crate::model::today;
+use crate::t;
 use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
@@ -23,7 +24,7 @@ use state::{
 pub fn run(db: &Path) -> anyhow::Result<()> {
     let app = App::open(db)?;
     let mut tui = Tui::new(app, today());
-    tui.info("bienvenue dans grit-rs — ? pour l'aide");
+    tui.info(t!("tui-welcome"));
 
     ratatui::init();
     crossterm::execute!(io::stdout(), EnableMouseCapture)?;
@@ -261,21 +262,21 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
     match cmd {
         PalCmd::AddChild => {
             tui.mode = Mode::Input(InputState {
-                prompt: "nouvelle tâche enfant :".into(),
+                prompt: t!("tui-prompt-add-child"),
                 buf: String::new(),
                 action: InputAction::AddChild,
             })
         }
         PalCmd::AddRoot => {
             tui.mode = Mode::Input(InputState {
-                prompt: "nouvelle racine :".into(),
+                prompt: t!("tui-prompt-add-root"),
                 buf: String::new(),
                 action: InputAction::AddRoot,
             })
         }
         PalCmd::Rename => {
             tui.mode = Mode::Input(InputState {
-                prompt: "nouveau nom :".into(),
+                prompt: t!("tui-prompt-rename"),
                 buf: tui
                     .selected_id()
                     .and_then(|id| tui.graph.get(id))
@@ -286,7 +287,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         }
         PalCmd::Alias => {
             tui.mode = Mode::Input(InputState {
-                prompt: "alias (vide pour supprimer) :".into(),
+                prompt: t!("tui-prompt-alias"),
                 buf: String::new(),
                 action: InputAction::Alias,
             })
@@ -296,7 +297,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
                 let sel = id.to_string();
                 match tui.app.check(&sel) {
                     Ok(()) => {
-                        tui.info(format!("checked ({id})"));
+                        tui.info(t!("tui-checked", "id" => id));
                         tui.reload();
                     }
                     Err(e) => tui.error(e.to_string()),
@@ -308,7 +309,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
                 let sel = id.to_string();
                 match tui.app.uncheck(&sel) {
                     Ok(()) => {
-                        tui.info(format!("unchecked ({id})"));
+                        tui.info(t!("tui-unchecked", "id" => id));
                         tui.reload();
                     }
                     Err(e) => tui.error(e.to_string()),
@@ -339,7 +340,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::Delete => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
-                    prompt: format!("supprimer le nœud ({id}) ? ses enfants seront orphelins"),
+                    prompt: t!("tui-confirm-delete", "id" => id),
                     action: ConfirmAction::Delete,
                 });
             }
@@ -347,21 +348,21 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::DeleteRecursive => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
-                    prompt: format!("supprimer ({id}) et tout son sous-arbre ?"),
+                    prompt: t!("tui-confirm-delete-recursive", "id" => id),
                     action: ConfirmAction::DeleteRecursive,
                 });
             }
         }
         PalCmd::Import => {
             tui.mode = Mode::Input(InputState {
-                prompt: "fichier à importer (lignes indentées) :".into(),
+                prompt: t!("tui-prompt-import"),
                 buf: String::new(),
                 action: InputAction::ImportFile,
             })
         }
         PalCmd::ViewNode => {
             tui.mode = Mode::Input(InputState {
-                prompt: "voir le nœud (id, date AAAA-MM-JJ ou alias) :".into(),
+                prompt: t!("tui-prompt-view"),
                 buf: String::new(),
                 action: InputAction::ViewNode,
             })
@@ -375,14 +376,14 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::Stat => tui.show_stat = !tui.show_stat,
         PalCmd::Filter => {
             tui.mode = Mode::Input(InputState {
-                prompt: "filtrer (vide pour tout afficher) :".into(),
+                prompt: t!("tui-prompt-filter"),
                 buf: tui.filter.clone().unwrap_or_default(),
                 action: InputAction::Filter,
             })
         }
         PalCmd::Reload => {
             tui.reload();
-            tui.info("rechargé");
+            tui.info(t!("tui-reloaded"));
         }
         PalCmd::Help => tui.mode = Mode::Help,
         PalCmd::Quit => return true,
@@ -404,7 +405,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
         }
         KeyCode::Char('/') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "filtrer :".into(),
+                prompt: t!("tui-prompt-filter-short"),
                 buf: tui.filter.clone().unwrap_or_default(),
                 action: InputAction::Filter,
             })
@@ -420,7 +421,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
         }
         KeyCode::Char('R') => {
             tui.reload();
-            tui.info("rechargé depuis la base");
+            tui.info(t!("tui-reloaded-db"));
         }
         _ => {
             return match tui.focus {
@@ -460,14 +461,14 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
         KeyCode::Char(' ') | KeyCode::Char('x') => tui.toggle_check(),
         KeyCode::Char('a') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "nouvelle tâche enfant :".into(),
+                prompt: t!("tui-prompt-add-child"),
                 buf: String::new(),
                 action: InputAction::AddChild,
             })
         }
         KeyCode::Char('A') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "nouvelle racine :".into(),
+                prompt: t!("tui-prompt-add-root"),
                 buf: String::new(),
                 action: InputAction::AddRoot,
             })
@@ -479,14 +480,14 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
                 .map(|n| n.name.clone())
                 .unwrap_or_default();
             tui.mode = Mode::Input(InputState {
-                prompt: "nouveau nom :".into(),
+                prompt: t!("tui-prompt-rename"),
                 buf: cur,
                 action: InputAction::Rename,
             })
         }
         KeyCode::Char('e') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "alias (vide pour supprimer) :".into(),
+                prompt: t!("tui-prompt-alias"),
                 buf: tui
                     .selected_id()
                     .and_then(|id| tui.graph.get(id))
@@ -517,7 +518,7 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
         KeyCode::Char('d') => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
-                    prompt: format!("supprimer le nœud ({id}) ? ses enfants seront orphelins"),
+                    prompt: t!("tui-confirm-delete", "id" => id),
                     action: ConfirmAction::Delete,
                 });
             }
@@ -525,21 +526,21 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
         KeyCode::Char('D') => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
-                    prompt: format!("supprimer ({id}) et tout son sous-arbre ?"),
+                    prompt: t!("tui-confirm-delete-recursive", "id" => id),
                     action: ConfirmAction::DeleteRecursive,
                 });
             }
         }
         KeyCode::Char('i') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "fichier à importer (lignes indentées) :".into(),
+                prompt: t!("tui-prompt-import"),
                 buf: String::new(),
                 action: InputAction::ImportFile,
             })
         }
         KeyCode::Char('v') => {
             tui.mode = Mode::Input(InputState {
-                prompt: "voir le nœud (id, date AAAA-MM-JJ ou alias) :".into(),
+                prompt: t!("tui-prompt-view"),
                 buf: String::new(),
                 action: InputAction::ViewNode,
             })
@@ -974,6 +975,7 @@ mod tests {
 
     #[test]
     fn tree_pane_shows_undated_roots_below_separator() {
+        crate::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data(); // view = 2020-11-10 (a date)
         let r = tui.app.add_root("Undated task").unwrap();
         tui.app.add_child("Sub of undated", &r.to_string()).unwrap();
@@ -1129,6 +1131,7 @@ mod tests {
 
     #[test]
     fn dashboard_renders_three_panes() {
+        crate::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data();
         let backend = TestBackend::new(110, 32);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1142,5 +1145,28 @@ mod tests {
         assert!(!tui.cal_cells.is_empty());
         assert!(tui.tree_area.width > 0);
         assert!(!tui.agenda_cells.is_empty());
+    }
+
+    #[test]
+    fn dashboard_renders_in_english() {
+        crate::i18n::init(Some("en"));
+        let mut tui = tui_with_data(); // view = 2020-11-10
+        let r = tui.app.add_root("Undated task").unwrap();
+        tui.reload();
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("calendar — November 2020"), "{content}");
+        assert!(content.contains("pane:tree"), "{content}");
+        assert!(content.contains("undated roots"), "{content}");
+        assert!(content.contains("5/5"), "{content}");
+        // help panel in English
+        tui.mode = Mode::Help;
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("help — shortcuts"), "{content}");
+        assert!(content.contains("navigation :"), "{content}");
+        let _ = r;
     }
 }

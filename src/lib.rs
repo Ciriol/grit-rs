@@ -8,6 +8,7 @@
 pub mod app;
 pub mod cli;
 pub mod graphviz;
+pub mod i18n;
 pub mod ical;
 pub mod model;
 pub mod store;

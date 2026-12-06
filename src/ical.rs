@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use icalendar::{Calendar, CalendarComponent, Component, DatePerhapsTime, Property};
 
 use crate::app::{App, AppError};
+use crate::t;
 use crate::model::{is_date_name, validate_node_name};
 
 /// Max size of one `.ics` file (like chroncal).
@@ -112,9 +113,11 @@ fn item_from<C: Component>(c: &C, is_todo: bool) -> Result<IcalItem, String> {
 /// Applies one item: upsert by UID (create / update), never deletes.
 fn apply_item(app: &App, item: &IcalItem, source: &str, summary: &mut ImportSummary) {
     if item.recurring {
-        summary.warnings.push(format!(
-            "{source}: « {} » ({}): RRULE/RDATE non supporté, importé comme tâche unique",
-            item.name, item.uid
+        summary.warnings.push(t!(
+            "ical-recurring",
+            "source" => source,
+            "name" => item.name.as_str(),
+            "uid" => item.uid.as_str()
         ));
     }
     let r = (|| -> Result<(), AppError> {
@@ -207,7 +210,7 @@ fn import_file(app: &App, path: &Path, summary: &mut ImportSummary) {
         Ok(m) => m,
         Err(e) => {
             summary.skipped += 1;
-            summary.warnings.push(format!("{source}: illisible: {e}"));
+            summary.warnings.push(t!("ical-unreadable", "source" => source, "err" => e.to_string()));
             return;
         }
     };
@@ -215,7 +218,7 @@ fn import_file(app: &App, path: &Path, summary: &mut ImportSummary) {
         summary.skipped += 1;
         summary
             .warnings
-            .push(format!("{source}: ignoré, plus de {MAX_ICS_BYTES} octets"));
+            .push(t!("ical-too-large", "source" => source, "max" => MAX_ICS_BYTES));
         return;
     }
     let mut buf = String::new();
@@ -239,14 +242,15 @@ fn collect_ics(dir: &Path, files: &mut Vec<PathBuf>, summary: &mut ImportSummary
     let Ok(entries) = fs::read_dir(dir) else {
         summary
             .warnings
-            .push(format!("{}: répertoire illisible", dir.display()));
+            .push(t!("ical-dir-unreadable", "dir" => dir.display().to_string()));
         return;
     };
     for entry in entries.flatten() {
         if files.len() >= MAX_DIR_FILES {
-            summary.warnings.push(format!(
-                "{}: plafond de {MAX_DIR_FILES} fichiers .ics atteint",
-                dir.display()
+            summary.warnings.push(t!(
+                "ical-file-limit",
+                "dir" => dir.display().to_string(),
+                "max" => MAX_DIR_FILES
             ));
             return;
         }
@@ -277,12 +281,9 @@ fn collect_ics(dir: &Path, files: &mut Vec<PathBuf>, summary: &mut ImportSummary
 pub fn import_path(app: &App, path: &Path) -> Result<ImportSummary, AppError> {
     let mut summary = ImportSummary::default();
     let md = fs::symlink_metadata(path)
-        .map_err(|e| AppError::Ical(format!("{}: {e}", path.display())))?;
+        .map_err(|e| AppError::Ical(t!("ical-path-error", "path" => path.display().to_string(), "err" => e.to_string())))?;
     if md.file_type().is_symlink() {
-        return Err(AppError::Ical(format!(
-            "{}: lien symbolique non suivi",
-            path.display()
-        )));
+        return Err(AppError::Ical(t!("ical-symlink", "path" => path.display().to_string())));
     }
     if md.is_dir() {
         let mut files = Vec::new();
@@ -385,6 +386,7 @@ mod tests {
 
     #[test]
     fn import_rejects_big_file_and_symlink_root() {
+        crate::i18n::init(Some("fr")); // warning asserted in French below
         let app = app();
         let dir = tempfile::tempdir().unwrap();
         let big = dir.path().join("big.ics");

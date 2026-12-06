@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 use chrono::TimeZone;
 
 use crate::model::{Graph, NodeId, Status, DAY_START_OFFSET_HOURS};
+use crate::{i18n, t};
 
 const RESET: &str = "\x1b[0m";
 const BOLD: &str = "\x1b[1m";
@@ -363,35 +364,35 @@ pub fn stat_lines(g: &Graph, id: NodeId) -> Vec<String> {
         .filter(|&&l| g.get(l).map(|x| x.is_completed()).unwrap_or(false))
         .count();
     let total = leaves.len();
-    let mut status_str = status.as_str().to_string();
+    let mut status_str = i18n::status_name(status);
     if total > 0 {
         status_str += &format!(" ({done}/{total})");
     }
     let mut lines = vec![
-        format!("ID: {}", n.id),
-        format!("Name: {}", n.name),
-        format!("Status: {status_str}"),
-        format!("Parents: {}", n.parents.len()),
-        format!("Children: {}", n.children.len()),
+        t!("stat-id", "id" => n.id),
+        t!("stat-name", "name" => n.name.clone()),
+        t!("stat-status", "status" => status_str),
+        t!("stat-parents", "count" => n.parents.len()),
+        t!("stat-children", "count" => n.children.len()),
     ];
     if let Some(alias) = &n.alias {
-        lines.push(format!("Alias: {alias}"));
+        lines.push(t!("stat-alias", "alias" => alias));
     }
-    lines.push(format!(
-        "Created: {}",
-        chrono::Local
+    lines.push(t!(
+        "stat-created",
+        "ts" => chrono::Local
             .timestamp_opt(n.created, 0)
             .single()
-            .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
+            .map(|ts| ts.format("%Y-%m-%d %H:%M:%S").to_string())
             .unwrap_or_default()
     ));
     if let Some(c) = n.completed {
-        lines.push(format!(
-            "Checked: {}",
-            chrono::Local
+        lines.push(t!(
+            "stat-checked",
+            "ts" => chrono::Local
                 .timestamp_opt(c, 0)
                 .single()
-                .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
+                .map(|ts| ts.format("%Y-%m-%d %H:%M:%S").to_string())
                 .unwrap_or_default()
         ));
     }

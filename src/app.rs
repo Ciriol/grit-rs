@@ -8,6 +8,7 @@ use crate::model::{
     is_date_name, validate_node_alias, validate_node_name, Graph, Node, NodeId, TreeSpec,
 };
 use crate::store::{DateStat, NodeRow, Store, StoreError};
+use crate::t;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -19,7 +20,7 @@ pub enum AppError {
     InvalidSelector(String),
     #[error("{0}")]
     InvalidName(String),
-    #[error("ical: {0}")]
+    #[error("{0}")]
     Ical(String),
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -75,7 +76,7 @@ impl App {
             if id > 0 {
                 return Ok(Resolved::Id(id));
             }
-            return Err(AppError::InvalidSelector("invalid selector".into()));
+            return Err(AppError::InvalidSelector(t!("err-invalid-selector")));
         }
         // Date -> existing date node, or mock d-node.
         if is_date_name(selector) {
@@ -91,23 +92,21 @@ impl App {
             }
             return Ok(Resolved::Id(0)); // well-formed but not found
         }
-        Err(AppError::InvalidSelector(format!(
-            "invalid selector: {selector}"
-        )))
+Err(AppError::InvalidSelector(t!("err-invalid-selector-detail", "sel" => selector)))
     }
 
     fn resolve_id(&self, selector: &str) -> Result<NodeId, AppError> {
         match self.resolve(selector)? {
             Resolved::Id(id) if id > 0 => Ok(id),
-            Resolved::Id(_) => Err(AppError::NotFound("node does not exist".into())),
-            Resolved::MockDate(_) => Err(AppError::NotFound("node does not exist".into())),
+            Resolved::Id(_) => Err(AppError::NotFound(t!("err-node-not-found"))),
+            Resolved::MockDate(_) => Err(AppError::NotFound(t!("err-node-not-found"))),
         }
     }
 
     fn validate_new_name(name: &str) -> Result<(), AppError> {
         validate_node_name(name).map_err(AppError::InvalidName)?;
         if is_date_name(name) {
-            return Err(AppError::InvalidName(format!("{name} is a reserved name")));
+            return Err(AppError::InvalidName(t!("err-reserved-name", "name" => name)));
         }
         Ok(())
     }
@@ -153,10 +152,10 @@ impl App {
                     .unwrap_or(0);
                 Ok((id, pid))
             }
-            Resolved::Id(0) => Err(AppError::NotFound("parent does not exist".into())),
+            Resolved::Id(0) => Err(AppError::NotFound(t!("err-parent-not-found"))),
             Resolved::Id(pid) => {
                 if self.store.get_node(pid)?.is_none() {
-                    return Err(AppError::NotFound("parent does not exist".into()));
+                    return Err(AppError::NotFound(t!("err-parent-not-found")));
                 }
                 let id = self.store.create_node(name, Some(pid))?;
                 Ok((id, pid))
@@ -183,10 +182,10 @@ impl App {
             Resolved::MockDate(date) => {
                 Ok(self.store.create_tree_as_child_of_date_node(&date, spec)?)
             }
-            Resolved::Id(0) => Err(AppError::NotFound("parent does not exist".into())),
+            Resolved::Id(0) => Err(AppError::NotFound(t!("err-parent-not-found"))),
             Resolved::Id(pid) => {
                 if self.store.get_node(pid)?.is_none() {
-                    return Err(AppError::NotFound("parent does not exist".into()));
+                    return Err(AppError::NotFound(t!("err-parent-not-found")));
                 }
                 Ok(self.store.create_tree(spec, Some(pid))?)
             }
@@ -195,13 +194,13 @@ impl App {
 
     pub fn rename(&self, selector: &str, name: &str) -> Result<(), AppError> {
         if is_date_name(name) {
-            return Err(AppError::Forbidden("date nodes cannot be renamed".into()));
+            return Err(AppError::Forbidden(t!("err-date-rename")));
         }
         let id = self.resolve_id(selector)?;
         Self::validate_new_name(name)?;
         if let Some(row) = self.store.get_node(id)? {
             if is_date_name(&row.name) {
-                return Err(AppError::Forbidden("date nodes cannot be renamed".into()));
+                return Err(AppError::Forbidden(t!("err-date-rename")));
             }
         }
         Ok(self.store.rename_node(id, name)?)
@@ -224,13 +223,13 @@ impl App {
     pub fn link(&self, origin: &str, dest: &str) -> Result<(), AppError> {
         let dest_id = match self.resolve(dest)? {
             Resolved::Id(id) if id > 0 => id,
-            _ => return Err(AppError::NotFound("link target does not exist".into())),
+            _ => return Err(AppError::NotFound(t!("err-link-target-not-found"))),
         };
         match self.resolve(origin)? {
             Resolved::MockDate(date) => {
                 Ok(self.store.create_link_from_date_node(&date, dest_id)?)
             }
-            Resolved::Id(0) => Err(AppError::NotFound("link origin does not exist".into())),
+            Resolved::Id(0) => Err(AppError::NotFound(t!("err-link-origin-not-found"))),
             Resolved::Id(origin_id) => Ok(self.store.create_link(origin_id, dest_id)?),
         }
     }
@@ -239,7 +238,7 @@ impl App {
         let origin_id = self.resolve_id(origin)?;
         let dest_id = self.resolve_id(dest)?;
         if origin_id == 0 || dest_id == 0 {
-            return Err(AppError::NotFound("link does not exist".into()));
+            return Err(AppError::NotFound(t!("err-link-not-found")));
         }
         Ok(self.store.delete_link(origin_id, dest_id)?)
     }
@@ -255,7 +254,7 @@ impl App {
             Resolved::MockDate(d) => {
                 Ok(self.store.move_node_link(node_id, origin_id, 0, Some(&d))?)
             }
-            Resolved::Id(0) => Err(AppError::NotFound("target does not exist".into())),
+            Resolved::Id(0) => Err(AppError::NotFound(t!("err-target-not-found"))),
             Resolved::Id(t) => Ok(self.store.move_node_link(node_id, origin_id, t, None)?),
         }
     }
@@ -272,7 +271,7 @@ impl App {
 
     pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), AppError> {
         match self.store.set_alias(id, alias) {
-            Err(StoreError::AliasExists) => Err(AppError::Forbidden("alias already exists".into())),
+            Err(StoreError::AliasExists) => Err(AppError::Forbidden(t!("err-alias-exists"))),
             other => Ok(other?),
         }
     }
@@ -372,18 +371,19 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
     let mut stack: Vec<(usize, usize)> = Vec::new(); // (indent, arena index)
 
     for (i, line) in reader.lines().enumerate() {
-        let line = line.map_err(|e| AppError::InvalidName(format!("read error: {e}")))?;
+        let line = line.map_err(|e| AppError::InvalidName(t!("err-read", "err" => e.to_string())))?;
         let indent = line.chars().take_while(|c| *c == '\t' || *c == ' ').count();
         let name = line.trim_start_matches(['\t', ' ']);
         if name.is_empty() {
             continue;
         }
         validate_node_name(name)
-            .map_err(|e| AppError::InvalidName(format!("line {}: {e}", i + 1)))?;
+            .map_err(|e| AppError::InvalidName(t!("err-line", "line" => i + 1, "err" => e)))?;
         if is_date_name(name) {
-            return Err(AppError::InvalidName(format!(
-                "line {}: {name} is a reserved name",
-                i + 1
+            return Err(AppError::InvalidName(t!(
+                "err-line-reserved",
+                "line" => i + 1,
+                "name" => name
             )));
         }
         while stack.last().map(|&(ind, _)| ind >= indent).unwrap_or(false) {

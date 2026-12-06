@@ -6,6 +6,8 @@ use tempfile::TempDir;
 fn grit(db: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("grit-rs").unwrap();
     cmd.arg("--db").arg(db.path().join("graph.db"));
+    // deterministic locale for assertions (overridable per-test with .env)
+    cmd.env("GRIT_LANG", "en");
     cmd
 }
 
@@ -410,7 +412,7 @@ fn ical_import_file_and_idempotent_reimport() {
         .assert()
         .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(stdout.contains("3 créé(s)"), "stdout: {stdout}");
+    assert!(stdout.contains("3 created"), "stdout: {stdout}");
 
     // tasks landed under their dates, completed one is checked
     let out = grit(&db).args(["tree", "2026-12-10"]).assert().success();
@@ -433,7 +435,7 @@ fn ical_import_file_and_idempotent_reimport() {
         .assert()
         .success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(stdout.contains("3 inchangé(s)"), "stdout: {stdout}");
+    assert!(stdout.contains("3 unchanged"), "stdout: {stdout}");
 
     // stdin import works too
     let ics2 = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:s1@cli\r\nSUMMARY:From stdin\r\nDUE;VALUE=DATE:20261213\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
@@ -441,5 +443,93 @@ fn ical_import_file_and_idempotent_reimport() {
     cmd.args(["ical", "import", "-"]).write_stdin(ics2);
     let out = cmd.assert().success();
     let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(stdout.contains("1 créé(s)"), "stdout: {stdout}");
+    assert!(stdout.contains("1 created"), "stdout: {stdout}");
+}
+
+#[test]
+fn i18n_fr_via_env() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "Tâche test"]).assert().success();
+    let out = grit(&db)
+        .env("GRIT_LANG", "fr")
+        .args(["stat", "1"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Nom : Tâche test"), "stdout: {stdout}");
+    assert!(stdout.contains("Statut : inactif"), "stdout: {stdout}");
+    assert!(stdout.contains("Enfants : 0"), "stdout: {stdout}");
+}
+
+#[test]
+fn i18n_fr_error_message() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "x"]).assert().success();
+    // renaming to a date is forbidden: localized error on stderr
+    let out = grit(&db)
+        .env("GRIT_LANG", "fr")
+        .args(["rename", "1", "2020-11-10"])
+        .assert()
+        .failure();
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    assert!(
+        stderr.contains("nœuds date ne peuvent pas être renommés"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn i18n_lang_flag_overrides_env() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "x"]).assert().success();
+    // --lang en wins over GRIT_LANG=fr
+    let out = grit(&db)
+        .env("GRIT_LANG", "fr")
+        .args(["--lang", "en", "stat", "1"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Status: inactive"), "stdout: {stdout}");
+    // and --lang fr wins over GRIT_LANG=en
+    let out = grit(&db)
+        .args(["--lang", "fr", "stat", "1"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Statut : inactif"), "stdout: {stdout}");
+}
+
+#[test]
+fn i18n_unknown_locale_falls_back_to_en() {
+    let db = TempDir::new().unwrap();
+    grit(&db).args(["add", "-r", "x"]).assert().success();
+    let out = grit(&db)
+        .env("GRIT_LANG", "es")
+        .args(["stat", "1"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Status: inactive"), "stdout: {stdout}");
+}
+
+#[test]
+fn i18n_plural_in_import_summary() {
+    let db = TempDir::new().unwrap();
+    let mut cmd = grit(&db);
+    cmd.args(["import", "-r"])
+        .write_stdin("Book\n\tChapter 1\nOther\n")
+        .assert()
+        .success();
+    let out = grit(&db).args(["import", "-r"]).write_stdin("Solo\n").assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    // one tree with one node -> singular forms
+    assert!(stdout.contains("Imported 1 tree (1 node)"), "stdout: {stdout}");
+    let out = grit(&db)
+        .env("GRIT_LANG", "fr")
+        .args(["import", "-r"])
+        .write_stdin("A\n\tB\nC\n")
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("2 arbres importés (3 nœuds)"), "stdout: {stdout}");
 }

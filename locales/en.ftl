@@ -1,0 +1,226 @@
+# grit-rs — English messages (reference locale, also the fallback).
+
+## ----- errors (app layer) -----
+err-invalid-selector = invalid selector
+err-invalid-selector-detail = invalid selector: { $sel }
+err-node-not-found = node does not exist
+err-parent-not-found = parent does not exist
+err-reserved-name = { $name } is a reserved name
+err-date-rename = date nodes cannot be renamed
+err-link-target-not-found = link target does not exist
+err-link-origin-not-found = link origin does not exist
+err-link-not-found = link does not exist
+err-target-not-found = target does not exist
+err-alias-exists = alias already exists
+err-read = read error: { $err }
+err-line = line { $line }: { $err }
+err-line-reserved = line { $line }: { $name } is a reserved name
+
+## ----- errors (store / model layer) -----
+err-node-not-found-id = node does not exist: { $id }
+err-store-link-not-found = link does not exist: { $origin } -> { $dest }
+err-store-corrupt = corrupt database: { $detail }
+err-store-version = database version { $version } is not supported by this version of grit-rs
+err-store-invalid-name = invalid name: { $detail }
+err-link-exists = link already exists
+err-link-cycle = cycles are not allowed
+err-link-diamond = diamonds are not allowed
+err-link-unroot-date = cannot unroot date node
+err-link-self = cannot link a node to itself
+err-name-reserved = name is reserved
+err-name-empty = invalid node name (empty name)
+err-name-too-long = invalid node name (name too long)
+err-alias-empty = invalid alias (empty)
+err-alias-too-long = invalid alias (too long)
+err-date-name-empty = invalid date node name: empty string
+err-date-name = invalid date node name: { $date }
+err-date-range = invalid date range: { $from }..{ $to }
+
+## ----- CLI messages -----
+cli-node-not-found = Node does not exist
+cli-couldnt-check = Couldn't check node: { $err }
+cli-couldnt-uncheck = Couldn't uncheck node: { $err }
+cli-couldnt-link = Couldn't create link ({ $origin }) -> ({ $target }): { $err }
+cli-selector-integer = Selector must be an integer
+cli-removed = Removed: { $name } ({ $id })
+cli-orphaned = Orphaned: { $name } ({ $id })
+cli-couldnt-remove = Couldn't remove { $sel }: { $err }
+cli-couldnt-import-tree = Couldn't import tree: { $err }
+cli-imported = Imported { $trees ->
+    [one] 1 tree
+   *[other] { $trees } trees
+} ({ $nodes ->
+    [one] 1 node
+   *[other] { $nodes } nodes
+})
+cli-backed-up = backed up to { $dest }
+cli-warning = warning: { $msg }
+cli-ical-summary = ical import: { $created } created, { $updated } updated, { $unchanged } unchanged, { $skipped } skipped
+
+## ----- iCal import warnings -----
+ical-path-error = { $path }: { $err }
+ical-symlink = { $path }: symlink not followed
+ical-no-ics = { $path }: no .ics file
+ical-unreadable = { $source }: unreadable: { $err }
+ical-dir-unreadable = { $dir }: directory unreadable
+ical-file-limit = { $dir }: { $max } .ics files limit reached
+ical-too-large = { $source }: skipped, larger than { $max } bytes
+ical-recurring = { $source }: "{ $name }" ({ $uid }): RRULE/RDATE not supported, imported as a single task
+
+## ----- stat output (text.rs) -----
+stat-id = ID: { $id }
+stat-name = Name: { $name }
+stat-status = Status: { $status }
+stat-parents = Parents: { $count }
+stat-children = Children: { $count }
+stat-alias = Alias: { $alias }
+stat-created = Created: { $ts }
+stat-checked = Checked: { $ts }
+status-completed = completed
+status-in-progress = in progress
+status-inactive = inactive
+
+## ----- TUI: header / panes -----
+tui-pane = pane
+tui-sort =  sort:{ $mode }{ $hidden }
+tui-sort-hidden =  -done
+tui-hint-help-quit =  ?: help  q: quit
+tui-filter = filter: { $f }
+tui-undated-roots = ── undated roots ──
+tui-tree-title =  tree 
+tui-tree-title-filter =  tree (filter: { $f }) 
+tui-graph-title =  graph of ({ $root }) — j/k: node  ←/→/PgUp/PgDn: pan  space: check  Enter: tree  w/Esc: back 
+tui-stat-title =  stat 
+tui-parents = parents: { $list }
+tui-children = children: { $list }
+tui-calendar-title =  calendar — { $month } { $year } 
+tui-agenda-title =  agenda — { $count ->
+    [one] 1 day
+   *[other] { $count } days
+} from { $date } 
+tui-agenda-open =  open
+tui-agenda-empty =  no task in the next 30 days 
+tui-confirm-title =  confirm 
+tui-confirm-yn = y: yes   n/Esc: no
+tui-help-title =  help — shortcuts 
+tui-dates-title =  dates (Enter: pick, Esc: back) 
+tui-palette-title =  palette 
+
+## ----- TUI: footer hints -----
+tui-hint-tree =  Tab: pane  click: pick date/task  j/k: nav  h/l: fold/unfold  space: check  a/A: add  r: rename  e: alias  L/u/m: links  w: graph  c: calendar  g: agenda  C: checked  O: sort  d/D: delete  i: import  t/T: dates  ,/.: day  s: stat  v: view  /: filter  :: palette  ?: help  q: quit 
+tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: today  W: mon/sun  Enter or click: load the day  a: add  Tab/Esc: tree pane 
+tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day  Tab/Esc: tree pane 
+
+## ----- TUI: help body -----
+tui-help-01 = navigation :  j/k or ↑/↓  ·  g/G top/bottom  ·  Ctrl-d/Ctrl-u page
+tui-help-02 = tree       :  h/← fold  ·  l/→/Enter unfold  ·  L arm a link  ·  Enter (armed link) applies
+tui-help-03 = tasks      :  space/x check-uncheck (auto propagation)
+tui-help-04 = editing    :  a child  ·  A root  ·  r rename  ·  e alias (empty = remove)
+tui-help-05 = links      :  L arm a link from the selection  ·  u arm an unlink
+tui-help-06 =            :  m move the selection to another parent (Enter on the target)
+tui-help-07 =            :  d delete  ·  D delete recursively  ·  i import a file
+tui-help-08 = views      :  t list dates  ·  T today  ·  ,/. previous/next day
+tui-help-09 =            :  C hide checked  ·  O sort: name/id/status
+tui-help-10 =            :  w graph view of the sub-DAG (fig2)  ·  Enter: view the node in the tree
+tui-help-11 =            :  dashboard: tree top-left, agenda bottom-left, calendar on the right
+tui-help-12 =            :  Tab (or c) switch pane  ·  click on a date = that day's tree
+tui-help-13 =            :  calendar: arrows/hjkl ±1d/±7d, [/] ±1 month, t today, W mon/sun,
+tui-help-14 =            :  Enter loads the day, a adds under this day  ·  agenda: j/k selection, Enter loads
+tui-help-15 =            :  v view a node (id/date/alias)  ·  s stat pane  ·  / filter
+tui-help-16 = misc       :  : command palette  ·  R reload  ·  Esc cancel  ·  q quit
+tui-help-18 = multi-parent nodes are linked with dotted lines (··)
+tui-help-19 = [*] = task completed on a day other than the currently displayed date
+
+## ----- TUI: pane names, palette labels -----
+focus-tree = tree
+focus-calendar = calendar
+focus-agenda = agenda
+pal-add-child = add child (a)
+pal-add-root = add root (A)
+pal-rename = rename (r)
+pal-alias = set alias (e)
+pal-check = check
+pal-uncheck = uncheck
+pal-link = link from selected (L)
+pal-unlink = unlink from selected (u)
+pal-move = move selected to new parent (m)
+pal-hide-completed = toggle hide completed (C)
+pal-sort-mode = cycle sort mode: name/id/status (O)
+pal-graph-view = graph view of selection (w)
+pal-delete = delete (d)
+pal-delete-recursive = delete recursive (D)
+pal-import = import file (i)
+pal-view-node = view node... (v)
+pal-today = view today (T)
+pal-dates = pick date (t)
+pal-stat = toggle stat panel (s)
+pal-filter = filter... (/)
+pal-reload = reload (R)
+pal-calendar = calendar pane (c)
+pal-agenda = agenda pane (Tab)
+pal-help = help (?)
+pal-quit = quit (q)
+
+## ----- TUI: prompts, confirms, messages -----
+tui-welcome = welcome to grit-rs — ? for help
+tui-prompt-add-child = new child task:
+tui-prompt-add-root = new root:
+tui-prompt-rename = new name:
+tui-prompt-alias = alias (empty to remove):
+tui-prompt-import = file to import (indented lines):
+tui-prompt-view = view node (id, YYYY-MM-DD date or alias):
+tui-prompt-filter = filter (empty to show all):
+tui-prompt-filter-short = filter:
+tui-confirm-delete = delete node ({ $id }) ? its children will be orphaned
+tui-confirm-delete-recursive = delete ({ $id }) and its whole subtree?
+tui-reloaded = reloaded
+tui-reloaded-db = reloaded from the database
+tui-checked = checked ({ $id })
+tui-unchecked = unchecked ({ $id })
+tui-collapsed = collapsed ({ $id })
+tui-expanded = expanded ({ $id })
+tui-added = added ({ $id }) { $name }
+tui-added-root = added root ({ $id }) { $name }
+tui-renamed = renamed ({ $id }) -> { $name }
+tui-alias-set = alias of ({ $id }) set
+tui-imported = imported { $count ->
+    [one] 1 tree
+   *[other] { $count } trees
+}
+tui-removed = removed { $count ->
+    [one] 1 node
+   *[other] { $count } nodes
+} from ({ $id })
+tui-armed-link = link from ({ $id }) — Enter on target, Esc to cancel
+tui-armed-unlink = unlink from ({ $id }) — Enter on target, Esc to cancel
+tui-armed-move = move ({ $node }) from { $origin } — Enter on new parent, Esc to cancel
+tui-origin-root = root
+tui-done = done: { $armed } -> ({ $target })
+tui-graph-view-info = graph view of ({ $root }) — w/Esc: back, Enter: view in the tree
+tui-view = view: { $sel }
+tui-sort-info = sort: { $mode }
+tui-checked-hidden = checked tasks hidden
+tui-checked-shown = checked tasks shown
+tui-select-task-not-date = select a task, not the date node
+tui-new-task-for-date = new task for { $date }:
+
+## ----- months (1-12) and weekdays (0=Monday .. 6=Sunday) -----
+month-1 = January
+month-2 = February
+month-3 = March
+month-4 = April
+month-5 = May
+month-6 = June
+month-7 = July
+month-8 = August
+month-9 = September
+month-10 = October
+month-11 = November
+month-12 = December
+day-0 = Mo
+day-1 = Tu
+day-2 = We
+day-3 = Th
+day-4 = Fr
+day-5 = Sa
+day-6 = Su

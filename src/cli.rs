@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 
 use crate::app::{App, AppError, Resolved};
 use crate::model::{today, NodeId};
+use crate::t;
 use crate::text;
 
 #[derive(Parser)]
@@ -21,6 +22,10 @@ pub struct Cli {
     /// Path to the SQLite database (default: ~/.config/grit/graph.db, env GRIT_DB)
     #[arg(long, env = "GRIT_DB", global = true)]
     pub db: Option<PathBuf>,
+
+    /// UI language (available: en, fr; default: LC_ALL/LC_MESSAGES/LANG, else en)
+    #[arg(long, env = "GRIT_LANG", global = true)]
+    pub lang: Option<String>,
 
     #[command(subcommand)]
     pub command: Option<Commands>,
@@ -249,7 +254,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(&app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -309,7 +314,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                     let g = app
                         .get_graph(sel)
                         .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                        .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                        .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
                     let id = view_root_id(&app, sel)?;
                     let mut children: Vec<NodeId> =
                         g.get(id).map(|n| n.children.clone()).unwrap_or_default();
@@ -340,7 +345,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(&app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -355,7 +360,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(&app, &sel)?;
             print!("{}", crate::graphviz::layout(&g, root).render());
         }
@@ -365,7 +370,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(&app, &sel)?;
             print!("{}", crate::graphviz::to_dot(&g, root));
         }
@@ -395,7 +400,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             app.store
                 .backup_to(&dest)
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
-            println!("backed up to {}", dest.display());
+            println!("{}", t!("cli-backed-up", "dest" => dest.display().to_string()));
         }
         Commands::Lsd => {
             let app = open_app(db)?;
@@ -408,7 +413,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for sel in &nodes {
                 if let Err(e) = app.check(sel) {
-                    return Err(anyhow::anyhow!("Couldn't check node: {}", err_msg(&e)));
+                    return Err(anyhow::anyhow!(t!("cli-couldnt-check", "err" => err_msg(&e))));
                 }
             }
         }
@@ -416,7 +421,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for sel in &nodes {
                 if let Err(e) = app.uncheck(sel) {
-                    return Err(anyhow::anyhow!("Couldn't uncheck node: {}", err_msg(&e)));
+                    return Err(anyhow::anyhow!(t!("cli-couldnt-uncheck", "err" => err_msg(&e))));
                 }
             }
         }
@@ -424,7 +429,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             for t in &targets {
                 if let Err(e) = app.link(&origin, t) {
-                    eprintln!("Couldn't create link ({origin}) -> ({t}): {}", err_msg(&e));
+                    eprintln!("{}", t!("cli-couldnt-link", "origin" => origin.as_str(), "target" => t, "err" => err_msg(&e)));
                 }
             }
         }
@@ -443,7 +448,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!("Selector must be an integer"))?;
+                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
             app.set_alias(id, Some(&alias))
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
@@ -451,7 +456,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let app = open_app(db)?;
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!("Selector must be an integer"))?;
+                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
             app.set_alias(id, None)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
@@ -468,10 +473,10 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                     match app.remove_node_recursive(sel) {
                         Ok(removed) => {
                             for n in removed {
-                                msgs.push(format!("Removed: {} ({})", n.name, n.id));
+                                msgs.push(t!("cli-removed", "name" => n.name, "id" => n.id));
                             }
                         }
-                        Err(e) => errs.push(format!("Couldn't remove {sel}: {}", err_msg(&e))),
+                        Err(e) => errs.push(t!("cli-couldnt-remove", "sel" => sel, "err" => err_msg(&e))),
                     }
                 } else {
                     match app.get_graph(sel) {
@@ -482,7 +487,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                                 Ok(orphans) => {
                                     msgs.push(format!("Removed: {line}"));
                                     for o in orphans {
-                                        msgs.push(format!("Orphaned: {} ({})", o.name, o.id));
+                                        msgs.push(t!("cli-orphaned", "name" => o.name, "id" => o.id));
                                     }
                                 }
                                 Err(e) => {
@@ -491,9 +496,9 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                             }
                         }
                         Ok(None) => {
-                            errs.push(format!("Couldn't remove {sel}: Node does not exist"))
+                            errs.push(t!("cli-couldnt-remove", "sel" => sel, "err" => t!("cli-node-not-found")))
                         }
-                        Err(e) => errs.push(format!("Couldn't remove {sel}: {}", err_msg(&e))),
+                        Err(e) => errs.push(t!("cli-couldnt-remove", "sel" => sel, "err" => err_msg(&e))),
                     }
                 }
             }
@@ -538,13 +543,13 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                             nodes_total += g.descendant_ids(id).len() + 1;
                         }
                     }
-                    Err(e) => errs.push(format!("Couldn't import tree: {}", err_msg(&e))),
+                    Err(e) => errs.push(t!("cli-couldnt-import-tree", "err" => err_msg(&e))),
                 }
             }
             for e in &errs {
                 eprintln!("{e}");
             }
-            println!("Imported {trees_total} trees ({nodes_total} nodes)");
+            println!("{}", t!("cli-imported", "trees" => trees_total, "nodes" => nodes_total));
         }
         Commands::Ical { cmd } => match cmd {
             IcalCmd::Import { path } => {
@@ -560,11 +565,17 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                         .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 };
                 for w in &summary.warnings {
-                    eprintln!("warning: {w}");
+                    eprintln!("{}", t!("cli-warning", "msg" => w));
                 }
                 println!(
-                    "ical import: {} créé(s), {} mis à jour, {} inchangé(s), {} ignoré(s)",
-                    summary.created, summary.updated, summary.unchanged, summary.skipped
+                    "{}",
+                    t!(
+                        "cli-ical-summary",
+                        "created" => summary.created,
+                        "updated" => summary.updated,
+                        "unchanged" => summary.unchanged,
+                        "skipped" => summary.skipped
+                    )
                 );
             }
         },
@@ -573,7 +584,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             let g = app
                 .get_graph(&node)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!("Node does not exist"))?;
+                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let id = view_root_id(&app, &node)?;
             let parents = g.get(id).map(|n| n.parents.len()).unwrap_or(0);
             let children = g.get(id).map(|n| n.children.len()).unwrap_or(0);

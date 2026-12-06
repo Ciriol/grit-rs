@@ -114,7 +114,11 @@ The graph view of the same tree (`w` in the TUI, or `grit-rs graph`):
 A node is selected by its **id** (`(42)`), its **date** (`2020-11-10`) or its
 **alias**. Global options: `--db PATH` (or env `GRIT_DB`) for the database
 (default `$XDG_CONFIG_HOME/grit/graph.db` if set, else
-`~/.config/grit/graph.db` like the original — XDG honored even on macOS).
+`~/.config/grit/graph.db` like the original — XDG honored even on macOS), and
+`--lang en|fr` (or env `GRIT_LANG`) for the UI language — default: `LC_ALL` /
+`LC_MESSAGES` / `LANG`, else English. Messages are localized with Mozilla
+Fluent (`locales/en.ftl`, `locales/fr.ftl`, embedded in the binary; English is
+the fallback).
 
 ## TUI key bindings
 

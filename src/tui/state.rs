@@ -9,6 +9,7 @@ use ratatui::layout::Rect;
 use crate::app::{App, AppError, Resolved};
 use crate::model::{today, Graph, NodeId, Status};
 use crate::store::DateStat;
+use crate::t;
 use crate::text::SortMode;
 
 #[derive(Debug, Clone)]
@@ -93,33 +94,33 @@ pub enum PalCmd {
 }
 
 impl PalCmd {
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
         match self {
-            PalCmd::AddChild => "add child (a)",
-            PalCmd::AddRoot => "add root (A)",
-            PalCmd::Rename => "rename (r)",
-            PalCmd::Alias => "set alias (e)",
-            PalCmd::Check => "check",
-            PalCmd::Uncheck => "uncheck",
-            PalCmd::Link => "link from selected (L)",
-            PalCmd::Unlink => "unlink from selected (u)",
-            PalCmd::Move => "move selected to new parent (m)",
-            PalCmd::HideCompleted => "toggle hide completed (C)",
-            PalCmd::SortMode => "cycle sort mode: name/id/status (O)",
-            PalCmd::GraphView => "graph view of selection (w)",
-            PalCmd::Delete => "delete (d)",
-            PalCmd::DeleteRecursive => "delete recursive (D)",
-            PalCmd::Import => "import file (i)",
-            PalCmd::ViewNode => "view node... (v)",
-            PalCmd::Today => "view today (T)",
-            PalCmd::Dates => "pick date (t)",
-            PalCmd::Stat => "toggle stat panel (s)",
-            PalCmd::Filter => "filter... (/)",
-            PalCmd::Reload => "reload (R)",
-            PalCmd::Calendar => "panneau calendrier (c)",
-            PalCmd::AgendaFocus => "panneau agenda (Tab)",
-            PalCmd::Help => "help (?)",
-            PalCmd::Quit => "quit (q)",
+            PalCmd::AddChild => t!("pal-add-child"),
+            PalCmd::AddRoot => t!("pal-add-root"),
+            PalCmd::Rename => t!("pal-rename"),
+            PalCmd::Alias => t!("pal-alias"),
+            PalCmd::Check => t!("pal-check"),
+            PalCmd::Uncheck => t!("pal-uncheck"),
+            PalCmd::Link => t!("pal-link"),
+            PalCmd::Unlink => t!("pal-unlink"),
+            PalCmd::Move => t!("pal-move"),
+            PalCmd::HideCompleted => t!("pal-hide-completed"),
+            PalCmd::SortMode => t!("pal-sort-mode"),
+            PalCmd::GraphView => t!("pal-graph-view"),
+            PalCmd::Delete => t!("pal-delete"),
+            PalCmd::DeleteRecursive => t!("pal-delete-recursive"),
+            PalCmd::Import => t!("pal-import"),
+            PalCmd::ViewNode => t!("pal-view-node"),
+            PalCmd::Today => t!("pal-today"),
+            PalCmd::Dates => t!("pal-dates"),
+            PalCmd::Stat => t!("pal-stat"),
+            PalCmd::Filter => t!("pal-filter"),
+            PalCmd::Reload => t!("pal-reload"),
+            PalCmd::Calendar => t!("pal-calendar"),
+            PalCmd::AgendaFocus => t!("pal-agenda"),
+            PalCmd::Help => t!("pal-help"),
+            PalCmd::Quit => t!("pal-quit"),
         }
     }
 
@@ -164,11 +165,11 @@ pub enum Focus {
 }
 
 impl Focus {
-    pub fn name(&self) -> &'static str {
+    pub fn name(&self) -> String {
         match self {
-            Focus::Tree => "arbre",
-            Focus::Calendar => "calendrier",
-            Focus::Agenda => "agenda",
+            Focus::Tree => t!("focus-tree"),
+            Focus::Calendar => t!("focus-calendar"),
+            Focus::Agenda => t!("focus-agenda"),
         }
     }
 
@@ -492,9 +493,9 @@ impl Tui {
                 self.cal_cursor = Self::parse_view_date(&self.view);
                 self.collapsed.clear();
                 self.reload();
-                self.info(format!("view: {sel}"));
+                self.info(t!("tui-view", "sel" => sel));
             }
-            Ok(None) => self.error("node does not exist"),
+            Ok(None) => self.error(t!("err-node-not-found")),
             Err(e) => self.error(Self::err_text(&e)),
         }
     }
@@ -505,7 +506,7 @@ impl Tui {
         let Some(id) = self.selected_id() else { return };
         if id == 0 {
             // mock date row of an empty view: nothing to check
-            self.info("sélectionnez une tâche, pas le nœud date");
+            self.info(t!("tui-select-task-not-date"));
             return;
         }
         let status = self.graph.status(id);
@@ -517,15 +518,11 @@ impl Tui {
         };
         match r {
             Ok(()) => {
-                self.info(format!(
-                    "{} {}",
-                    if status == Status::Completed {
-                        "unchecked"
-                    } else {
-                        "checked"
-                    },
-                    id
-                ));
+                self.info(if status == Status::Completed {
+                    t!("tui-unchecked", "id" => id)
+                } else {
+                    t!("tui-checked", "id" => id)
+                });
                 self.reload();
             }
             Err(e) => self.error(Self::err_text(&e)),
@@ -540,10 +537,10 @@ impl Tui {
             return;
         }
         if self.collapsed.remove(&row.id) {
-            self.info(format!("collapsed {}", row.id));
+            self.info(t!("tui-collapsed", "id" => row.id));
         } else {
             self.collapsed.insert(row.id);
-            self.info(format!("expanded {}", row.id));
+            self.info(t!("tui-expanded", "id" => row.id));
         }
         self.rebuild_rows();
     }
@@ -573,7 +570,7 @@ impl Tui {
             self.rebuild_rows();
             self.mode = Mode::Normal;
             if self.filter.is_some() {
-                self.info(format!("filter: {}", self.filter.as_deref().unwrap()));
+                self.info(t!("tui-filter", "f" => self.filter.as_deref().unwrap()));
             }
             return;
         }
@@ -590,7 +587,7 @@ impl Tui {
                 };
                 match self.app.add_child(&text, &parent) {
                     Ok((id, _pid)) => {
-                        self.info(format!("added ({id}) {text}"));
+                        self.info(t!("tui-added", "id" => id, "name" => text));
                         self.collapsed.remove(&self.view_id);
                         if let Some(p) = self.selected_id() {
                             self.collapsed.remove(&p);
@@ -603,7 +600,7 @@ impl Tui {
             }
             InputAction::AddRoot => match self.app.add_root(&text) {
                 Ok(id) => {
-                    self.info(format!("added root ({id}) {text}"));
+                    self.info(t!("tui-added-root", "id" => id, "name" => text));
                     self.reload();
                     self.select_id(id);
                 }
@@ -613,7 +610,7 @@ impl Tui {
                 let Some(id) = self.selected_id() else { return };
                 match self.app.rename(&id.to_string(), &text) {
                     Ok(()) => {
-                        self.info(format!("renamed ({id}) -> {text}"));
+                        self.info(t!("tui-renamed", "id" => id, "name" => text));
                         self.reload();
                     }
                     Err(e) => self.error(Self::err_text(&e)),
@@ -628,7 +625,7 @@ impl Tui {
                 };
                 match self.app.set_alias(id, alias) {
                     Ok(()) => {
-                        self.info(format!("alias of ({id}) set"));
+                        self.info(t!("tui-alias-set", "id" => id));
                         self.reload();
                     }
                     Err(e) => self.error(Self::err_text(&e)),
@@ -653,7 +650,7 @@ impl Tui {
                     });
                 match r {
                     Ok(ids) => {
-                        self.info(format!("imported {} tree(s)", ids.len()));
+                        self.info(t!("tui-imported", "count" => ids.len()));
                         self.reload();
                     }
                     Err(e) => self.error(e),
@@ -663,7 +660,7 @@ impl Tui {
             InputAction::Filter => {
                 self.filter = Some(text.clone());
                 self.rebuild_rows();
-                self.info(format!("filter: {text}"));
+                self.info(t!("tui-filter", "f" => text));
             }
         }
         self.mode = Mode::Normal;
@@ -684,7 +681,7 @@ impl Tui {
         };
         match r {
             Ok(n) => {
-                self.info(format!("removed {n} node(s) from ({id})"));
+                self.info(t!("tui-removed", "count" => n, "id" => id));
                 self.reload();
             }
             Err(e) => self.error(Self::err_text(&e)),
@@ -694,13 +691,14 @@ impl Tui {
     pub fn arm(&mut self, armed: Armed) {
         self.armed = Some(armed);
         let msg = match armed {
-            Armed::Link(id) => format!("link from ({id}) — Enter on target, Esc to cancel"),
-            Armed::Unlink(id) => format!("unlink from ({id}) — Enter on target, Esc to cancel"),
-            Armed::Move { node, origin } => format!(
-                "move ({node}) from {} — Enter on new parent, Esc to cancel",
-                origin
+            Armed::Link(id) => t!("tui-armed-link", "id" => id),
+            Armed::Unlink(id) => t!("tui-armed-unlink", "id" => id),
+            Armed::Move { node, origin } => t!(
+                "tui-armed-move",
+                "node" => node,
+                "origin" => origin
                     .map(|o| format!("({o})"))
-                    .unwrap_or_else(|| "root".into())
+                    .unwrap_or_else(|| t!("tui-origin-root"))
             ),
         };
         self.info(msg);
@@ -731,7 +729,7 @@ impl Tui {
         };
         match r {
             Ok(()) => {
-                self.info(format!("done: {armed:?} -> ({target})"));
+                self.info(t!("tui-done", "armed" => format!("{armed:?}"), "target" => target));
                 self.reload();
             }
             Err(e) => self.error(Self::err_text(&e)),
@@ -742,7 +740,7 @@ impl Tui {
     pub fn enter_graph(&mut self) {
         let root = self.selected_id().unwrap_or(self.view_id);
         if self.graph.get(root).is_none() {
-            self.error("node does not exist");
+            self.error(t!("err-node-not-found"));
             return;
         }
         self.graph_root = root;
@@ -752,9 +750,7 @@ impl Tui {
             scroll_x: 0,
             scroll_y: 0,
         };
-        self.info(format!(
-            "vue graphe de ({root}) — w/Échap: retour, Entrée: voir dans l'arbre"
-        ));
+        self.info(t!("tui-graph-view-info", "root" => root));
     }
 
     pub fn graph_selected_id(&self) -> Option<NodeId> {
@@ -780,7 +776,7 @@ impl Tui {
             SortMode::Id => SortMode::Status,
             SortMode::Status => SortMode::Name,
         };
-        self.info(format!("tri: {:?}", self.sort_mode));
+        self.info(t!("tui-sort-info", "mode" => format!("{:?}", self.sort_mode)));
         self.graph.sort_children(self.sort_mode);
         self.rebuild_rows();
     }
@@ -788,9 +784,9 @@ impl Tui {
     pub fn toggle_hide_completed(&mut self) {
         self.hide_completed = !self.hide_completed;
         self.info(if self.hide_completed {
-            "cochés masqués"
+            t!("tui-checked-hidden")
         } else {
-            "cochés visibles"
+            t!("tui-checked-shown")
         });
         self.rebuild_rows();
     }
@@ -894,7 +890,7 @@ impl Tui {
         let d = self.cal_cursor.format("%Y-%m-%d").to_string();
         self.set_view(&d);
         self.mode = Mode::Input(InputState {
-            prompt: format!("nouvelle tâche pour le {d} :"),
+            prompt: t!("tui-new-task-for-date", "date" => d),
             buf: String::new(),
             action: InputAction::AddChild,
         });
