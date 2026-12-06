@@ -1011,6 +1011,33 @@ mod tests {
     }
 
     #[test]
+    fn add_task_on_future_mock_date_after_click() {
+        use chrono::NaiveDate;
+        use ratatui::layout::Rect;
+        let mut tui = tui_with_data();
+        // click on a future date cell -> view becomes a mock date (id 0)
+        let future = NaiveDate::from_ymd_opt(2030, 1, 15).unwrap();
+        tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), future)];
+        tui.handle_click(4, 5);
+        assert_eq!(tui.view, "2030-01-15");
+        // press 'a' on the mock date row and type a task: must not be
+        // "invalid selector" (regression: parent was "0")
+        handle_key(&mut tui, key('a'));
+        type_text(&mut tui, "Future task");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let g = tui.app.get_graph("2030-01-15").unwrap().unwrap();
+        assert!(
+            g.nodes.values().any(|n| n.name == "Future task"),
+            "task not created under 2030-01-15"
+        );
+        // space on the mock date row is a no-op, not an error
+        tui.set_view("2031-02-20");
+        handle_key(&mut tui, key(' '));
+        let is_err = tui.message.as_ref().map(|m| m.error).unwrap_or(false);
+        assert!(!is_err, "espace sur nœud date mock ne doit pas erreur");
+    }
+
+    #[test]
     fn quit_key() {
         let mut tui = tui_with_data();
         assert!(handle_key(&mut tui, key('q')));

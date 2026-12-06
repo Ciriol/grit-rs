@@ -503,6 +503,11 @@ impl Tui {
 
     pub fn toggle_check(&mut self) {
         let Some(id) = self.selected_id() else { return };
+        if id == 0 {
+            // mock date row of an empty view: nothing to check
+            self.info("sélectionnez une tâche, pas le nœud date");
+            return;
+        }
         let status = self.graph.status(id);
         let sel = id.to_string();
         let r = if status == Status::Completed {
@@ -578,10 +583,11 @@ impl Tui {
         }
         match state.action {
             InputAction::AddChild => {
-                let parent = self
-                    .selected_id()
-                    .map(|id| id.to_string())
-                    .unwrap_or_else(|| self.view.clone());
+                // a mock date row has id 0: use the view selector string instead
+                let parent = match self.selected_id() {
+                    Some(id) if id > 0 => id.to_string(),
+                    _ => self.view.clone(),
+                };
                 match self.app.add_child(&text, &parent) {
                     Ok((id, _pid)) => {
                         self.info(format!("added ({id}) {text}"));
