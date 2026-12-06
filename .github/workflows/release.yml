@@ -53,7 +53,7 @@ jobs:
           bin="target/${{ matrix.target }}/release/grit-rs"
           [ -f "${bin}.exe" ] && bin="${bin}.exe"
           cp "${bin}" "dist/${name}/"
-          cp README.md LICENSE "dist/${name}/"
+          cp README.md README.fr.md LICENSE "dist/${name}/"
           cd dist
           case "${{ matrix.os }}" in
             windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
