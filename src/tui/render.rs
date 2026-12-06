@@ -138,6 +138,15 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 
     let mut lines: Vec<Line> = Vec::new();
     for (i, row) in tui.rows.iter().enumerate() {
+        if row.id == -1 {
+            // separator before the undated root nodes
+            let mut line = Line::from(Span::styled("── racines sans date ──", dim()));
+            if i == tui.selected {
+                line = line.style(Style::default().bg(Color::DarkGray));
+            }
+            lines.push(line);
+            continue;
+        }
         let Some(n) = tui.graph.get(row.id) else {
             continue;
         };

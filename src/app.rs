@@ -19,6 +19,8 @@ pub enum AppError {
     InvalidSelector(String),
     #[error("{0}")]
     InvalidName(String),
+    #[error("ical: {0}")]
+    Ical(String),
     #[error(transparent)]
     Store(#[from] StoreError),
 }

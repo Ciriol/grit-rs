@@ -238,6 +238,10 @@ pub struct Tui {
     pub tree_area: Rect,
     /// Agenda row rects (rendered): (rect, row index).
     pub agenda_cells: Vec<(Rect, usize)>,
+    /// Root nodes without a date, merged into the tree pane when the view is
+    /// a date node; `undated_marker` is the row index of the separator.
+    pub undated_roots: Vec<NodeId>,
+    pub undated_marker: Option<usize>,
 }
 
 impl Tui {
@@ -269,6 +273,8 @@ impl Tui {
             cal_cells: Vec::new(),
             tree_area: Rect::default(),
             agenda_cells: Vec::new(),
+            undated_roots: Vec::new(),
+            undated_marker: None,
         };
         tui.reload();
         tui
@@ -319,6 +325,25 @@ impl Tui {
             Err(e) => {
                 self.error(Self::err_text(&e));
                 self.graph = Graph::new();
+            }
+        }
+        // When viewing a date node, the tree pane also shows the undated root
+        // nodes (below a separator), like `ls` does in the CLI.
+        self.undated_roots.clear();
+        self.undated_marker = None;
+        let view_is_date = self
+            .graph
+            .get(self.view_id)
+            .map(|n| n.is_date_node())
+            .unwrap_or(false);
+        if view_is_date {
+            for g in self.app.roots().unwrap_or_default() {
+                if let Some((&rid, _)) = g.nodes.iter().find(|(_, n)| n.parents.is_empty()) {
+                    self.undated_roots.push(rid);
+                    for (id, n) in g.nodes {
+                        self.graph.nodes.entry(id).or_insert(n);
+                    }
+                }
             }
         }
         self.graph.sort_children(self.sort_mode);
@@ -405,6 +430,33 @@ impl Tui {
                 });
             }
         }
+        let undated = self.undated_roots.clone();
+        if visible.is_none() && !undated.is_empty() {
+            // separator row (id -1, not a real node), then each undated root
+            rows.push(Row {
+                id: -1,
+                depth: 0,
+                guides: vec![],
+                is_last: true,
+                has_children: false,
+                multi_parent: false,
+            });
+            self.undated_marker = Some(rows.len() - 1);
+            for rid in undated {
+                if self.graph.get(rid).is_some() {
+                    let mut ctx = WalkCtx {
+                        g: &self.graph,
+                        rows: &mut rows,
+                        collapsed: &self.collapsed,
+                        visible: &visible,
+                        hide_completed: self.hide_completed,
+                    };
+                    walk(&mut ctx, rid, 0, &mut Vec::new());
+                }
+            }
+        } else {
+            self.undated_marker = None;
+        }
         self.rows = rows;
         if self.selected >= self.rows.len() {
             self.selected = self.rows.len().saturating_sub(1);
@@ -415,7 +467,12 @@ impl Tui {
     }
 
     pub fn selected_id(&self) -> Option<NodeId> {
-        self.rows.get(self.selected).map(|r| r.id)
+        // id -1 is the "undated roots" separator row, not a real node
+        // (id 0 stays valid: mock date node of an empty view)
+        self.rows
+            .get(self.selected)
+            .filter(|r| r.id >= 0)
+            .map(|r| r.id)
     }
 
     pub fn move_sel(&mut self, delta: isize) {

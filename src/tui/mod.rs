@@ -973,6 +973,44 @@ mod tests {
     }
 
     #[test]
+    fn tree_pane_shows_undated_roots_below_separator() {
+        let mut tui = tui_with_data(); // view = 2020-11-10 (a date)
+        let r = tui.app.add_root("Undated task").unwrap();
+        tui.app.add_child("Sub of undated", &r.to_string()).unwrap();
+        tui.reload();
+        let marker = tui.undated_marker.expect("separator expected");
+        assert_eq!(tui.rows[marker].id, -1);
+        assert!(tui.rows[marker + 1..].iter().any(|row| tui
+            .graph
+            .get(row.id)
+            .map(|n| n.name == "Undated task")
+            .unwrap_or(false)));
+        // selected_id skips the separator but keeps mock date rows (id 0)
+        tui.selected = marker;
+        assert_eq!(tui.selected_id(), None);
+        tui.rows.push(state::Row {
+            id: 0,
+            depth: 0,
+            guides: vec![],
+            is_last: true,
+            has_children: false,
+            multi_parent: false,
+        });
+        tui.selected = tui.rows.len() - 1;
+        assert_eq!(tui.selected_id(), Some(0));
+        // the separator renders in the tree pane
+        let backend = TestBackend::new(110, 32);
+        let mut term = Terminal::new(backend).unwrap();
+        term.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = term.backend().to_string();
+        assert!(content.contains("racines sans date"), "{content}");
+        assert!(content.contains("Undated task"), "{content}");
+        // viewing a non-date node does not show the section
+        tui.set_view(&r.to_string());
+        assert_eq!(tui.undated_marker, None);
+    }
+
+    #[test]
     fn quit_key() {
         let mut tui = tui_with_data();
         assert!(handle_key(&mut tui, key('q')));

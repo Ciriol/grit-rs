@@ -20,10 +20,14 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 (`[~]` sinon).
 
 - **TUI interactive** (ratatui) lancée par défaut : **tableau de bord à 3
-  panneaux** — arbre en haut à gauche, agenda en bas à gauche, calendrier à
-  droite sur toute la hauteur — avec navigation vim, check en un appui,
-  liens croisés, **clic sur une date pour charger son arbre**, **vue graphe
-  façon fig2** (`w`)…
+  panneaux** — arbre en haut à gauche (avec les **racines sans date** en
+  dessous d'un séparateur), agenda en bas à gauche, calendrier à droite sur
+  toute la hauteur — avec navigation vim, check en un appui, liens croisés,
+  **clic sur une date pour charger son arbre**, **vue graphe façon fig2**
+  (`w`)…
+- **Import iCal (RFC 5545)** : `grit-rs ical import` (fichier, dossier ou
+  stdin) importe des VTODO/VEVENT de Google/Apple/Thunderbird… en tâches
+  grit, avec upsert par UID
 - **CLI fidèle** à l'original Go + ajouts issus de ses issues (voir ci-dessous)
 - **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
   (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
@@ -98,6 +102,7 @@ du même arbre (`w` dans la TUI, ou `grit-rs graph`) :
 | `alias ID ALIAS` / `unalias ID` | alias |
 | `remove [-r] [-v] NŒUD...` | supprimer (récursivement) |
 | `import [-p PRED \| -r] [FICHIER]` | importer des lignes indentées (défaut : stdin) |
+| `ical import FICHIER\|DOSSIER\|-` | **importer iCal (RFC 5545)** : VTODO/VEVENT → tâches sous leur date `DUE`/`DTSTART` (créée si besoin), `STATUS:COMPLETED` → cochée, upsert par `UID` (jamais de suppression) ; dossier = récursif, `.ics` uniquement. Résumé créé/maj/inchangé/ignoré + warnings |
 | `export [-i] [NŒUD]` | exporter l'arbre en lignes indentées (inverse d'`import`) |
 | `graph [NŒUD]` | sous-DAG en graphe ASCII (style `fig2.png` de l'upstream) |
 | `dot [NŒUD]` | export Graphviz DOT → `grit-rs dot x \| dot -Tpng -o fig.png` |
@@ -161,7 +166,9 @@ Non repris volontairement : les **diamants** restent interdits
 les **notes/poids** ([#6](https://github.com/climech/grit/issues/6),
 [#7](https://github.com/climech/grit/issues/7)) — l'interop avec le binaire Go
 n'étant plus une contrainte, le schéma est passé en **v2** (`node_uid`,
-`meta`) pour préparer l'export/import iCal (RFC 5545) prévu en V2.
+`meta`) : `node_uid` stocke l'UID iCal de chaque tâche (upsert à
+l'import, utilisé par `ical import` depuis la v2.5.0 ; l'export iCal reste
+prévu).
 
 ## Compatibilité avec l'original
 
@@ -177,7 +184,7 @@ fichier couvrent sauvegarde et synchro
 ## Développement
 
 ```sh
-cargo test                 # 68 tests (58 unitaires + 10 intégration CLI bout-en-bout)
+cargo test                 # 75 tests (64 unitaires + 11 intégration CLI bout-en-bout)
 cargo clippy --all-targets  # 0 warning
 cargo fmt --check
 ```
@@ -187,6 +194,7 @@ src/
 ├── model.rs     — multitree en mémoire : nœuds, liens, validation (cycles/diamants), statuts, backprop
 ├── store.rs     — SQLite (schéma v2 : v1 upstream + node_uid/meta, migration auto), transactions, graphe par BFS, stats calendrier
 ├── app.rs       — logique métier : sélecteurs (id/date/alias), commandes, import
+├── ical.rs      — import iCal RFC 5545 (VTODO/VEVENT -> tâches, upsert par UID)
 ├── text.rs      — rendu texte de l'arbre (├── └── ├··, [x]/[*]/[~]), tri naturel
 ├── graphviz.rs  — vue graphe façon fig2.png (layout ASCII) + export DOT
 ├── cli.rs       — sous-commandes clap

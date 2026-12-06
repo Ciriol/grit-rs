@@ -390,3 +390,56 @@ fn graph_and_dot_commands() {
     assert!(dot.contains("rankdir=LR"), "dot:\n{dot}");
     assert!(dot.contains("\"1\" -> \"2\";"), "dot:\n{dot}");
 }
+
+#[test]
+fn ical_import_file_and_idempotent_reimport() {
+    let db = TempDir::new().unwrap();
+    let ics = db.path().join("in.ics");
+    std::fs::write(
+        &ics,
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//test//FR\r\n\
+         BEGIN:VTODO\r\nUID:t1@cli\r\nSUMMARY:Buy milk\r\nDUE;VALUE=DATE:20261210\r\nEND:VTODO\r\n\
+         BEGIN:VTODO\r\nUID:t2@cli\r\nSUMMARY:File taxes\r\nDUE;VALUE=DATE:20261211\r\nSTATUS:COMPLETED\r\nEND:VTODO\r\n\
+         BEGIN:VEVENT\r\nUID:e1@cli\r\nSUMMARY:Dentist\r\nDTSTART;VALUE=DATE:20261212\r\nEND:VEVENT\r\n\
+         END:VCALENDAR\r\n",
+    )
+    .unwrap();
+
+    let out = grit(&db)
+        .args(["ical", "import", ics.to_str().unwrap()])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("3 créé(s)"), "stdout: {stdout}");
+
+    // tasks landed under their dates, completed one is checked
+    let out = grit(&db).args(["tree", "2026-12-10"]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("Buy milk"), "tree:\n{tree}");
+    let out = grit(&db).args(["tree", "2026-12-11"]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    // viewed under another date than the completion day -> [*]
+    assert!(tree.contains("[*] File taxes"), "tree:\n{tree}");
+    let out = grit(&db).args(["ls", "all"]).assert().success();
+    let all = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(all.contains("[x] File taxes"), "ls all:\n{all}");
+    let out = grit(&db).args(["tree", "2026-12-12"]).assert().success();
+    let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(tree.contains("Dentist"), "tree:\n{tree}");
+
+    // re-import is idempotent (UID upsert): all unchanged
+    let out = grit(&db)
+        .args(["ical", "import", ics.to_str().unwrap()])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("3 inchangé(s)"), "stdout: {stdout}");
+
+    // stdin import works too
+    let ics2 = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:s1@cli\r\nSUMMARY:From stdin\r\nDUE;VALUE=DATE:20261213\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+    let mut cmd = grit(&db);
+    cmd.args(["ical", "import", "-"]).write_stdin(ics2);
+    let out = cmd.assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("1 créé(s)"), "stdout: {stdout}");
+}

@@ -131,6 +131,22 @@ pub enum Commands {
     },
     /// Display node information
     Stat { node: String },
+    /// iCalendar (RFC 5545) interop
+    Ical {
+        #[command(subcommand)]
+        cmd: IcalCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum IcalCmd {
+    /// Import VTODO/VEVENT from an .ics file, a directory of .ics files
+    /// (recursive), or stdin (-). Items are matched by UID: known UIDs are
+    /// updated, unknown UIDs created; nothing is deleted.
+    Import {
+        /// .ics file, directory of .ics files, or - for stdin
+        path: String,
+    },
 }
 
 fn color_on() -> bool {
@@ -530,6 +546,28 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             }
             println!("Imported {trees_total} trees ({nodes_total} nodes)");
         }
+        Commands::Ical { cmd } => match cmd {
+            IcalCmd::Import { path } => {
+                let app = open_app(db)?;
+                let summary = if path == "-" {
+                    let mut buf = String::new();
+                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
+                    let mut s = crate::ical::ImportSummary::default();
+                    crate::ical::import_str(&app, &buf, "<stdin>", &mut s);
+                    s
+                } else {
+                    crate::ical::import_path(&app, std::path::Path::new(&path))
+                        .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                };
+                for w in &summary.warnings {
+                    eprintln!("warning: {w}");
+                }
+                println!(
+                    "ical import: {} créé(s), {} mis à jour, {} inchangé(s), {} ignoré(s)",
+                    summary.created, summary.updated, summary.unchanged, summary.skipped
+                );
+            }
+        },
         Commands::Stat { node } => {
             let app = open_app(db)?;
             let g = app
