@@ -20,10 +20,12 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 (`[~]` sinon).
 
 - **TUI interactive** (ratatui) lancée par défaut : arbre du jour, navigation
-  vim, check en un appui, liens croisés, **vue graphe façon fig2**, dates…
+  vim, check en un appui, liens croisés, **vue graphe façon fig2**, **vue
+  calendrier (mois + agenda)** sur les nœuds date, dates…
 - **CLI fidèle** à l'original Go + ajouts issus de ses issues (voir ci-dessous)
-- **Stockage SQLite** de schéma identique à l'upstream : même `graph.db`
-  lisible/écrite par les deux outils (vérifié dans les deux sens)
+- **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
+  (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
+  colonne `node_uid` pour l'export iCal, table `meta` pour l'état UI)
 - **Vue graphe** du sous-DAG en ASCII (`graph`) ou Graphviz (`dot`)
 - Zéro dépendance système : SQLite compilé depuis la source (`rusqlite/bundled`)
 
@@ -119,6 +121,7 @@ Un nœud se désigne par son **id** (`(42)`), sa **date** (`2020-11-10`) ou son
 | `u` puis `Entrée` sur la cible | supprimer un lien |
 | `m` puis `Entrée` sur le nouveau parent | déplacer la sélection |
 | `w` | **vue graphe** du sous-DAG (style fig2) : `j/k` nœud, `←/→/PgUp/PgDn` pan, `espace` check, `Entrée` voir dans l'arbre, `w/Échap` retour |
+| `c` | **vue calendrier** (mois des nœuds date, cellule = `ouverts/total`) : `←/→/h/l` ±1 j, `↑/↓/j/k` ±7 j, `[`/`]` ±1 mois, `t` aujourd'hui, `W` semaine lun/dim (persisté), `g` agenda (fenêtre glissante), `Entrée` ouvre l'arbre du jour, `a` ajoute sous ce jour, `c`/`Échap` retour |
 | `d` / `D` | supprimer (récursivement) avec confirmation |
 | `i` | importer un fichier de lignes indentées |
 | `t`, `T`, `,`/`.` | liste des dates, aujourd'hui, jour précédent/suivant |
@@ -152,22 +155,24 @@ Non repris volontairement : les **diamants** restent interdits
 ([#12](https://github.com/climech/grit/issues/12), invariant de conception),
 les **notes/poids** ([#6](https://github.com/climech/grit/issues/6),
 [#7](https://github.com/climech/grit/issues/7)) — l'interop avec le binaire Go
-n'étant plus une contrainte, un schéma v2 pourra les accueillir plus tard.
+n'étant plus une contrainte, le schéma est passé en **v2** (`node_uid`,
+`meta`) pour préparer l'export/import iCal (RFC 5545) prévu en V2.
 
 ## Compatibilité avec l'original
 
-Le stockage est un **SQLite de schéma identique** à celui du grit Go
-(`~/.config/grit/graph.db`, `PRAGMA user_version = 1`, tables `nodes` /
-`links`) : les deux outils peuvent lire et modifier **la même base**
-(vérifié dans les deux sens avec le binaire Go compilé depuis
-`climech/grit`). La base étant un fichier unique, `grit-rs backup` (API backup
-SQLite en ligne) ou `rclone`/`syncthing` sur le fichier couvrent sauvegarde et
-synchro ([#25](https://github.com/climech/grit/issues/25)).
+Le stockage est un **SQLite** dont les tables `nodes`/`links` sont celles du
+grit Go (`~/.config/grit/graph.db`) : les bases v1 de l'upstream sont
+**migrées automatiquement en v2** à l'ouverture (`node_uid`, `meta` en plus,
+`PRAGMA user_version = 2`) — l'interop aller-retour avec le binaire Go a été
+vérifiée en v1 dans les deux sens. La base étant un fichier unique,
+`grit-rs backup` (API backup SQLite en ligne) ou `rclone`/`syncthing` sur le
+fichier couvrent sauvegarde et synchro
+([#25](https://github.com/climech/grit/issues/25)).
 
 ## Développement
 
 ```sh
-cargo test                 # 63 tests (53 unitaires + 10 intégration CLI bout-en-bout)
+cargo test                 # 68 tests (58 unitaires + 10 intégration CLI bout-en-bout)
 cargo clippy --all-targets  # 0 warning
 cargo fmt --check
 ```
@@ -175,12 +180,12 @@ cargo fmt --check
 ```
 src/
 ├── model.rs     — multitree en mémoire : nœuds, liens, validation (cycles/diamants), statuts, backprop
-├── store.rs     — SQLite (schéma v1 upstream), transactions, graphe par BFS
+├── store.rs     — SQLite (schéma v2 : v1 upstream + node_uid/meta, migration auto), transactions, graphe par BFS, stats calendrier
 ├── app.rs       — logique métier : sélecteurs (id/date/alias), commandes, import
 ├── text.rs      — rendu texte de l'arbre (├── └── ├··, [x]/[*]/[~]), tri naturel
 ├── graphviz.rs  — vue graphe façon fig2.png (layout ASCII) + export DOT
 ├── cli.rs       — sous-commandes clap
-└── tui/         — TUI ratatui : arbre, graphe, navigation, éditions, dates, palette, aide
+└── tui/         — TUI ratatui : arbre, graphe, calendrier (mois/agenda), navigation, éditions, dates, palette, aide
 ```
 
 ## Licence

@@ -13,7 +13,9 @@ use ratatui::Terminal;
 
 use crate::app::App;
 use crate::model::today;
-use state::{Armed, ConfirmAction, ConfirmState, InputAction, InputState, Mode, PalCmd, Tui};
+use state::{
+    Armed, CalSub, ConfirmAction, ConfirmState, InputAction, InputState, Mode, PalCmd, Tui,
+};
 
 pub fn run(db: &Path) -> anyhow::Result<()> {
     let app = App::open(db)?;
@@ -241,8 +243,75 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
             }
             false
         }
+        Mode::Calendar { .. } => handle_calendar(tui, key),
         Mode::Normal => handle_normal(tui, key),
     }
+}
+
+/// Calendar mode keys (month grid + agenda, inspired by chroncal's views):
+/// arrows/hjkl move the cursor (in the agenda: the selection), [/] step a
+/// month, `t` today, `W` toggles the week start, `m`/`g` switch month/agenda,
+/// Enter opens the day's tree, `a` adds a task on the cursor's day.
+fn handle_calendar(tui: &mut Tui, key: KeyEvent) -> bool {
+    match key.code {
+        KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('c') => tui.mode = Mode::Normal,
+        KeyCode::Char('m') => tui.cal_set_sub(CalSub::Month),
+        KeyCode::Char('g') => {
+            tui.cal_set_sub(CalSub::Agenda);
+            tui.cal_agenda_snap();
+        }
+        KeyCode::Char('W') => tui.cal_toggle_week_start(),
+        KeyCode::Char('t') => {
+            tui.cal_today();
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_snap();
+            }
+        }
+        KeyCode::Char('a') => tui.cal_add(),
+        KeyCode::Enter => tui.cal_open_day(),
+        KeyCode::Char('[') | KeyCode::PageUp => {
+            tui.cal_step_month(-1);
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_snap();
+            }
+        }
+        KeyCode::Char(']') | KeyCode::PageDown => {
+            tui.cal_step_month(1);
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_snap();
+            }
+        }
+        KeyCode::Left | KeyCode::Char('h') => {
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_move(-1);
+            } else {
+                tui.cal_move_days(-1);
+            }
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_move(1);
+            } else {
+                tui.cal_move_days(1);
+            }
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_move(-1);
+            } else {
+                tui.cal_move_days(-7);
+            }
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if tui.cal_sub() == CalSub::Agenda {
+                tui.cal_agenda_move(1);
+            } else {
+                tui.cal_move_days(7);
+            }
+        }
+        _ => {}
+    }
+    false
 }
 
 fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
@@ -322,6 +391,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::HideCompleted => tui.toggle_hide_completed(),
         PalCmd::SortMode => tui.cycle_sort_mode(),
         PalCmd::GraphView => tui.enter_graph(),
+        PalCmd::Calendar => tui.enter_calendar(),
         PalCmd::Delete => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
@@ -473,6 +543,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
         KeyCode::Char('C') => tui.toggle_hide_completed(),
         KeyCode::Char('O') => tui.cycle_sort_mode(),
         KeyCode::Char('w') => tui.enter_graph(),
+        KeyCode::Char('c') => tui.enter_calendar(),
         KeyCode::Char('u') => {
             if let Some(id) = tui.selected_id() {
                 tui.arm(Armed::Unlink(id));
@@ -886,5 +957,106 @@ mod tests {
     fn quit_key() {
         let mut tui = tui_with_data();
         assert!(handle_key(&mut tui, key('q')));
+    }
+
+    #[test]
+    fn calendar_mode_navigation() {
+        use chrono::NaiveDate;
+        use state::CalSub;
+        let mut tui = tui_with_data(); // view = 2020-11-10
+        handle_key(&mut tui, key('c'));
+        assert!(
+            matches!(&tui.mode, Mode::Calendar { sub: CalSub::Month, cursor, week_monday, .. }
+                if *cursor == NaiveDate::from_ymd_opt(2020, 11, 10).unwrap() && *week_monday)
+        );
+        // month stats: 2020-11-10 has 3 direct children, all open
+        let stats = tui.cal_month_stats();
+        let s = stats.iter().find(|s| s.date == "2020-11-10").unwrap();
+        assert_eq!((s.total, s.open), (3, 3));
+        // h/l = ±1 day, j/k = ±7 days, [/] = ±1 month (clamped day)
+        handle_key(&mut tui, key('l'));
+        assert!(matches!(&tui.mode, Mode::Calendar { cursor, .. }
+                if *cursor == NaiveDate::from_ymd_opt(2020, 11, 11).unwrap()));
+        handle_key(&mut tui, key('j'));
+        assert!(matches!(&tui.mode, Mode::Calendar { cursor, .. }
+                if *cursor == NaiveDate::from_ymd_opt(2020, 11, 18).unwrap()));
+        handle_key(&mut tui, key(']'));
+        assert!(matches!(&tui.mode, Mode::Calendar { cursor, .. }
+                if *cursor == NaiveDate::from_ymd_opt(2020, 12, 18).unwrap()));
+        handle_key(&mut tui, key('t')); // back to "today" (real today)
+        assert!(matches!(&tui.mode, Mode::Calendar { cursor, .. }
+                if *cursor == NaiveDate::parse_from_str(&crate::model::today(), "%Y-%m-%d").unwrap()));
+        // W toggles week start and persists it in meta
+        handle_key(&mut tui, key('W'));
+        assert!(matches!(&tui.mode, Mode::Calendar { week_monday, .. } if !*week_monday));
+        assert_eq!(
+            tui.app.meta_get("week_start").unwrap().as_deref(),
+            Some("sunday")
+        );
+        // c leaves the calendar
+        handle_key(&mut tui, key('c'));
+        assert!(matches!(tui.mode, Mode::Normal));
+    }
+
+    #[test]
+    fn calendar_agenda_and_open_day() {
+        use state::CalSub;
+        let mut tui = tui_with_data();
+        check_named(&tui, "Take out the trash");
+        handle_key(&mut tui, key('c'));
+        handle_key(&mut tui, key('g')); // agenda sub-view
+        assert!(matches!(
+            &tui.mode,
+            Mode::Calendar {
+                sub: CalSub::Agenda,
+                ..
+            }
+        ));
+        let rows = tui.cal_agenda_rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].date, "2020-11-10");
+        assert_eq!((rows[0].total, rows[0].open), (3, 2)); // trash checked
+                                                           // Enter opens that day's tree
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        assert_eq!(tui.view, "2020-11-10");
+        // a in calendar mode adds a task under the cursor's date
+        handle_key(&mut tui, key('c'));
+        handle_key(&mut tui, key('a'));
+        assert!(matches!(&tui.mode, Mode::Input(st) if st.action == InputAction::AddChild));
+        type_text(&mut tui, "New from calendar");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert!(g.nodes.values().any(|n| n.name == "New from calendar"));
+    }
+
+    fn check_named(tui: &Tui, name: &str) {
+        let id = tui
+            .app
+            .all_nodes()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.name == name)
+            .unwrap()
+            .id;
+        tui.app.check(&id.to_string()).unwrap();
+    }
+
+    #[test]
+    fn calendar_renders() {
+        let mut tui = tui_with_data();
+        tui.enter_calendar();
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("novembre 2020"), "{content}");
+        assert!(content.contains("3/3"), "{content}"); // 2020-11-10 cell
+                                                       // agenda sub-view renders too
+        handle_key(&mut tui, key('g'));
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("agenda"), "{content}");
+        assert!(content.contains("2020-11-10"), "{content}");
     }
 }

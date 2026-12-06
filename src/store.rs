@@ -1,6 +1,7 @@
-//! SQLite storage layer. The schema is identical to the Go original's
-//! `graph.db` (`PRAGMA user_version = 1`), so databases are interchangeable
-//! with climech/grit.
+//! SQLite storage layer. The base schema (`nodes`, `links`) is identical to
+//! the Go original's `graph.db`; `PRAGMA user_version = 2` adds a nullable
+//! `node_uid` column (stable iCal UID per node) and a `meta` key/value table
+//! (persisted UI state). v1 databases are migrated transparently on open.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
@@ -17,6 +18,14 @@ pub struct NodeRow {
     pub alias: Option<String>,
     pub created: i64,
     pub completed: Option<i64>,
+}
+
+/// Counters of one date node for the calendar view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DateStat {
+    pub date: String,
+    pub total: i64,
+    pub open: i64,
 }
 
 impl From<NodeRow> for Node {
@@ -124,7 +133,7 @@ impl Store {
         if v < 0 {
             return Err(StoreError::Corrupt("negative user_version".into()));
         }
-        if v > 1 {
+        if v > 2 {
             return Err(StoreError::UnsupportedVersion(v));
         }
         if v == 0 {
@@ -147,6 +156,18 @@ impl Store {
                     UNIQUE(origin_id, dest_id)
                 );
                 PRAGMA user_version = 1;",
+            )?;
+        }
+        if v <= 1 {
+            // v1 -> v2: stable iCal UID per node + key/value metadata table.
+            self.conn.execute_batch(
+                "ALTER TABLE nodes ADD COLUMN node_uid TEXT DEFAULT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_nodes_uid ON nodes(node_uid) WHERE node_uid IS NOT NULL;
+                CREATE TABLE IF NOT EXISTS meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                PRAGMA user_version = 2;",
             )?;
         }
         Ok(())
@@ -521,6 +542,90 @@ impl Store {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    // ----- schema v2: iCal UID + metadata -----
+
+    pub fn get_node_uid(&self, id: NodeId) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT node_uid FROM nodes WHERE node_id = ?1",
+                params![id],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
+    pub fn set_node_uid(&self, id: NodeId, uid: Option<&str>) -> Result<(), StoreError> {
+        self.conn.execute(
+            "UPDATE nodes SET node_uid = ?2 WHERE node_id = ?1",
+            params![id, uid],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_node_by_uid(&self, uid: &str) -> Result<Option<NodeRow>, StoreError> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!("SELECT {NODE_COLS} FROM nodes WHERE node_uid = ?1"),
+                params![uid],
+                row_to_node_row,
+            )
+            .optional()?)
+    }
+
+    pub fn meta_get(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self
+            .conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+            .optional()?
+            .flatten())
+    }
+
+    pub fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.conn.execute(
+            "INSERT INTO meta(key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Per-date-node counters for the calendar view: for every root node
+    /// whose name is a `YYYY-MM-DD` date in `[from, to]`, the number of
+    /// direct children (`total`) and how many are still open (`open`).
+    pub fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError> {
+        if !is_date_name(from) || !is_date_name(to) {
+            return Err(StoreError::InvalidName(format!(
+                "invalid date range: {from}..{to}"
+            )));
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT d.node_name,
+                    COUNT(c.node_id),
+                    COALESCE(SUM(CASE WHEN c.node_completed IS NULL THEN 1 ELSE 0 END), 0)
+             FROM nodes d
+             LEFT JOIN links l ON l.origin_id = d.node_id
+             LEFT JOIN nodes c ON c.node_id = l.dest_id
+             WHERE d.node_name GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+               AND d.node_name BETWEEN ?1 AND ?2
+               AND NOT EXISTS (SELECT 1 FROM links lp WHERE lp.dest_id = d.node_id)
+             GROUP BY d.node_id
+             ORDER BY d.node_name",
+        )?;
+        let rows = stmt.query_map(params![from, to], |r| {
+            Ok(DateStat {
+                date: r.get(0)?,
+                total: r.get(1)?,
+                open: r.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// Atomically moves the link `origin -> node` to `target -> node`
     /// (upstream PR #32 `move`): validates the new link first, then swaps.
     /// `target_date`, if given, is a not-yet-existing date node to create.
@@ -659,13 +764,13 @@ mod tests {
     }
 
     #[test]
-    fn schema_compatible_with_upstream() {
+    fn schema_v2() {
         let s = store();
         let v: i64 = s
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 1);
+        assert_eq!(v, 2);
         let tables: Vec<String> = s
             .conn
             .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -674,7 +779,97 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(tables, vec!["links", "nodes"]);
+        assert_eq!(tables, vec!["links", "meta", "nodes"]);
+        // v2 additions: node_uid column + unique partial index
+        let cols: Vec<String> = s
+            .conn
+            .prepare("PRAGMA table_info(nodes)")
+            .unwrap()
+            .query_map([], |r| r.get(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(cols.contains(&"node_uid".to_string()));
+    }
+
+    #[test]
+    fn migrate_v1_to_v2() {
+        // Build a v1 database by hand (upstream schema), then open it.
+        let dir = std::env::temp_dir().join(format!("gritrs-mig-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("graph.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE nodes (
+                    node_id INTEGER PRIMARY KEY,
+                    node_name VARCHAR(100) NOT NULL,
+                    node_alias VARCHAR(100) DEFAULT NULL,
+                    node_created INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+                    node_completed INTEGER DEFAULT NULL,
+                    UNIQUE(node_alias)
+                );
+                CREATE TABLE links (
+                    link_id INTEGER PRIMARY KEY,
+                    origin_id INTEGER NOT NULL,
+                    dest_id INTEGER NOT NULL,
+                    FOREIGN KEY (origin_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+                    FOREIGN KEY (dest_id) REFERENCES nodes (node_id) ON DELETE CASCADE,
+                    CHECK(origin_id != dest_id),
+                    UNIQUE(origin_id, dest_id)
+                );
+                INSERT INTO nodes(node_name) VALUES ('2020-11-10');
+                PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let s = Store::open(&path).unwrap();
+        let v: i64 = s
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 2);
+        // old data still there, uid initially NULL
+        let d = s.get_node_by_name("2020-11-10").unwrap().unwrap();
+        assert_eq!(s.get_node_uid(d.id).unwrap(), None);
+        // uid + meta usable, uid uniqueness enforced
+        s.set_node_uid(d.id, Some("u-1")).unwrap();
+        assert_eq!(s.get_node_by_uid("u-1").unwrap().unwrap().id, d.id);
+        let other = s.create_node("x", None).unwrap();
+        assert!(s.set_node_uid(other, Some("u-1")).is_err());
+        s.meta_set("week_start", "sunday").unwrap();
+        assert_eq!(s.meta_get("week_start").unwrap().as_deref(), Some("sunday"));
+        s.meta_set("week_start", "monday").unwrap();
+        assert_eq!(s.meta_get("week_start").unwrap().as_deref(), Some("monday"));
+        assert_eq!(s.meta_get("nope").unwrap(), None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn date_stats_counts_open_and_total() {
+        let s = store();
+        s.create_child_of_date_node("2020-11-10", "a").unwrap();
+        let b = s.create_child_of_date_node("2020-11-10", "b").unwrap();
+        s.create_child_of_date_node("2020-11-11", "c").unwrap();
+        s.create_node("root task", None).unwrap();
+        s.set_checked(b, true).unwrap();
+        let stats = s.date_stats("2020-11-01", "2020-11-30").unwrap();
+        assert_eq!(stats.len(), 2);
+        assert_eq!(stats[0].date, "2020-11-10");
+        assert_eq!(stats[0].total, 2);
+        assert_eq!(stats[0].open, 1);
+        assert_eq!(stats[1].date, "2020-11-11");
+        assert_eq!((stats[1].total, stats[1].open), (1, 1));
+        // range filtering
+        assert_eq!(s.date_stats("2020-11-11", "2020-12-31").unwrap().len(), 1);
+        assert!(s.date_stats("2021-01-01", "2021-01-31").unwrap().is_empty());
+        // invalid range rejected
+        assert!(s.date_stats("nope", "2020-11-30").is_err());
+        // an emptied date node is auto-deleted and disappears from the stats
+        s.delete_node(b).unwrap();
+        // date 2020-11-10 still has child a
+        let stats = s.date_stats("2020-11-01", "2020-11-30").unwrap();
+        assert_eq!(stats[0].total, 1);
     }
 
     #[test]
@@ -893,7 +1088,7 @@ mod tests2 {
         let v: i64 = check
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 1);
+        assert_eq!(v, 2);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -184,13 +184,21 @@ fn import_from_stdin() {
 fn db_schema_is_upstream_compatible() {
     let db = TempDir::new().unwrap();
     grit(&db).args(["add", "hello"]).assert().success();
-    // The file must be a SQLite DB with user_version = 1 and the two tables.
+    // The file must be a SQLite DB with user_version = 2 and the grit tables.
     let path = db.path().join("graph.db");
     let conn = rusqlite::Connection::open(&path).unwrap();
     let v: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 1);
+    assert_eq!(v, 2);
+    let cols: Vec<String> = conn
+        .prepare("PRAGMA table_info(nodes)")
+        .unwrap()
+        .query_map([], |r| r.get(1))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(cols.contains(&"node_uid".to_string()));
     let n: i64 = conn
         .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
         .unwrap();

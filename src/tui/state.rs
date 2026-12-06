@@ -3,8 +3,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use chrono::{Datelike, Duration, NaiveDate};
+
 use crate::app::{App, AppError, Resolved};
 use crate::model::{today, Graph, NodeId, Status};
+use crate::store::DateStat;
 use crate::text::SortMode;
 
 #[derive(Debug, Clone)]
@@ -82,6 +85,7 @@ pub enum PalCmd {
     Stat,
     Filter,
     Reload,
+    Calendar,
     Help,
     Quit,
 }
@@ -110,6 +114,7 @@ impl PalCmd {
             PalCmd::Stat => "toggle stat panel (s)",
             PalCmd::Filter => "filter... (/)",
             PalCmd::Reload => "reload (R)",
+            PalCmd::Calendar => "calendar view (c)",
             PalCmd::Help => "help (?)",
             PalCmd::Quit => "quit (q)",
         }
@@ -138,10 +143,21 @@ impl PalCmd {
             PalCmd::Stat,
             PalCmd::Filter,
             PalCmd::Reload,
+            PalCmd::Calendar,
             PalCmd::Help,
             PalCmd::Quit,
         ]
     }
+}
+
+/// Sub-view of the calendar mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalSub {
+    /// Month grid: one cell per day, with the date node's open/total counts.
+    Month,
+    /// Agenda: list of date nodes with tasks, in a sliding window from the
+    /// cursor (window grows by 30 days when the selection nears its end).
+    Agenda,
 }
 
 #[derive(Debug, Clone)]
@@ -152,6 +168,14 @@ pub enum Mode {
         sel: usize,
         scroll_x: u16,
         scroll_y: u16,
+    },
+    /// Calendar view over the date nodes: month grid or agenda list.
+    Calendar {
+        sub: CalSub,
+        cursor: NaiveDate,
+        week_monday: bool,
+        agenda_end: NaiveDate,
+        sel: usize,
     },
     Input(InputState),
     Confirm(ConfirmState),
@@ -728,4 +752,189 @@ impl Tui {
             }
         }
     }
+
+    // ----- calendar mode -----
+
+    fn parse_view_date(view: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(view, "%Y-%m-%d")
+            .unwrap_or_else(|_| NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap())
+    }
+
+    /// Enters the calendar mode on the current view's date (or today).
+    pub fn enter_calendar(&mut self) {
+        let cursor = Self::parse_view_date(&self.view);
+        let week_monday =
+            self.app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
+        let agenda_end = cursor + Duration::days(30);
+        self.mode = Mode::Calendar {
+            sub: CalSub::Month,
+            cursor,
+            week_monday,
+            agenda_end,
+            sel: 0,
+        };
+    }
+
+    pub fn cal_sub(&self) -> CalSub {
+        match &self.mode {
+            Mode::Calendar { sub, .. } => *sub,
+            _ => CalSub::Month,
+        }
+    }
+
+    /// First cell of the month grid: the week-start day on or before the
+    /// 1st of the cursor's month.
+    pub fn month_anchor(cursor: NaiveDate, week_monday: bool) -> NaiveDate {
+        let first = cursor.with_day(1).unwrap();
+        let wd = first.weekday().num_days_from_monday() as i64; // Mon=0 .. Sun=6
+        let offset = if week_monday { wd } else { (wd + 1) % 7 };
+        first - Duration::days(offset)
+    }
+
+    pub fn cal_move_days(&mut self, days: i64) {
+        if let Mode::Calendar { cursor, .. } = &mut self.mode {
+            *cursor += Duration::days(days);
+        }
+    }
+
+    pub fn cal_step_month(&mut self, delta: i32) {
+        if let Mode::Calendar { cursor, .. } = &mut self.mode {
+            *cursor = add_months_clamped(*cursor, delta);
+        }
+    }
+
+    pub fn cal_today(&mut self) {
+        if let Mode::Calendar { cursor, .. } = &mut self.mode {
+            *cursor = Self::parse_view_date(&today());
+        }
+    }
+
+    pub fn cal_toggle_week_start(&mut self) {
+        let mut new_val = "monday";
+        if let Mode::Calendar { week_monday, .. } = &mut self.mode {
+            *week_monday = !*week_monday;
+            if !*week_monday {
+                new_val = "sunday";
+            }
+        }
+        if let Err(e) = self.app.meta_set("week_start", new_val) {
+            self.error(e.to_string());
+        }
+    }
+
+    pub fn cal_set_sub(&mut self, sub: CalSub) {
+        if let Mode::Calendar { sub: s, sel, .. } = &mut self.mode {
+            *s = sub;
+            *sel = 0;
+        }
+    }
+
+    /// Opens the tree of the cursor's date and returns to the normal view.
+    pub fn cal_open_day(&mut self) {
+        if let Mode::Calendar { cursor, .. } = &self.mode {
+            let d = cursor.format("%Y-%m-%d").to_string();
+            self.mode = Mode::Normal;
+            self.set_view(&d);
+        }
+    }
+
+    /// Adds a task under the cursor's date.
+    pub fn cal_add(&mut self) {
+        if let Mode::Calendar { cursor, .. } = &self.mode {
+            let d = cursor.format("%Y-%m-%d").to_string();
+            self.set_view(&d);
+            self.mode = Mode::Input(InputState {
+                prompt: format!("nouvelle tâche pour le {d} :"),
+                buf: String::new(),
+                action: InputAction::AddChild,
+            });
+        }
+    }
+
+    /// Stats of every date node covered by the visible month grid (6 weeks
+    /// from the grid anchor).
+    pub fn cal_month_stats(&self) -> Vec<DateStat> {
+        if let Mode::Calendar {
+            cursor,
+            week_monday,
+            ..
+        } = &self.mode
+        {
+            let anchor = Self::month_anchor(*cursor, *week_monday);
+            let from = anchor.format("%Y-%m-%d").to_string();
+            let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
+            return self.app.date_stats(&from, &to).unwrap_or_default();
+        }
+        Vec::new()
+    }
+
+    /// Rows of the agenda: date nodes with tasks in `[cursor, agenda_end]`.
+    pub fn cal_agenda_rows(&self) -> Vec<DateStat> {
+        if let Mode::Calendar {
+            cursor, agenda_end, ..
+        } = &self.mode
+        {
+            let from = cursor.format("%Y-%m-%d").to_string();
+            let to = agenda_end.format("%Y-%m-%d").to_string();
+            return self.app.date_stats(&from, &to).unwrap_or_default();
+        }
+        Vec::new()
+    }
+
+    /// Moves the agenda selection; the cursor follows the selected row and
+    /// the window grows by 30 days when the selection nears its end.
+    pub fn cal_agenda_move(&mut self, delta: isize) {
+        let rows = self.cal_agenda_rows();
+        if let Mode::Calendar {
+            sel,
+            cursor,
+            agenda_end,
+            ..
+        } = &mut self.mode
+        {
+            let len = rows.len() as isize;
+            let ns = if len == 0 {
+                0
+            } else {
+                (*sel as isize + delta).clamp(0, len - 1) as usize
+            };
+            *sel = ns;
+            if let Some(r) = rows.get(ns) {
+                if let Ok(d) = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
+                    *cursor = d;
+                }
+            }
+            if len > 3 && ns as isize >= len - 3 {
+                *agenda_end += Duration::days(30);
+            }
+        }
+    }
+
+    /// Snaps the agenda selection to the row matching the cursor.
+    pub fn cal_agenda_snap(&mut self) {
+        let rows = self.cal_agenda_rows();
+        if let Mode::Calendar { cursor, sel, .. } = &mut self.mode {
+            let cs = cursor.format("%Y-%m-%d").to_string();
+            *sel = rows
+                .iter()
+                .position(|r| r.date == cs)
+                .or_else(|| rows.iter().position(|r| r.date > cs))
+                .unwrap_or(rows.len().saturating_sub(1));
+        }
+    }
+}
+
+/// Adds `delta` months to `d`, clamping the day to the target month's length.
+fn add_months_clamped(d: NaiveDate, delta: i32) -> NaiveDate {
+    let m = d.month() as i32 + delta;
+    let y = d.year() + (m - 1).div_euclid(12);
+    let m = (m - 1).rem_euclid(12) + 1;
+    let first = NaiveDate::from_ymd_opt(y, m as u32, 1).unwrap();
+    let next = if m == 12 {
+        NaiveDate::from_ymd_opt(y + 1, 1, 1).unwrap()
+    } else {
+        NaiveDate::from_ymd_opt(y, m as u32 + 1, 1).unwrap()
+    };
+    let day = d.day().min((next - first).num_days() as u32);
+    NaiveDate::from_ymd_opt(y, m as u32, day).unwrap()
 }

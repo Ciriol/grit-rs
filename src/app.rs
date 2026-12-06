@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::model::{
     is_date_name, validate_node_alias, validate_node_name, Graph, Node, NodeId, TreeSpec,
 };
-use crate::store::{NodeRow, Store, StoreError};
+use crate::store::{DateStat, NodeRow, Store, StoreError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -320,6 +320,22 @@ impl App {
             }
         }
         Ok(out)
+    }
+
+    // ----- calendar support (schema v2) -----
+
+    /// Per-date-node counters (total/open direct children) for the calendar
+    /// view, restricted to the `[from, to]` date range.
+    pub fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, AppError> {
+        Ok(self.store.date_stats(from, to)?)
+    }
+
+    pub fn meta_get(&self, key: &str) -> Result<Option<String>, AppError> {
+        Ok(self.store.meta_get(key)?)
+    }
+
+    pub fn meta_set(&self, key: &str, value: &str) -> Result<(), AppError> {
+        Ok(self.store.meta_set(key, value)?)
     }
 
     // ----- import -----
