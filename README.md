@@ -19,9 +19,10 @@ tâches dans le temps. Les statuts se propagent : cocher une tâche coche tout
 son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 (`[~]` sinon).
 
-- **TUI interactive** (ratatui) lancée par défaut : arbre du jour, navigation
-  vim, check en un appui, liens croisés, **vue graphe façon fig2**, **vue
-  calendrier (mois + agenda)** sur les nœuds date, dates…
+- **TUI interactive** (ratatui) lancée par défaut : **tableau de bord à 3
+  panneaux** — calendrier à gauche, arbre en haut à droite, agenda en bas à
+  droite — avec navigation vim, check en un appui, liens croisés, **clic sur
+  une date pour charger son arbre**, **vue graphe façon fig2** (`w`)…
 - **CLI fidèle** à l'original Go + ajouts issus de ses issues (voir ci-dessous)
 - **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
   (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
@@ -67,7 +68,7 @@ $ grit-rs tree
  └──[x] Take out the trash (2)
 ```
 
-Sans argument, `grit-rs` ouvre la **TUI** sur l'arbre du jour. La vue graphe
+Sans argument, `grit-rs` ouvre la **TUI** : tableau de bord calendrier / arbre du jour / agenda (clic sur une date du calendrier pour charger l'arbre de ce jour). La vue graphe
 du même arbre (`w` dans la TUI, ou `grit-rs graph`) :
 
 ```
@@ -120,8 +121,11 @@ Un nœud se désigne par son **id** (`(42)`), sa **date** (`2020-11-10`) ou son
 | `L` puis `Entrée` sur la cible | créer un lien depuis la sélection |
 | `u` puis `Entrée` sur la cible | supprimer un lien |
 | `m` puis `Entrée` sur le nouveau parent | déplacer la sélection |
-| `w` | **vue graphe** du sous-DAG (style fig2) : `j/k` nœud, `←/→/PgUp/PgDn` pan, `espace` check, `Entrée` voir dans l'arbre, `w/Échap` retour |
-| `c` | **vue calendrier** (mois des nœuds date, cellule = `ouverts/total` du **sous-arbre**) : `←/→/h/l` ±1 j, `↑/↓/j/k` ±7 j, `[`/`]` ±1 mois, `t` aujourd'hui, `W` semaine lun/dim (persisté), `g` agenda (fenêtre glissante), `Entrée` ouvre l'arbre du jour, `a` ajoute sous ce jour, `c`/`Échap` retour |
+| `w` | **vue graphe** plein écran du sous-DAG (style fig2) : `j/k` nœud, `←/→/PgUp/PgDn` pan, `espace` check, `Entrée` voir dans l'arbre, `w/Échap` retour |
+| `Tab` / `c` | changer de panneau (arbre → calendrier → agenda) ; `c` = panneau calendrier directement |
+| *clic souris* | clic sur une date du calendrier = charge l'arbre de ce jour ; clic sur une ligne d'agenda = idem ; clic dans l'arbre = sélectionne la tâche |
+| panneau calendrier | cellule = `ouverts/total` du **sous-arbre** du jour : `←/→/h/l` ±1 j, `↑/↓/j/k` ±7 j, `[`/`]` ±1 mois, `t` aujourd'hui, `W` semaine lun/dim (persisté), `Entrée` charge le jour, `a` ajoute sous ce jour |
+| panneau agenda | `j/k`/flèches = sélection, `Entrée` charge le jour (fenêtre : 30 jours depuis la date affichée) |
 | `d` / `D` | supprimer (récursivement) avec confirmation |
 | `i` | importer un fichier de lignes indentées |
 | `t`, `T`, `,`/`.` | liste des dates, aujourd'hui, jour précédent/suivant |

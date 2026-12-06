@@ -12,7 +12,7 @@ use ratatui::Frame;
 use crate::model::{today, Status, DAY_START_OFFSET_HOURS};
 use crate::store::DateStat;
 use crate::text;
-use crate::tui::state::{CalSub, Mode, PalCmd, Tui};
+use crate::tui::state::{Focus, Mode, PalCmd, Tui};
 
 fn dim() -> Style {
     Style::default().fg(Color::DarkGray)
@@ -38,17 +38,10 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     draw_header(tui, frame, chunks[0]);
 
     let main = chunks[1];
-    if matches!(tui.mode, Mode::Calendar { .. }) {
-        draw_calendar(tui, frame, main);
-    } else if matches!(tui.mode, Mode::Graph { .. }) {
+    if matches!(tui.mode, Mode::Graph { .. }) {
         draw_graph(tui, frame, main);
-    } else if tui.show_stat {
-        let h = Layout::horizontal([Constraint::Percentage(68), Constraint::Percentage(32)])
-            .split(main);
-        draw_tree(tui, frame, h[0]);
-        draw_stat(tui, frame, h[1]);
     } else {
-        draw_tree(tui, frame, main);
+        draw_dashboard(tui, frame, main);
     }
 
     draw_footer(tui, frame, chunks[2]);
@@ -59,7 +52,7 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
         Mode::Help => draw_help(frame, area),
         Mode::Dates { items, selected } => draw_dates(frame, area, items, *selected),
         Mode::Palette { query, selected } => draw_palette(frame, area, query, *selected),
-        Mode::Normal | Mode::Graph { .. } | Mode::Calendar { .. } => {}
+        Mode::Normal | Mode::Graph { .. } => {}
     }
 }
 
@@ -101,6 +94,10 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
             Style::default().fg(Color::Magenta),
         ));
     }
+    right_spans.push(Span::styled(
+        format!(" panneau:{} ", tui.focus.name()),
+        Style::default().fg(Color::Cyan),
+    ));
     right_spans.push(Span::styled(
         format!(
             " tri:{:?}{} ",
@@ -198,7 +195,8 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     } else {
         " arbre ".to_string()
     };
-    let block = Block::default().title(title).borders(Borders::ALL);
+    let block = pane_block(title, tui.focus == Focus::Tree);
+    tui.tree_area = area;
     let visible: Vec<Line> = lines.into_iter().skip(tui.scroll).collect();
     frame.render_widget(Paragraph::new(visible).block(block), area);
 }
@@ -341,23 +339,36 @@ const MONTHS_FR: [&str; 12] = [
     "décembre",
 ];
 
-fn draw_calendar(tui: &Tui, frame: &mut Frame, area: Rect) {
-    if let Mode::Calendar {
-        sub,
-        cursor,
-        week_monday,
-        agenda_end,
-        sel,
-    } = &tui.mode
-    {
-        match sub {
-            CalSub::Month => draw_month(tui, frame, area, *cursor, *week_monday),
-            CalSub::Agenda => draw_agenda(tui, frame, area, *cursor, *agenda_end, *sel),
-        }
+fn pane_block(title: String, focused: bool) -> Block<'static> {
+    Block::default()
+        .title(title)
+        .borders(Borders::ALL)
+        .border_style(if focused {
+            Style::default().fg(Color::Cyan)
+        } else {
+            Style::default()
+        })
+}
+
+/// Default view: calendar pane on the whole left side, tree top-right,
+/// agenda (or stat panel) bottom-right.
+fn draw_dashboard(tui: &mut Tui, frame: &mut Frame, area: Rect) {
+    let cols =
+        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).split(area);
+    draw_calendar_pane(tui, frame, cols[0]);
+    let rows =
+        Layout::vertical([Constraint::Percentage(60), Constraint::Percentage(40)]).split(cols[1]);
+    draw_tree(tui, frame, rows[0]);
+    if tui.show_stat {
+        draw_stat(tui, frame, rows[1]);
+    } else {
+        draw_agenda_pane(tui, frame, rows[1]);
     }
 }
 
-fn draw_month(tui: &Tui, frame: &mut Frame, area: Rect, cursor: NaiveDate, week_monday: bool) {
+fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
+    let cursor = tui.cal_cursor;
+    let week_monday = tui.week_monday;
     let stats = tui.cal_month_stats();
     let mut by_date: HashMap<String, &DateStat> = HashMap::new();
     for s in &stats {
@@ -366,14 +377,14 @@ fn draw_month(tui: &Tui, frame: &mut Frame, area: Rect, cursor: NaiveDate, week_
     let anchor = Tui::month_anchor(cursor, week_monday);
     let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
     let title = format!(
-        " {} {} — semaine commençant {} ",
+        " calendrier — {} {} ",
         MONTHS_FR[cursor.month0() as usize],
-        cursor.year(),
-        if week_monday { "lundi" } else { "dimanche" }
+        cursor.year()
     );
-    let block = Block::default().title(title).borders(Borders::ALL);
+    let block = pane_block(title, tui.focus == Focus::Calendar);
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    tui.cal_cells.clear();
     if inner.width < 7 || inner.height < 2 {
         return;
     }
@@ -406,6 +417,7 @@ fn draw_month(tui: &Tui, frame: &mut Frame, area: Rect, cursor: NaiveDate, week_
         for dow in 0..7usize {
             let d = anchor + Duration::days((week * 7 + dow) as i64);
             let cell = cols[dow];
+            tui.cal_cells.push((cell, d));
             let in_month = d.month() == cursor.month() && d.year() == cursor.year();
             let mut st = Style::default();
             if !in_month {
@@ -441,34 +453,29 @@ fn draw_month(tui: &Tui, frame: &mut Frame, area: Rect, cursor: NaiveDate, week_
     }
 }
 
-fn draw_agenda(
-    tui: &Tui,
-    frame: &mut Frame,
-    area: Rect,
-    cursor: NaiveDate,
-    agenda_end: NaiveDate,
-    sel: usize,
-) {
+fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let rows = tui.cal_agenda_rows();
     let title = format!(
-        " agenda — du {} au {} ({} jour(s) avec tâches) ",
-        cursor.format("%Y-%m-%d"),
-        agenda_end.format("%Y-%m-%d"),
-        rows.len()
+        " agenda — {} jours à partir du {} ",
+        rows.len(),
+        tui.cal_cursor.format("%Y-%m-%d")
     );
-    let block = Block::default().title(title).borders(Borders::ALL);
-    if rows.is_empty() {
-        let p = Paragraph::new(Line::from(Span::styled(
-            " aucune tâche dans cette fenêtre — [/] pour avancer d'un mois",
-            dim(),
-        )))
-        .block(block);
-        frame.render_widget(p, area);
-        return;
-    }
+    let block = pane_block(title, tui.focus == Focus::Agenda);
+    let inner = block.inner(area);
+    tui.agenda_cells.clear();
     let items: Vec<ListItem> = rows
         .iter()
-        .map(|r| {
+        .enumerate()
+        .map(|(i, r)| {
+            tui.agenda_cells.push((
+                Rect {
+                    x: inner.x,
+                    y: inner.y + i as u16,
+                    width: inner.width,
+                    height: 1,
+                },
+                i,
+            ));
             let st = if r.open > 0 {
                 Style::default().fg(Color::Yellow)
             } else {
@@ -484,6 +491,15 @@ fn draw_agenda(
             ]))
         })
         .collect();
+    if rows.is_empty() {
+        let p = Paragraph::new(Line::from(Span::styled(
+            " aucune tâche dans les 30 prochains jours ",
+            dim(),
+        )))
+        .block(block);
+        frame.render_widget(p, area);
+        return;
+    }
     let list = List::new(items)
         .block(block)
         .highlight_symbol("> ")
@@ -492,7 +508,8 @@ fn draw_agenda(
                 .bg(Color::DarkGray)
                 .add_modifier(Modifier::BOLD),
         );
-    let mut state = ListState::default().with_selected(Some(sel.min(rows.len() - 1)));
+    let sel = tui.agenda_sel.min(rows.len() - 1);
+    let mut state = ListState::default().with_selected(Some(sel));
     frame.render_stateful_widget(list, area, &mut state);
 }
 
@@ -508,10 +525,10 @@ fn draw_footer(tui: &Tui, frame: &mut Frame, area: Rect) {
             },
         ));
     }
-    let hints_text = if matches!(tui.mode, Mode::Calendar { .. }) {
-        " calendrier :  flèches/hjkl: ±1j/±7j (agenda: sélection)  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  m: mois  g: agenda  Entrée: ouvrir le jour  a: ajouter  c/Échap: retour "
-    } else {
-        " j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  c: calendrier  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter "
+    let hints_text = match tui.focus {
+        Focus::Calendar => " calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour  a: ajouter  Tab/Échap: panneau arbre ",
+        Focus::Agenda => " agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour  Tab/Échap: panneau arbre ",
+        Focus::Tree => " Tab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  c: calendrier  g: agenda  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter ",
     };
     let hints = Line::from(Span::styled(hints_text, dim()));
     frame.render_widget(Paragraph::new(vec![msg_line, hints]), area);
@@ -573,7 +590,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         "édition    :  a enfant  ·  A racine  ·  r renommer  ·  e alias (vide = supprimer)",
         "liens      :  L armer un lien depuis la sélection  ·  u armer un unlink\n           :  m déplacer la sélection vers un autre parent (Entrée sur la cible)",
         "           :  d supprimer  ·  D supprimer récursivement  ·  i importer un fichier",
-        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre\n           :  c calendrier (mois)  ·  g agenda  —  dans le calendrier : flèches/hjkl ±1j/±7j,\n           :  [/] ±1 mois, t aujourd'hui, W semaine lun/dim, Entrée ouvre l'arbre du jour,\n           :  a ajoute une tâche sous ce jour, c/Échap retour",
+        "vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant\n           :  C masquer les cochés  ·  O tri: nom/id/statut\n           :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre\n           :  tableau de bord : calendrier à gauche, arbre en haut à droite, agenda en bas à droite\n           :  Tab (ou c/g) change de panneau  ·  clic sur une date = arbre de ce jour\n           :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,\n           :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge",
         "           :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer",
         "divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter",
         "",

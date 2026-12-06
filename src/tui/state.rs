@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use chrono::{Datelike, Duration, NaiveDate};
+use ratatui::layout::Rect;
 
 use crate::app::{App, AppError, Resolved};
 use crate::model::{today, Graph, NodeId, Status};
@@ -86,6 +87,7 @@ pub enum PalCmd {
     Filter,
     Reload,
     Calendar,
+    AgendaFocus,
     Help,
     Quit,
 }
@@ -114,7 +116,8 @@ impl PalCmd {
             PalCmd::Stat => "toggle stat panel (s)",
             PalCmd::Filter => "filter... (/)",
             PalCmd::Reload => "reload (R)",
-            PalCmd::Calendar => "calendar view (c)",
+            PalCmd::Calendar => "panneau calendrier (c)",
+            PalCmd::AgendaFocus => "panneau agenda (Tab)",
             PalCmd::Help => "help (?)",
             PalCmd::Quit => "quit (q)",
         }
@@ -144,20 +147,38 @@ impl PalCmd {
             PalCmd::Filter,
             PalCmd::Reload,
             PalCmd::Calendar,
+            PalCmd::AgendaFocus,
             PalCmd::Help,
             PalCmd::Quit,
         ]
     }
 }
 
-/// Sub-view of the calendar mode.
+/// Which dashboard pane has the keyboard focus (default view: calendar on the
+/// left, tree top-right, agenda bottom-right).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CalSub {
-    /// Month grid: one cell per day, with the date node's open/total counts.
-    Month,
-    /// Agenda: list of date nodes with tasks, in a sliding window from the
-    /// cursor (window grows by 30 days when the selection nears its end).
+pub enum Focus {
+    Tree,
+    Calendar,
     Agenda,
+}
+
+impl Focus {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Focus::Tree => "arbre",
+            Focus::Calendar => "calendrier",
+            Focus::Agenda => "agenda",
+        }
+    }
+
+    pub fn next(&self) -> Focus {
+        match self {
+            Focus::Tree => Focus::Calendar,
+            Focus::Calendar => Focus::Agenda,
+            Focus::Agenda => Focus::Tree,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -168,14 +189,6 @@ pub enum Mode {
         sel: usize,
         scroll_x: u16,
         scroll_y: u16,
-    },
-    /// Calendar view over the date nodes: month grid or agenda list.
-    Calendar {
-        sub: CalSub,
-        cursor: NaiveDate,
-        week_monday: bool,
-        agenda_end: NaiveDate,
-        sel: usize,
     },
     Input(InputState),
     Confirm(ConfirmState),
@@ -214,10 +227,23 @@ pub struct Tui {
     pub hide_completed: bool,
     pub graph_layout: Option<crate::graphviz::Layout>,
     pub graph_root: NodeId,
+    // dashboard state
+    pub focus: Focus,
+    pub cal_cursor: NaiveDate,
+    pub week_monday: bool,
+    pub agenda_sel: usize,
+    /// Calendar cell rects (rendered) for mouse hit-testing: (rect, date).
+    pub cal_cells: Vec<(Rect, NaiveDate)>,
+    /// Tree pane area (rendered) for mouse hit-testing.
+    pub tree_area: Rect,
+    /// Agenda row rects (rendered): (rect, row index).
+    pub agenda_cells: Vec<(Rect, usize)>,
 }
 
 impl Tui {
     pub fn new(app: App, view: String) -> Self {
+        let cal_cursor = Self::parse_view_date(&view);
+        let week_monday = app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
         let mut tui = Tui {
             app,
             view,
@@ -236,6 +262,13 @@ impl Tui {
             hide_completed: false,
             graph_layout: None,
             graph_root: 0,
+            focus: Focus::Tree,
+            cal_cursor,
+            week_monday,
+            agenda_sel: 0,
+            cal_cells: Vec::new(),
+            tree_area: Rect::default(),
+            agenda_cells: Vec::new(),
         };
         tui.reload();
         tui
@@ -399,6 +432,7 @@ impl Tui {
         match self.app.get_graph(sel) {
             Ok(Some(_)) => {
                 self.view = sel.to_string();
+                self.cal_cursor = Self::parse_view_date(&self.view);
                 self.collapsed.clear();
                 self.reload();
                 self.info(format!("view: {sel}"));
@@ -741,33 +775,15 @@ impl Tui {
         }
     }
 
-    // ----- calendar mode -----
+    // ----- dashboard: calendar pane + agenda pane -----
 
-    fn parse_view_date(view: &str) -> NaiveDate {
+    pub fn parse_view_date(view: &str) -> NaiveDate {
         NaiveDate::parse_from_str(view, "%Y-%m-%d")
             .unwrap_or_else(|_| NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap())
     }
 
-    /// Enters the calendar mode on the current view's date (or today).
-    pub fn enter_calendar(&mut self) {
-        let cursor = Self::parse_view_date(&self.view);
-        let week_monday =
-            self.app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
-        let agenda_end = cursor + Duration::days(30);
-        self.mode = Mode::Calendar {
-            sub: CalSub::Month,
-            cursor,
-            week_monday,
-            agenda_end,
-            sel: 0,
-        };
-    }
-
-    pub fn cal_sub(&self) -> CalSub {
-        match &self.mode {
-            Mode::Calendar { sub, .. } => *sub,
-            _ => CalSub::Month,
-        }
+    pub fn focus_next(&mut self) {
+        self.focus = self.focus.next();
     }
 
     /// First cell of the month grid: the week-start day on or before the
@@ -780,134 +796,124 @@ impl Tui {
     }
 
     pub fn cal_move_days(&mut self, days: i64) {
-        if let Mode::Calendar { cursor, .. } = &mut self.mode {
-            *cursor += Duration::days(days);
-        }
+        self.cal_cursor += Duration::days(days);
+        self.cal_agenda_snap();
     }
 
     pub fn cal_step_month(&mut self, delta: i32) {
-        if let Mode::Calendar { cursor, .. } = &mut self.mode {
-            *cursor = add_months_clamped(*cursor, delta);
-        }
+        self.cal_cursor = add_months_clamped(self.cal_cursor, delta);
+        self.cal_agenda_snap();
     }
 
     pub fn cal_today(&mut self) {
-        if let Mode::Calendar { cursor, .. } = &mut self.mode {
-            *cursor = Self::parse_view_date(&today());
-        }
+        self.cal_cursor = Self::parse_view_date(&today());
+        self.cal_agenda_snap();
     }
 
     pub fn cal_toggle_week_start(&mut self) {
-        let mut new_val = "monday";
-        if let Mode::Calendar { week_monday, .. } = &mut self.mode {
-            *week_monday = !*week_monday;
-            if !*week_monday {
-                new_val = "sunday";
-            }
-        }
-        if let Err(e) = self.app.meta_set("week_start", new_val) {
+        self.week_monday = !self.week_monday;
+        let v = if self.week_monday { "monday" } else { "sunday" };
+        if let Err(e) = self.app.meta_set("week_start", v) {
             self.error(e.to_string());
         }
     }
 
-    pub fn cal_set_sub(&mut self, sub: CalSub) {
-        if let Mode::Calendar { sub: s, sel, .. } = &mut self.mode {
-            *s = sub;
-            *sel = 0;
-        }
-    }
-
-    /// Opens the tree of the cursor's date and returns to the normal view.
+    /// Loads the tree of the cursor's date (keyboard: Enter in the calendar
+    /// pane; mouse: click on a day cell).
     pub fn cal_open_day(&mut self) {
-        if let Mode::Calendar { cursor, .. } = &self.mode {
-            let d = cursor.format("%Y-%m-%d").to_string();
-            self.mode = Mode::Normal;
-            self.set_view(&d);
-        }
+        let d = self.cal_cursor.format("%Y-%m-%d").to_string();
+        self.focus = Focus::Tree;
+        self.set_view(&d);
     }
 
     /// Adds a task under the cursor's date.
     pub fn cal_add(&mut self) {
-        if let Mode::Calendar { cursor, .. } = &self.mode {
-            let d = cursor.format("%Y-%m-%d").to_string();
-            self.set_view(&d);
-            self.mode = Mode::Input(InputState {
-                prompt: format!("nouvelle tâche pour le {d} :"),
-                buf: String::new(),
-                action: InputAction::AddChild,
-            });
-        }
+        let d = self.cal_cursor.format("%Y-%m-%d").to_string();
+        self.set_view(&d);
+        self.mode = Mode::Input(InputState {
+            prompt: format!("nouvelle tâche pour le {d} :"),
+            buf: String::new(),
+            action: InputAction::AddChild,
+        });
     }
 
     /// Stats of every date node covered by the visible month grid (6 weeks
     /// from the grid anchor).
     pub fn cal_month_stats(&self) -> Vec<DateStat> {
-        if let Mode::Calendar {
-            cursor,
-            week_monday,
-            ..
-        } = &self.mode
-        {
-            let anchor = Self::month_anchor(*cursor, *week_monday);
-            let from = anchor.format("%Y-%m-%d").to_string();
-            let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
-            return self.app.date_stats(&from, &to).unwrap_or_default();
-        }
-        Vec::new()
+        let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
+        let from = anchor.format("%Y-%m-%d").to_string();
+        let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
+        self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
-    /// Rows of the agenda: date nodes with tasks in `[cursor, agenda_end]`.
+    /// Agenda pane rows: date nodes with tasks in the 30 days from the
+    /// current view's date (the window is anchored on the view, not on the
+    /// calendar cursor, so moving the cursor never shifts the rows).
     pub fn cal_agenda_rows(&self) -> Vec<DateStat> {
-        if let Mode::Calendar {
-            cursor, agenda_end, ..
-        } = &self.mode
-        {
-            let from = cursor.format("%Y-%m-%d").to_string();
-            let to = agenda_end.format("%Y-%m-%d").to_string();
-            return self.app.date_stats(&from, &to).unwrap_or_default();
-        }
-        Vec::new()
+        let from_d = Self::parse_view_date(&self.view);
+        let from = from_d.format("%Y-%m-%d").to_string();
+        let to = (from_d + Duration::days(30)).format("%Y-%m-%d").to_string();
+        self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
-    /// Moves the agenda selection; the cursor follows the selected row and
-    /// the window grows by 30 days when the selection nears its end.
     pub fn cal_agenda_move(&mut self, delta: isize) {
+        let len = self.cal_agenda_rows().len() as isize;
+        if len == 0 {
+            return;
+        }
+        self.agenda_sel = (self.agenda_sel as isize + delta).clamp(0, len - 1) as usize;
+    }
+
+    /// Opens the tree of the selected agenda row.
+    pub fn cal_agenda_open(&mut self) {
         let rows = self.cal_agenda_rows();
-        if let Mode::Calendar {
-            sel,
-            cursor,
-            agenda_end,
-            ..
-        } = &mut self.mode
-        {
-            let len = rows.len() as isize;
-            let ns = if len == 0 {
-                0
-            } else {
-                (*sel as isize + delta).clamp(0, len - 1) as usize
-            };
-            *sel = ns;
-            if let Some(r) = rows.get(ns) {
-                if let Ok(d) = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
-                    *cursor = d;
-                }
+        if let Some(r) = rows.get(self.agenda_sel) {
+            let d = r.date.clone();
+            if let Ok(cd) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
+                self.cal_cursor = cd;
             }
-            if len > 3 && ns as isize >= len - 3 {
-                *agenda_end += Duration::days(30);
-            }
+            self.focus = Focus::Tree;
+            self.set_view(&d);
         }
     }
 
     /// Snaps the agenda selection to the row matching the cursor.
     pub fn cal_agenda_snap(&mut self) {
         let rows = self.cal_agenda_rows();
-        if let Mode::Calendar { cursor, sel, .. } = &mut self.mode {
-            let cs = cursor.format("%Y-%m-%d").to_string();
-            *sel = rows
-                .iter()
-                .position(|r| r.date == cs)
-                .or_else(|| rows.iter().position(|r| r.date > cs))
-                .unwrap_or(rows.len().saturating_sub(1));
+        let cs = self.cal_cursor.format("%Y-%m-%d").to_string();
+        self.agenda_sel = rows
+            .iter()
+            .position(|r| r.date == cs)
+            .or_else(|| rows.iter().position(|r| r.date > cs))
+            .unwrap_or(rows.len().saturating_sub(1));
+    }
+
+    /// Mouse click (cell-motion coordinates): a click on a calendar day loads
+    /// that day's tree, a click on an agenda row selects + loads it, a click
+    /// in the tree pane moves the selection.
+    pub fn handle_click(&mut self, x: u16, y: u16) {
+        for (r, d) in self.cal_cells.clone() {
+            if x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height {
+                self.cal_cursor = d;
+                self.cal_agenda_snap();
+                self.cal_open_day();
+                return;
+            }
+        }
+        for (r, i) in self.agenda_cells.clone() {
+            if x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height {
+                self.agenda_sel = i;
+                self.cal_agenda_open();
+                return;
+            }
+        }
+        let ta = self.tree_area;
+        if ta.width > 0 && x >= ta.x && x < ta.x + ta.width && y > ta.y && y < ta.y + ta.height {
+            let idx = self.scroll + (y - ta.y - 1) as usize;
+            if idx < self.rows.len() {
+                self.selected = idx;
+                self.focus = Focus::Tree;
+            }
         }
     }
 }
