@@ -108,8 +108,8 @@ tui-palette-title =  palette
 
 ## ----- TUI: footer hints -----
 tui-hint-tree =  Tab: pane  click: pick date/task  j/k: nav  h/l: fold/unfold  space: check  a/A: add  r: rename  e: alias  L/u/m: links  w: graph  c: calendar  g: agenda  C: checked  O: sort  d/D: delete  i: import  t/T: dates  ,/.: day  s: stat  v: view  /: filter  :: palette  ?: help  q: quit 
-tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: today  W: mon/sun  Enter or click: load the day  a: add  Tab/Esc: tree pane 
-tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day  Tab/Esc: tree pane 
+tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: today  W: mon/sun  Enter or click: load the day (target if a link is armed)  a: add  Tab/Esc: tree pane 
+tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day (target if a link is armed)  Tab/Esc: tree pane 
 
 ## ----- TUI: help body -----
 tui-help-01 = navigation :  j/k or ↑/↓  ·  g/G top/bottom  ·  Ctrl-d/Ctrl-u page
@@ -126,6 +126,8 @@ tui-help-11 =            :  dashboard: tree top-left, agenda bottom-left, calend
 tui-help-12 =            :  Tab (or c) switch pane  ·  click on a date = that day's tree
 tui-help-13 =            :  calendar: arrows/hjkl ±1d/±7d, [/] ±1 month, t today, W mon/sun,
 tui-help-14 =            :  Enter loads the day, a adds under this day  ·  agenda: j/k selection, Enter loads
+tui-help-14b =            :  if a link/unlink/move is armed (L/u/m), Enter on a date in the calendar,
+tui-help-14c =            :  agenda or date list applies the action to that date
 tui-help-15 =            :  v view a node (id/date/alias)  ·  s stat pane  ·  / filter
 tui-help-16 = misc       :  : command palette  ·  R reload  ·  Esc cancel  ·  q quit
 tui-help-18 = multi-parent nodes are linked with dotted lines (··)

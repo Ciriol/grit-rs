@@ -108,8 +108,8 @@ tui-palette-title =  palette
 
 ## ----- TUI : hints de pied de page -----
 tui-hint-tree =  Tab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  c: calendrier  g: agenda  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter 
-tui-hint-calendar =  calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour  a: ajouter  Tab/Échap: panneau arbre 
-tui-hint-agenda =  agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour  Tab/Échap: panneau arbre 
+tui-hint-calendar =  calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour (cible si lien armé)  a: ajouter  Tab/Échap: panneau arbre 
+tui-hint-agenda =  agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour (cible si lien armé)  Tab/Échap: panneau arbre 
 
 ## ----- TUI : corps de l'aide -----
 tui-help-01 = navigation :  j/k ou ↑/↓  ·  g/G début/fin  ·  Ctrl-d/Ctrl-u page
@@ -126,6 +126,8 @@ tui-help-11 =            :  tableau de bord : arbre en haut à gauche, agenda en
 tui-help-12 =            :  Tab (ou c) change de panneau  ·  clic sur une date = arbre de ce jour
 tui-help-13 =            :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,
 tui-help-14 =            :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge
+tui-help-14b =            :  si un lien/unlink/déplacement est armé (L/u/m), Entrée sur une date du calendrier,
+tui-help-14c =            :  de l'agenda ou de la liste des dates applique l'action vers cette date
 tui-help-15 =            :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer
 tui-help-16 = divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter
 tui-help-18 = les nœuds à plusieurs parents sont reliés par des pointillés (··)

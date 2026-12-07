@@ -736,6 +736,32 @@ impl Tui {
         }
     }
 
+    /// Performs the armed action with a calendar date as the target. The
+    /// direction is the only valid one towards a date: the armed node becomes
+    /// a *child* of the date node (`link(date, node)` — linking `node -> date`
+    /// is always rejected with CannotUnrootDateNode). The date node is
+    /// created if it does not exist yet (mock date).
+    pub fn perform_armed_on_date(&mut self, date: &str) {
+        let Some(armed) = self.armed.take() else {
+            return;
+        };
+        let r = match armed {
+            Armed::Link(node) => self.app.link(date, &node.to_string()),
+            Armed::Unlink(node) => self.app.unlink(date, &node.to_string()),
+            Armed::Move { node, origin } => match origin {
+                Some(o) => self.app.move_node(&node.to_string(), &o.to_string(), date),
+                None => self.app.link(date, &node.to_string()),
+            },
+        };
+        match r {
+            Ok(()) => {
+                self.info(t!("tui-done", "armed" => format!("{armed:?}"), "target" => date));
+                self.reload();
+            }
+            Err(e) => self.error(Self::err_text(&e)),
+        }
+    }
+
     /// Enters the graph view for the currently selected node (or the view root).
     pub fn enter_graph(&mut self) {
         let root = self.selected_id().unwrap_or(self.view_id);
@@ -878,9 +904,14 @@ impl Tui {
     }
 
     /// Loads the tree of the cursor's date (keyboard: Enter in the calendar
-    /// pane; mouse: click on a day cell).
+    /// pane; mouse: click on a day cell). If a link/unlink/move is armed, the
+    /// cursor's date is the target instead: the armed action is applied to it.
     pub fn cal_open_day(&mut self) {
         let d = self.cal_cursor.format("%Y-%m-%d").to_string();
+        if self.armed.is_some() {
+            self.perform_armed_on_date(&d);
+            return;
+        }
         self.focus = Focus::Tree;
         self.set_view(&d);
     }
@@ -923,11 +954,17 @@ impl Tui {
         self.agenda_sel = (self.agenda_sel as isize + delta).clamp(0, len - 1) as usize;
     }
 
-    /// Opens the tree of the selected agenda row.
+    /// Opens the tree of the selected agenda row. If a link/unlink/move is
+    /// armed, the row's date is the target instead: the armed action is
+    /// applied to it.
     pub fn cal_agenda_open(&mut self) {
         let rows = self.cal_agenda_rows();
         if let Some(r) = rows.get(self.agenda_sel) {
             let d = r.date.clone();
+            if self.armed.is_some() {
+                self.perform_armed_on_date(&d);
+                return;
+            }
             if let Ok(cd) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
                 self.cal_cursor = cd;
             }
