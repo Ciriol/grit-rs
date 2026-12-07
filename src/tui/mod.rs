@@ -126,7 +126,11 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                     if let Some(d) = items.get(selected) {
                         let d = d.clone();
                         tui.mode = Mode::Normal;
-                        tui.set_view(&d);
+                        if tui.armed.is_some() {
+                            tui.perform_armed_on_date(&d);
+                        } else {
+                            tui.set_view(&d);
+                        }
                     }
                 }
                 _ => tui.mode = Mode::Dates { items, selected },
@@ -738,6 +742,153 @@ mod tests {
         assert!(tui.armed.is_none());
         let g = tui.app.get_graph(&root.to_string()).unwrap().unwrap();
         assert!(g.get(target).unwrap().parents.contains(&root));
+    }
+
+    #[test]
+    fn armed_link_unlink_move_target_calendar_date() {
+        use chrono::NaiveDate;
+        let mut tui = tui_with_data(); // view = 2020-11-10
+        tui.app.add_child("later", "2020-11-12").unwrap();
+        let milk = tui
+            .app
+            .all_nodes()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.name == "Milk")
+            .unwrap()
+            .id;
+        let pos = tui.rows.iter().position(|r| r.id == milk).unwrap();
+        tui.selected = pos;
+        // arm a link on Milk, then Enter on a calendar date: Milk becomes a
+        // child of that date (the only valid direction towards a date node)
+        handle_key(&mut tui, key('L'));
+        assert!(matches!(tui.armed, Some(Armed::Link(id)) if id == milk));
+        handle_key(&mut tui, key('c'));
+        assert_eq!(tui.focus, Focus::Calendar);
+        tui.cal_cursor = NaiveDate::from_ymd_opt(2020, 11, 12).unwrap();
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        assert_eq!(tui.focus, Focus::Calendar); // focus stays on the calendar
+        assert_eq!(tui.view, "2020-11-10"); // view unchanged
+        let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
+        // the graph contains both date nodes (cross-link pulls the other one
+        // in), so find the date node by name rather than root_ids()[0]
+        let date2 = *g
+            .nodes
+            .iter()
+            .find(|(_, n)| n.name == "2020-11-12")
+            .unwrap()
+            .0;
+        assert!(g.get(milk).unwrap().parents.contains(&date2));
+        // arm an unlink on Milk, Enter on the same calendar date: link removed
+        tui.focus = Focus::Tree;
+        tui.selected = pos;
+        handle_key(&mut tui, key('u'));
+        assert!(matches!(tui.armed, Some(Armed::Unlink(id)) if id == milk));
+        handle_key(&mut tui, key('c')); // back to the calendar pane (cursor still 2020-11-12)
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        // milk is no longer reachable from 2020-11-12; check its parents via 2020-11-10
+        assert!(tui
+            .app
+            .get_graph("2020-11-12")
+            .unwrap()
+            .unwrap()
+            .get(milk)
+            .is_none());
+        let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        assert!(!g.get(milk).unwrap().parents.contains(&date2));
+        // arm a move of "Do the laundry" (parent = 2020-11-10), Enter on
+        // 2020-11-12 in the calendar: node moved under that date
+        let lpos = tui
+            .rows
+            .iter()
+            .position(|r| {
+                tui.graph
+                    .get(r.id)
+                    .map(|n| n.name == "Do the laundry")
+                    .unwrap_or(false)
+            })
+            .unwrap();
+        let lid = tui.rows[lpos].id;
+        tui.focus = Focus::Tree;
+        tui.selected = lpos;
+        handle_key(&mut tui, key('m'));
+        let g1 = tui.app.get_graph("2020-11-10").unwrap().unwrap();
+        let date1 = *g1
+            .nodes
+            .iter()
+            .find(|(_, n)| n.name == "2020-11-10")
+            .unwrap()
+            .0;
+        assert!(
+            matches!(tui.armed, Some(Armed::Move { node, origin }) if node == lid && origin == Some(date1))
+        );
+        handle_key(&mut tui, key('c'));
+        tui.cal_cursor = NaiveDate::from_ymd_opt(2020, 11, 12).unwrap();
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
+        assert_eq!(g.get(lid).unwrap().parents, vec![date2]);
+    }
+
+    #[test]
+    fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
+        use chrono::NaiveDate;
+        use ratatui::layout::Rect;
+        let mut tui = tui_with_data();
+        tui.app.add_child("later", "2020-11-12").unwrap();
+        let milk = tui
+            .app
+            .all_nodes()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.name == "Milk")
+            .unwrap()
+            .id;
+        let pos = tui.rows.iter().position(|r| r.id == milk).unwrap();
+        tui.selected = pos;
+        handle_key(&mut tui, key('L'));
+        // click on a future date cell: the date node is created and Milk linked under it
+        let future = NaiveDate::from_ymd_opt(2030, 1, 15).unwrap();
+        tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), future)];
+        tui.handle_click(4, 5);
+        assert!(tui.armed.is_none());
+        let g = tui.app.get_graph("2030-01-15").unwrap().unwrap();
+        let d = *g
+            .nodes
+            .iter()
+            .find(|(_, n)| n.name == "2030-01-15")
+            .unwrap()
+            .0;
+        assert!(g.get(milk).unwrap().parents.contains(&d));
+        // same through the dates picker overlay (t then Enter on 2020-11-12)
+        tui.app.unlink("2030-01-15", &milk.to_string()).unwrap();
+        handle_key(&mut tui, key('L'));
+        assert!(matches!(tui.armed, Some(Armed::Link(_))));
+        handle_key(&mut tui, key('t')); // dates picker, selected = current view
+        match &tui.mode {
+            Mode::Dates { items, selected } => {
+                assert!(items.contains(&"2020-11-12".to_string()));
+                let target = items.iter().position(|d| d == "2020-11-12").unwrap();
+                let sel = *selected;
+                for _ in 0..target.abs_diff(sel) {
+                    handle_key(&mut tui, key(if target > sel { 'j' } else { 'k' }));
+                }
+            }
+            other => panic!("expected Dates, got {other:?}"),
+        }
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        assert!(matches!(tui.mode, Mode::Normal));
+        let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
+        let date2 = *g
+            .nodes
+            .iter()
+            .find(|(_, n)| n.name == "2020-11-12")
+            .unwrap()
+            .0;
+        assert!(g.get(milk).unwrap().parents.contains(&date2));
     }
 
     #[test]

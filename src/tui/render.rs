@@ -597,6 +597,8 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         "tui-help-12",
         "tui-help-13",
         "tui-help-14",
+        "tui-help-14b",
+        "tui-help-14c",
         "tui-help-15",
         "tui-help-16",
     ];
