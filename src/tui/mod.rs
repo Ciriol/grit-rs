@@ -2,6 +2,7 @@
 
 pub mod render;
 pub mod state;
+pub mod theme;
 
 use std::io;
 use std::path::Path;
@@ -34,6 +35,49 @@ pub fn run(db: &Path) -> anyhow::Result<()> {
     crossterm::execute!(io::stdout(), crossterm::event::DisableMouseCapture).ok();
     ratatui::restore();
     res
+}
+
+/// Render a demo dashboard frame as ANSI truecolor text — used by the hidden
+/// `grit-rs dump-frame` command (docs/screenshots regeneration).
+pub fn dump_frame_ansi() -> String {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&db);
+    let app = App::open(&db).expect("demo db");
+    let today = today();
+    let (trash, _) = app.add_child("Take out the trash", &today).unwrap();
+    app.check(&trash.to_string()).unwrap();
+    app.add_child("Do the laundry", &today).unwrap();
+    let (g, _) = app.add_child("Get groceries", &today).unwrap();
+    app.add_child("Bread", &g.to_string()).unwrap();
+    app.add_child("Milk", &g.to_string()).unwrap();
+    let mut tui = Tui::new(app, today.clone());
+    tui.cal_cursor = Tui::parse_view_date(&today);
+    let backend = TestBackend::new(100, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+    let buf = terminal.backend().buffer();
+    let mut out = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            let c = &buf[(x, y)];
+            out.push_str("\x1b[0m");
+            if let ratatui::style::Color::Rgb(r, g, b) = c.fg {
+                out.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+            }
+            if let ratatui::style::Color::Rgb(r, g, b) = c.bg {
+                out.push_str(&format!("\x1b[48;2;{r};{g};{b}m"));
+            }
+            if c.modifier.contains(ratatui::style::Modifier::BOLD) {
+                out.push_str("\x1b[1m");
+            }
+            out.push_str(c.symbol());
+        }
+        out.push_str("\x1b[0m\n");
+    }
+    let _ = std::fs::remove_file(&db);
+    out
 }
 
 fn event_loop(
@@ -981,6 +1025,44 @@ mod tests {
         type_text(&mut tui, "quit");
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         // palette quit returns true from handle_key — but here we called it through type/enter
+    }
+
+    #[test]
+    fn renders_with_rgb_theme() {
+        let mut tui = tui_with_data();
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut rgb_cells = 0usize;
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                if matches!(buf[(x, y)].fg, ratatui::style::Color::Rgb(..)) {
+                    rgb_cells += 1;
+                }
+            }
+        }
+        assert!(
+            rgb_cells > 50,
+            "attendu de nombreuses cellules en Color::Rgb, vu {rgb_cells}"
+        );
+        // le logo " grit-rs " de l'en-tête est en MAUVE
+        assert_eq!(buf[(2, 0)].fg, theme::MAUVE);
+    }
+
+    #[test]
+    fn renders_rounded_borders_with_icons() {
+        let mut tui = tui_with_data();
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        // bordures arrondies des panneaux
+        assert!(content.contains('╭') && content.contains('╯'));
+        // icônes Nerd Font des titres (arbre, calendrier, logo en-tête)
+        for icon in [theme::ICON_LOGO, theme::ICON_TREE, theme::ICON_CALENDAR] {
+            assert!(content.contains(icon), "icône {icon:?} absente du rendu");
+        }
     }
 
     #[test]

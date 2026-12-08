@@ -16,7 +16,7 @@ use crate::text;
 #[command(
     name = "grit-rs",
     version,
-    about = "A multitree-based personal task manager (Rust + TUI port of climech/grit)"
+    about = "A multitree-based personal task manager with an interactive TUI and CLI (Rust)"
 )]
 pub struct Cli {
     /// Path to the SQLite database (default: ~/.config/grit/graph.db, env GRIT_DB)
@@ -141,6 +141,9 @@ pub enum Commands {
         #[command(subcommand)]
         cmd: IcalCmd,
     },
+    /// Hidden: print a demo dashboard frame as ANSI truecolor text (for docs/screenshots)
+    #[command(hide = true)]
+    DumpFrame,
 }
 
 #[derive(Subcommand)]
@@ -188,6 +191,10 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
             let path = cli.db.clone().unwrap_or_else(App::default_path);
             crate::tui::run(&path)
         }
+        Some(Commands::DumpFrame) => {
+            print!("{}", crate::tui::dump_frame_ansi());
+            Ok(())
+        }
         Some(cmd) => run_cmd(cmd, &cli.db),
     }
 }
@@ -197,6 +204,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
     let today = today();
     match cmd {
         Commands::Tui => unreachable!(),
+        Commands::DumpFrame => unreachable!(),
         Commands::Add {
             predecessor,
             root,
