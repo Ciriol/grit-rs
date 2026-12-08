@@ -1320,6 +1320,43 @@ mod tests {
     }
 
     #[test]
+    fn undated_roots_stable_across_clicks_on_same_date() {
+        use chrono::NaiveDate;
+        use ratatui::layout::Rect;
+        // view = 2020-11-10 (a date node). Two undated roots sharing a
+        // cross-linked child: each root's connected component then contains
+        // TWO parentless nodes, which used to make the undated-roots list
+        // random and duplicated on every reload.
+        let mut tui = tui_with_data();
+        let a = tui.app.add_root("Alpha").unwrap();
+        let b = tui.app.add_root("Beta").unwrap();
+        let shared = tui.app.add_root("Shared").unwrap();
+        tui.app.link(&a.to_string(), &shared.to_string()).unwrap();
+        tui.app.link(&b.to_string(), &shared.to_string()).unwrap();
+        // click on a calendar date cell, then click again on the SAME cell
+        let cell_date = NaiveDate::from_ymd_opt(2020, 11, 10).unwrap();
+        tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), cell_date)];
+        tui.handle_click(4, 5);
+        assert_eq!(tui.view, "2020-11-10");
+        let first = tui.undated_roots.clone();
+        tui.handle_click(4, 5);
+        let second = tui.undated_roots.clone();
+        // stable across clicks, each root exactly once, in node_id order
+        assert_eq!(first, second);
+        assert_eq!(first, vec![a, b]);
+        // the separator + both roots (with their shared child) are rendered
+        let sep = tui.undated_marker.unwrap();
+        assert_eq!(tui.rows[sep].id, -1);
+        let names: Vec<&str> = tui.rows[sep + 1..]
+            .iter()
+            .map(|r| tui.graph.get(r.id).unwrap().name.as_str())
+            .collect();
+        assert!(names.contains(&"Alpha"));
+        assert!(names.contains(&"Beta"));
+        assert!(names.contains(&"Shared"));
+    }
+
+    #[test]
     fn dashboard_renders_three_panes() {
         crate::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data();
