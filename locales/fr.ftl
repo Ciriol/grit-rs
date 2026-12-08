@@ -112,26 +112,50 @@ tui-hint-calendar =  calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: a
 tui-hint-agenda =  agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour (cible si lien armé)  Tab/Échap: panneau arbre 
 
 ## ----- TUI : corps de l'aide -----
-tui-help-01 = navigation :  j/k ou ↑/↓  ·  g/G début/fin  ·  Ctrl-d/Ctrl-u page
-tui-help-02 = arbre      :  h/← plier  ·  l/→/Entrée déplier  ·  L armer un lien  ·  Enter (lien armé) applique
-tui-help-03 = tâches     :  espace/x cocher-décocher (propagation auto)
-tui-help-04 = édition    :  a enfant  ·  A racine  ·  r renommer  ·  e alias (vide = supprimer)
-tui-help-05 = liens      :  L armer un lien depuis la sélection  ·  u armer un unlink
-tui-help-06 =            :  m déplacer la sélection vers un autre parent (Entrée sur la cible)
-tui-help-07 =            :  d supprimer  ·  D supprimer récursivement  ·  i importer un fichier
-tui-help-08 = vues       :  t liste des dates  ·  T aujourd'hui  ·  ,/. jour précédent/suivant
-tui-help-09 =            :  C masquer les cochés  ·  O tri: nom/id/statut
-tui-help-10 =            :  w vue graphe du sous-DAG (fig2)  ·  Entrée: voir le nœud dans l'arbre
-tui-help-11 =            :  tableau de bord : arbre en haut à gauche, agenda en bas à gauche, calendrier à droite
-tui-help-12 =            :  Tab (ou c) change de panneau  ·  clic sur une date = arbre de ce jour
-tui-help-13 =            :  calendrier : flèches/hjkl ±1j/±7j, [/] ±1 mois, t aujourd'hui, W lun/dim,
-tui-help-14 =            :  Entrée charge le jour, a ajoute sous ce jour  ·  agenda : j/k sélection, Entrée charge
-tui-help-14b =            :  si un lien/unlink/déplacement est armé (L/u/m), Entrée sur une date du calendrier,
-tui-help-14c =            :  de l'agenda ou de la liste des dates applique l'action vers cette date
-tui-help-15 =            :  v voir un nœud (id/date/alias)  ·  s panneau stat  ·  / filtrer
-tui-help-16 = divers     :  : palette de commandes  ·  R recharger  ·  Échap annule  ·  q quitter
-tui-help-18 = les nœuds à plusieurs parents sont reliés par des pointillés (··)
-tui-help-19 = [*] = tâche faite un autre jour que la date actuellement affichée
+tui-help-sec-nav = Navigation
+tui-help-sec-tasks = Tâches
+tui-help-sec-edit = Édition
+tui-help-sec-links = Liens & déplacement
+tui-help-sec-views = Vues & panneaux
+tui-help-sec-cal = Calendrier & agenda
+tui-help-sec-misc = Divers
+tui-help-nav-move = déplacer
+tui-help-nav-top = début / fin
+tui-help-nav-page = page suivante / précédente
+tui-help-nav-pane = changer de panneau (arbre → calendrier → agenda)
+tui-help-task-check = cocher / décocher (propagation auto)
+tui-help-task-hide = masquer / afficher les cochés
+tui-help-task-sort = tri : nom → id → statut
+tui-help-task-filter = filtrer
+tui-help-edit-add = ajouter un enfant / une racine
+tui-help-edit-rename = renommer
+tui-help-edit-alias = alias (vide = supprimer)
+tui-help-edit-del = supprimer / supprimer récursivement (avec confirmation)
+tui-help-edit-import = importer un fichier de lignes indentées
+tui-help-link-l = armer un lien depuis la sélection — Entrée sur la cible l'applique
+tui-help-link-u = armer un unlink — Entrée sur la cible l'applique
+tui-help-link-m = armer un déplacement — Entrée sur le nouveau parent l'applique
+tui-help-view-fold = plier / déplier
+tui-help-view-graph = vue graphe du sous-DAG (style fig2)
+tui-help-view-dates = liste des dates / aujourd'hui / jour précédent / suivant
+tui-help-view-node = voir un nœud (id, date ou alias)
+tui-help-view-stat = panneau stat
+tui-help-view-click = clic sur une date du calendrier ou de l'agenda = charge l'arbre de ce jour
+tui-help-cal-move = ±1 jour / ±7 jours
+tui-help-cal-month = ±1 mois
+tui-help-cal-today = aujourd'hui
+tui-help-cal-week = début de semaine : lundi / dimanche (persisté)
+tui-help-cal-enter = charger le jour
+tui-help-cal-add = ajouter une tâche sous ce jour
+tui-help-cal-agenda = agenda : sélectionner un jour, Entrée le charge (fenêtre de 30 jours)
+tui-help-misc-palette = palette de commandes
+tui-help-misc-reload = recharger
+tui-help-misc-help = cette aide
+tui-help-misc-cancel = annuler
+tui-help-misc-quit = quitter
+tui-help-note-multi = les nœuds à plusieurs parents sont reliés par des pointillés (··)
+tui-help-note-star = [*] = tâche faite un autre jour que la date affichée
+tui-help-note-armed = si un lien/unlink/déplacement est armé (L/u/m), Entrée sur une date (calendrier, agenda ou liste) applique l'action vers cette date
 
 ## ----- TUI : noms de panneaux, labels de la palette -----
 focus-tree = arbre

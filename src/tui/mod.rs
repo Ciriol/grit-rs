@@ -1066,6 +1066,32 @@ mod tests {
     }
 
     #[test]
+    fn renders_help_sections() {
+        let mut tui = tui_with_data();
+        tui.mode = Mode::Help;
+        let backend = TestBackend::new(110, 40);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        for key in [
+            "tui-help-sec-nav",
+            "tui-help-sec-tasks",
+            "tui-help-sec-edit",
+            "tui-help-sec-links",
+            "tui-help-sec-views",
+            "tui-help-sec-cal",
+            "tui-help-sec-misc",
+        ] {
+            let title = crate::i18n::t(key);
+            assert!(
+                content.contains(&title),
+                "section {title} absente de l'aide"
+            );
+        }
+        assert!(content.contains('╭'), "bordure arrondie absente");
+    }
+
+    #[test]
     fn renders_without_panic() {
         let mut tui = tui_with_data();
         tui.show_stat = true;
@@ -1436,7 +1462,8 @@ mod tests {
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let content = terminal.backend().to_string();
         assert!(content.contains("help — shortcuts"), "{content}");
-        assert!(content.contains("navigation :"), "{content}");
+        assert!(content.contains("Navigation"), "{content}");
+        assert!(content.contains("check / uncheck"), "{content}");
         let _ = r;
     }
 }

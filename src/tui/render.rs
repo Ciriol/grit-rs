@@ -594,46 +594,131 @@ fn draw_confirm(frame: &mut Frame, prompt: &str) {
 }
 
 fn draw_help(frame: &mut Frame, area: Rect) {
-    let rect = centered_rect(70, 80, area);
+    let rect = centered_rect(92, 92, area);
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .title(format!("{} {}", theme::ICON_HELP, t!("tui-help-title")))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::SURFACE1));
-    let help_keys = [
-        "tui-help-01",
-        "tui-help-02",
-        "tui-help-03",
-        "tui-help-04",
-        "tui-help-05",
-        "tui-help-06",
-        "tui-help-07",
-        "tui-help-08",
-        "tui-help-09",
-        "tui-help-10",
-        "tui-help-11",
-        "tui-help-12",
-        "tui-help-13",
-        "tui-help-14",
-        "tui-help-14b",
-        "tui-help-14c",
-        "tui-help-15",
-        "tui-help-16",
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+
+    // (section title key, [(keys, description key), ...])
+    let sections: [(&str, &[(&str, &str)]); 7] = [
+        (
+            "tui-help-sec-nav",
+            &[
+                ("j/k, ↑/↓", "tui-help-nav-move"),
+                ("g/G", "tui-help-nav-top"),
+                ("Ctrl-d/Ctrl-u", "tui-help-nav-page"),
+                ("Tab / c", "tui-help-nav-pane"),
+            ],
+        ),
+        (
+            "tui-help-sec-tasks",
+            &[
+                ("space / x", "tui-help-task-check"),
+                ("C", "tui-help-task-hide"),
+                ("O", "tui-help-task-sort"),
+                ("/", "tui-help-task-filter"),
+            ],
+        ),
+        (
+            "tui-help-sec-edit",
+            &[
+                ("a / A", "tui-help-edit-add"),
+                ("r", "tui-help-edit-rename"),
+                ("e", "tui-help-edit-alias"),
+                ("d / D", "tui-help-edit-del"),
+                ("i", "tui-help-edit-import"),
+            ],
+        ),
+        (
+            "tui-help-sec-links",
+            &[
+                ("L", "tui-help-link-l"),
+                ("u", "tui-help-link-u"),
+                ("m", "tui-help-link-m"),
+            ],
+        ),
+        (
+            "tui-help-sec-views",
+            &[
+                ("h/←, l/→/Enter", "tui-help-view-fold"),
+                ("w", "tui-help-view-graph"),
+                ("t / T / ,/.", "tui-help-view-dates"),
+                ("v", "tui-help-view-node"),
+                ("s", "tui-help-view-stat"),
+                ("mouse click", "tui-help-view-click"),
+            ],
+        ),
+        (
+            "tui-help-sec-cal",
+            &[
+                ("←/→/h/l ↑/↓/j/k", "tui-help-cal-move"),
+                ("[ / ]", "tui-help-cal-month"),
+                ("t", "tui-help-cal-today"),
+                ("W", "tui-help-cal-week"),
+                ("Enter", "tui-help-cal-enter"),
+                ("a", "tui-help-cal-add"),
+                ("agenda j/k+Enter", "tui-help-cal-agenda"),
+            ],
+        ),
+        (
+            "tui-help-sec-misc",
+            &[
+                (":", "tui-help-misc-palette"),
+                ("R", "tui-help-misc-reload"),
+                ("?", "tui-help-misc-help"),
+                ("Esc", "tui-help-misc-cancel"),
+                ("q", "tui-help-misc-quit"),
+            ],
+        ),
     ];
-    let mut lines: Vec<String> = help_keys.iter().map(|k| crate::i18n::t(k)).collect();
-    lines.push(String::new());
-    lines.push(t!("tui-help-18"));
-    lines.push(t!("tui-help-19"));
-    let p = Paragraph::new(
+    let key_w = 20usize;
+    let build = |range: std::ops::Range<usize>| -> Vec<Line> {
+        let mut lines: Vec<Line> = Vec::new();
+        for (title_key, rows) in &sections[range] {
+            lines.push(Line::from(Span::styled(
+                format!(" {}", crate::i18n::t(title_key)),
+                Style::default()
+                    .fg(theme::MAUVE)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            for (keys, desc_key) in *rows {
+                lines.push(Line::from(vec![
+                    Span::styled(
+                        format!("  {:<key_w$}", keys),
+                        Style::default()
+                            .fg(theme::BLUE)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::raw(crate::i18n::t(desc_key)),
+                ]));
+            }
+            lines.push(Line::from(""));
+        }
         lines
-            .into_iter()
-            .map(|l| Line::from(Span::raw(l)))
-            .collect::<Vec<_>>(),
-    )
-    .block(block)
-    .wrap(Wrap { trim: true });
-    frame.render_widget(p, rect);
+    };
+    let mid = sections.len() / 2 + 1;
+    let rows = Layout::vertical([Constraint::Min(1), Constraint::Length(3)]).split(inner);
+    let cols =
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(rows[0]);
+    frame.render_widget(
+        Paragraph::new(build(0..mid)).wrap(Wrap { trim: true }),
+        cols[0],
+    );
+    frame.render_widget(
+        Paragraph::new(build(mid..sections.len())).wrap(Wrap { trim: true }),
+        cols[1],
+    );
+    let notes = vec![
+        Line::from(Span::styled(t!("tui-help-note-multi"), theme::dim())),
+        Line::from(Span::styled(t!("tui-help-note-star"), theme::dim())),
+        Line::from(Span::styled(t!("tui-help-note-armed"), theme::dim())),
+    ];
+    frame.render_widget(Paragraph::new(notes).wrap(Wrap { trim: true }), rows[1]);
 }
 
 fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) {

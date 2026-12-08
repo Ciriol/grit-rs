@@ -112,26 +112,50 @@ tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: toda
 tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day (target if a link is armed)  Tab/Esc: tree pane 
 
 ## ----- TUI: help body -----
-tui-help-01 = navigation :  j/k or ↑/↓  ·  g/G top/bottom  ·  Ctrl-d/Ctrl-u page
-tui-help-02 = tree       :  h/← fold  ·  l/→/Enter unfold  ·  L arm a link  ·  Enter (armed link) applies
-tui-help-03 = tasks      :  space/x check-uncheck (auto propagation)
-tui-help-04 = editing    :  a child  ·  A root  ·  r rename  ·  e alias (empty = remove)
-tui-help-05 = links      :  L arm a link from the selection  ·  u arm an unlink
-tui-help-06 =            :  m move the selection to another parent (Enter on the target)
-tui-help-07 =            :  d delete  ·  D delete recursively  ·  i import a file
-tui-help-08 = views      :  t list dates  ·  T today  ·  ,/. previous/next day
-tui-help-09 =            :  C hide checked  ·  O sort: name/id/status
-tui-help-10 =            :  w graph view of the sub-DAG (fig2)  ·  Enter: view the node in the tree
-tui-help-11 =            :  dashboard: tree top-left, agenda bottom-left, calendar on the right
-tui-help-12 =            :  Tab (or c) switch pane  ·  click on a date = that day's tree
-tui-help-13 =            :  calendar: arrows/hjkl ±1d/±7d, [/] ±1 month, t today, W mon/sun,
-tui-help-14 =            :  Enter loads the day, a adds under this day  ·  agenda: j/k selection, Enter loads
-tui-help-14b =            :  if a link/unlink/move is armed (L/u/m), Enter on a date in the calendar,
-tui-help-14c =            :  agenda or date list applies the action to that date
-tui-help-15 =            :  v view a node (id/date/alias)  ·  s stat pane  ·  / filter
-tui-help-16 = misc       :  : command palette  ·  R reload  ·  Esc cancel  ·  q quit
-tui-help-18 = multi-parent nodes are linked with dotted lines (··)
-tui-help-19 = [*] = task completed on a day other than the currently displayed date
+tui-help-sec-nav = Navigation
+tui-help-sec-tasks = Tasks
+tui-help-sec-edit = Editing
+tui-help-sec-links = Links & move
+tui-help-sec-views = Views & panes
+tui-help-sec-cal = Calendar & agenda
+tui-help-sec-misc = Misc
+tui-help-nav-move = move
+tui-help-nav-top = top / bottom
+tui-help-nav-page = page down / up
+tui-help-nav-pane = switch pane (tree → calendar → agenda)
+tui-help-task-check = check / uncheck (auto propagation)
+tui-help-task-hide = hide / show checked tasks
+tui-help-task-sort = sort: name → id → status
+tui-help-task-filter = filter
+tui-help-edit-add = add a child / a root
+tui-help-edit-rename = rename
+tui-help-edit-alias = alias (empty = remove)
+tui-help-edit-del = delete / delete recursively (with confirmation)
+tui-help-edit-import = import an indented-lines file
+tui-help-link-l = arm a link from the selection — Enter on the target applies it
+tui-help-link-u = arm an unlink — Enter on the target applies it
+tui-help-link-m = arm a move — Enter on the new parent applies it
+tui-help-view-fold = fold / unfold
+tui-help-view-graph = graph view of the sub-DAG (fig2 style)
+tui-help-view-dates = date list / today / previous / next day
+tui-help-view-node = view a node (id, date or alias)
+tui-help-view-stat = stat pane
+tui-help-view-click = click a calendar date or agenda row = load that day's tree
+tui-help-cal-move = ±1 day / ±7 days
+tui-help-cal-month = ±1 month
+tui-help-cal-today = today
+tui-help-cal-week = week start: monday / sunday (persisted)
+tui-help-cal-enter = load the day
+tui-help-cal-add = add a task under this day
+tui-help-cal-agenda = agenda: select a day, Enter loads it (30-day window)
+tui-help-misc-palette = command palette
+tui-help-misc-reload = reload
+tui-help-misc-help = this help
+tui-help-misc-cancel = cancel
+tui-help-misc-quit = quit
+tui-help-note-multi = multi-parent nodes are linked with dotted lines (··)
+tui-help-note-star = [*] = task completed on a day other than the displayed date
+tui-help-note-armed = when a link/unlink/move is armed (L/u/m), Enter on a date (calendar, agenda or date list) applies it to that date
 
 ## ----- TUI: pane names, palette labels -----
 focus-tree = tree
