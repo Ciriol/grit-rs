@@ -2,8 +2,7 @@
 //!
 //! Rust port of <https://github.com/climech/grit> (Go), with an interactive
 //! TUI on top of a CLI compatible with the original. The SQLite storage
-//! schema is identical to the upstream `graph.db`, so databases are
-//! interchangeable.
+//! schema is identical to the upstream  : graph.db only until v1.1.
 
 pub mod app;
 pub mod cli;
