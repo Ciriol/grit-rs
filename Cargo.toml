@@ -2,7 +2,7 @@
 name = "grit-rs"
 version = "2.5.3"
 edition = "2021"
-description = "Multitree-based personal task manager — Rust + TUI port of climech/grit"
+description = "Multitree-based personal task manager with an interactive TUI and CLI (Rust)"
 license = "MIT"
 repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"

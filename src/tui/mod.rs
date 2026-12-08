@@ -2,6 +2,7 @@
 
 pub mod render;
 pub mod state;
+pub mod theme;
 
 use std::io;
 use std::path::Path;
@@ -981,6 +982,44 @@ mod tests {
         type_text(&mut tui, "quit");
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         // palette quit returns true from handle_key — but here we called it through type/enter
+    }
+
+    #[test]
+    fn renders_with_rgb_theme() {
+        let mut tui = tui_with_data();
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut rgb_cells = 0usize;
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                if matches!(buf[(x, y)].fg, ratatui::style::Color::Rgb(..)) {
+                    rgb_cells += 1;
+                }
+            }
+        }
+        assert!(
+            rgb_cells > 50,
+            "attendu de nombreuses cellules en Color::Rgb, vu {rgb_cells}"
+        );
+        // le logo " grit-rs " de l'en-tête est en MAUVE
+        assert_eq!(buf[(2, 0)].fg, theme::MAUVE);
+    }
+
+    #[test]
+    fn renders_rounded_borders_with_icons() {
+        let mut tui = tui_with_data();
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        // bordures arrondies des panneaux
+        assert!(content.contains('╭') && content.contains('╯'));
+        // icônes Nerd Font des titres (arbre, calendrier, logo en-tête)
+        for icon in [theme::ICON_LOGO, theme::ICON_TREE, theme::ICON_CALENDAR] {
+            assert!(content.contains(icon), "icône {icon:?} absente du rendu");
+        }
     }
 
     #[test]
