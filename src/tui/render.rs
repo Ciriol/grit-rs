@@ -54,7 +54,8 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     let mut left = vec![Span::styled(
         format!("{} grit-rs ", theme::ICON_LOGO),
         Style::default()
-            .fg(theme::MAUVE)
+            .fg(theme::BASE)
+            .bg(theme::MAUVE)
             .add_modifier(Modifier::BOLD),
     )];
     if let Some(n) = view_node {
@@ -206,7 +207,12 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     } else {
         t!("tui-tree-title")
     };
-    let block = pane_block(theme::ICON_TREE, title, tui.focus == Focus::Tree);
+    let block = pane_block(
+        theme::ICON_TREE,
+        theme::GREEN,
+        title,
+        tui.focus == Focus::Tree,
+    );
     tui.tree_area = area;
     let visible: Vec<Line> = lines.into_iter().skip(tui.scroll).collect();
     frame.render_widget(Paragraph::new(visible).block(block), area);
@@ -251,11 +257,13 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         _ => (0, 0, 0),
     };
     let block = Block::default()
-        .title(format!(
-            "{} {}",
-            theme::ICON_GRAPH,
-            t!("tui-graph-title", "root" => tui.graph_root)
-        ))
+        .title(Line::from(vec![
+            icon_chip(theme::ICON_GRAPH, theme::MAUVE),
+            Span::raw(format!(
+                " {}",
+                t!("tui-graph-title", "root" => tui.graph_root)
+            )),
+        ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::BLUE));
@@ -301,7 +309,10 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 
 fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let block = Block::default()
-        .title(format!("{} {}", theme::ICON_STAT, t!("tui-stat-title")))
+        .title(Line::from(vec![
+            icon_chip(theme::ICON_STAT, theme::BLUE),
+            Span::raw(format!(" {}", t!("tui-stat-title"))),
+        ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::SURFACE1));
@@ -342,9 +353,31 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     );
 }
 
-fn pane_block(icon: &str, title: String, focused: bool) -> Block<'static> {
+/// Badge d'icône « grossi » : glyphe sombre sur fond de couleur pleine.
+fn icon_chip(icon: &str, accent: ratatui::style::Color) -> ratatui::text::Span<'static> {
+    Span::styled(
+        format!(" {icon} "),
+        Style::default()
+            .fg(theme::BASE)
+            .bg(accent)
+            .add_modifier(Modifier::BOLD),
+    )
+}
+
+fn pane_block(
+    icon: &str,
+    accent: ratatui::style::Color,
+    title: String,
+    focused: bool,
+) -> Block<'static> {
     Block::default()
-        .title(format!("{icon} {title}"))
+        .title(Line::from(vec![
+            icon_chip(icon, accent),
+            Span::styled(
+                format!(" {title}"),
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+        ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if focused {
@@ -385,7 +418,12 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         "month" => crate::i18n::t(&format!("month-{}", cursor.month0() + 1)),
         "year" => cursor.year()
     );
-    let block = pane_block(theme::ICON_CALENDAR, title, tui.focus == Focus::Calendar);
+    let block = pane_block(
+        theme::ICON_CALENDAR,
+        theme::CYAN,
+        title,
+        tui.focus == Focus::Calendar,
+    );
     let inner = block.inner(area);
     frame.render_widget(block, area);
     tui.cal_cells.clear();
@@ -468,7 +506,12 @@ fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         "count" => rows.len(),
         "date" => tui.cal_cursor.format("%Y-%m-%d").to_string()
     );
-    let block = pane_block(theme::ICON_AGENDA, title, tui.focus == Focus::Agenda);
+    let block = pane_block(
+        theme::ICON_AGENDA,
+        theme::YELLOW,
+        title,
+        tui.focus == Focus::Agenda,
+    );
     let inner = block.inner(area);
     tui.agenda_cells.clear();
     let items: Vec<ListItem> = rows
@@ -597,7 +640,10 @@ fn draw_help(frame: &mut Frame, area: Rect) {
     let rect = centered_rect(92, 92, area);
     frame.render_widget(Clear, rect);
     let block = Block::default()
-        .title(format!("{} {}", theme::ICON_HELP, t!("tui-help-title")))
+        .title(Line::from(vec![
+            icon_chip(theme::ICON_HELP, theme::MAUVE),
+            Span::raw(format!(" {}", t!("tui-help-title"))),
+        ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::SURFACE1));
@@ -725,11 +771,10 @@ fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) 
     let rect = centered_rect(40, 60, area);
     frame.render_widget(Clear, rect);
     let block = Block::default()
-        .title(format!(
-            "{} {}",
-            theme::ICON_CALENDAR,
-            t!("tui-dates-title")
-        ))
+        .title(Line::from(vec![
+            icon_chip(theme::ICON_CALENDAR, theme::CYAN),
+            Span::raw(format!(" {}", t!("tui-dates-title"))),
+        ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::SURFACE1));

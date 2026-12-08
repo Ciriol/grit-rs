@@ -1046,8 +1046,9 @@ mod tests {
             rgb_cells > 50,
             "attendu de nombreuses cellules en Color::Rgb, vu {rgb_cells}"
         );
-        // le logo " grit-rs " de l'en-tête est en MAUVE
-        assert_eq!(buf[(2, 0)].fg, theme::MAUVE);
+        // le logo " grit-rs " de l'en-tête est un badge MAUVE (fond plein)
+        assert_eq!(buf[(2, 0)].bg, theme::MAUVE);
+        assert_eq!(buf[(2, 0)].fg, theme::BASE);
     }
 
     #[test]
