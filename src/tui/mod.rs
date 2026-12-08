@@ -37,6 +37,49 @@ pub fn run(db: &Path) -> anyhow::Result<()> {
     res
 }
 
+/// Render a demo dashboard frame as ANSI truecolor text — used by the hidden
+/// `grit-rs dump-frame` command (docs/screenshots regeneration).
+pub fn dump_frame_ansi() -> String {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&db);
+    let app = App::open(&db).expect("demo db");
+    let today = today();
+    let (trash, _) = app.add_child("Take out the trash", &today).unwrap();
+    app.check(&trash.to_string()).unwrap();
+    app.add_child("Do the laundry", &today).unwrap();
+    let (g, _) = app.add_child("Get groceries", &today).unwrap();
+    app.add_child("Bread", &g.to_string()).unwrap();
+    app.add_child("Milk", &g.to_string()).unwrap();
+    let mut tui = Tui::new(app, today.clone());
+    tui.cal_cursor = Tui::parse_view_date(&today);
+    let backend = TestBackend::new(100, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+    let buf = terminal.backend().buffer();
+    let mut out = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            let c = &buf[(x, y)];
+            out.push_str("\x1b[0m");
+            if let ratatui::style::Color::Rgb(r, g, b) = c.fg {
+                out.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+            }
+            if let ratatui::style::Color::Rgb(r, g, b) = c.bg {
+                out.push_str(&format!("\x1b[48;2;{r};{g};{b}m"));
+            }
+            if c.modifier.contains(ratatui::style::Modifier::BOLD) {
+                out.push_str("\x1b[1m");
+            }
+            out.push_str(c.symbol());
+        }
+        out.push_str("\x1b[0m\n");
+    }
+    let _ = std::fs::remove_file(&db);
+    out
+}
+
 fn event_loop(
     tui: &mut Tui,
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
