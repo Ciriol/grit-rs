@@ -338,12 +338,14 @@ impl Tui {
             .map(|n| n.is_date_node())
             .unwrap_or(false);
         if view_is_date {
-            for g in self.app.roots().unwrap_or_default() {
-                if let Some((&rid, _)) = g.nodes.iter().find(|(_, n)| n.parents.is_empty()) {
-                    self.undated_roots.push(rid);
-                    for (id, n) in g.nodes {
-                        self.graph.nodes.entry(id).or_insert(n);
-                    }
+            // Use the store root id of each undated root: `get_graph` is a
+            // bidirectional BFS, so a cross-linked component may contain
+            // several parentless nodes and picking one via HashMap iteration
+            // made the undated-roots list random (and duplicated) per reload.
+            for (rid, g) in self.app.roots_with_ids().unwrap_or_default() {
+                self.undated_roots.push(rid);
+                for (id, n) in g.nodes {
+                    self.graph.nodes.entry(id).or_insert(n);
                 }
             }
         }

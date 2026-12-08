@@ -301,17 +301,27 @@ impl App {
         Ok(self.store.set_checked(id, false)?)
     }
 
-    /// Root nodes excluding date nodes, each as a full graph (accurate status).
-    pub fn roots(&self) -> Result<Vec<Graph>, AppError> {
+    /// Root nodes excluding date nodes, each with its id and full graph
+    /// (accurate status). The id is the store root id (`row.id`), NOT a
+    /// parentless node guessed inside the graph: `get_graph` is a
+    /// bidirectional BFS, so a cross-linked component can contain several
+    /// parentless nodes (including date nodes), and HashMap iteration order
+    /// would make the choice random.
+    pub fn roots_with_ids(&self) -> Result<Vec<(NodeId, Graph)>, AppError> {
         let mut out = Vec::new();
         for row in self.store.get_roots()? {
             if !is_date_name(&row.name) {
                 if let Some(g) = self.store.get_graph(row.id)? {
-                    out.push(g);
+                    out.push((row.id, g));
                 }
             }
         }
         Ok(out)
+    }
+
+    /// Root nodes excluding date nodes, each as a full graph (accurate status).
+    pub fn roots(&self) -> Result<Vec<Graph>, AppError> {
+        Ok(self.roots_with_ids()?.into_iter().map(|(_, g)| g).collect())
     }
 
     /// All date nodes, each as a full graph.
