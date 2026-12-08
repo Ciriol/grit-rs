@@ -81,7 +81,6 @@ status-in-progress = in progress
 status-inactive = inactive
 
 ## ----- TUI: header / panes -----
-tui-pane = pane
 tui-sort =  sort:{ $mode }{ $hidden }
 tui-sort-hidden =  -done
 tui-hint-help-quit =  ?: help  q: quit

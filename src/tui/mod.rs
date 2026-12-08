@@ -1437,7 +1437,7 @@ mod tests {
         assert!(content.contains("arbre"), "{content}");
         assert!(content.contains("agenda"), "{content}");
         assert!(content.contains("5/5"), "{content}"); // 2020-11-10 cell (subtree)
-        assert!(content.contains("panneau:arbre"), "{content}");
+        assert!(content.contains("arbre"), "{content}");
         assert!(!tui.cal_cells.is_empty());
         assert!(tui.tree_area.width > 0);
         assert!(!tui.agenda_cells.is_empty());
@@ -1454,7 +1454,7 @@ mod tests {
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let content = terminal.backend().to_string();
         assert!(content.contains("calendar — November 2020"), "{content}");
-        assert!(content.contains("pane:tree"), "{content}");
+        assert!(content.contains("tree"), "{content}");
         assert!(content.contains("undated roots"), "{content}");
         assert!(content.contains("5/5"), "{content}");
         // help panel in English

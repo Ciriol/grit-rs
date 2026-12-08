@@ -81,7 +81,6 @@ status-in-progress = en cours
 status-inactive = inactif
 
 ## ----- TUI : en-tête / panneaux -----
-tui-pane = panneau
 tui-sort =  tri:{ $mode }{ $hidden }
 tui-sort-hidden =  -cochés
 tui-hint-help-quit =  ?: aide  q: quitter

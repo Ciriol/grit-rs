@@ -90,7 +90,7 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
         ));
     }
     right_spans.push(Span::styled(
-        format!(" {}:{} ", t!("tui-pane"), tui.focus.name()),
+        format!(" {} ", tui.focus.name()),
         Style::default().fg(theme::BLUE),
     ));
     right_spans.push(Span::styled(
