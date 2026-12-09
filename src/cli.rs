@@ -23,7 +23,7 @@ pub struct Cli {
     #[arg(long, env = "GRIT_DB", global = true)]
     pub db: Option<PathBuf>,
 
-    /// UI language (available: en, fr; default: LC_ALL/LC_MESSAGES/LANG, else en)
+    /// UI language (available: en, fr; default: en)
     #[arg(long, env = "GRIT_LANG", global = true)]
     pub lang: Option<String>,
 
@@ -43,7 +43,7 @@ pub enum Commands {
         /// Create a root node
         #[arg(short = 'r', long = "root")]
         root: bool,
-        /// Give the node an alias (upstream PR #32)
+        /// Give the node an alias
         #[arg(short = 'a', long = "alias")]
         alias: Option<String>,
         /// Strings joined together to form the node's name
@@ -51,16 +51,16 @@ pub enum Commands {
     },
     /// Print tree representation rooted at node (default: today)
     Tree {
-        /// Sort children by id (creation order) instead of name (PR #33 -i)
+        /// Sort children by id (creation order) instead of name
         #[arg(short = 'i', long = "id-sort")]
         id_sort: bool,
-        /// Sort unfinished (inactive/in-progress) nodes first (PR #32 -u)
+        /// Sort unfinished (inactive/in-progress) nodes first
         #[arg(short = 'u', long = "unfinished-first")]
         unfinished_first: bool,
-        /// Hide completed nodes and their subtrees (PR #33 -C)
+        /// Hide completed nodes and their subtrees
         #[arg(short = 'C', long = "no-checked")]
         no_checked: bool,
-        /// Print completed nodes but prune their children (issue #31)
+        /// Print completed nodes but prune their children
         #[arg(long = "progress")]
         progress: bool,
         node: Option<String>,
@@ -71,27 +71,26 @@ pub enum Commands {
     /// Search nodes by name (case-insensitive substring)
     #[command(alias = "search")]
     Find { text: String },
-    /// Export the tree rooted at node (default: today) as indented lines (issue #36)
+    /// Export the tree rooted at node (default: today) as indented lines
     Export {
         #[arg(short = 'i', long = "id-sort")]
         id_sort: bool,
         node: Option<String>,
     },
-    /// Print the sub-DAG rooted at node (default: today) as an ASCII layered
-    /// graph, like upstream's docs/assets/fig2.png
+    /// Print the sub-DAG rooted at node (default: today) as an ASCII layered graph
     Graph { node: Option<String> },
     /// Print Graphviz DOT for the sub-DAG rooted at node (pipe to `dot -Tpng`)
     Dot { node: Option<String> },
-    /// Move a node from one parent to another (PR #32, issue #9)
+    /// Move a node from one parent to another
     #[command(alias = "mv")]
     Move {
         node: String,
         origin: String,
         target: String,
     },
-    /// Generate shell completions (issue #8)
+    /// Generate shell completions
     Completions { shell: clap_complete::Shell },
-    /// Hot-backup the database with SQLite's online backup API (issue #25)
+    /// Hot-backup the database with SQLite's online backup API
     Backup {
         /// Destination file (default: <db>.bak)
         dest: Option<PathBuf>,
@@ -304,7 +303,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                     }
                 }
                 Some("all") => {
-                    // PR #32 / issue #28: list every node, roots marked with '*'
+                    // list every node, roots marked with '*'
                     let rows = app.all_nodes().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
                     let root_ids: std::collections::HashSet<i64> = app
                         .roots()?
