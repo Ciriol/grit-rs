@@ -532,13 +532,47 @@ fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             } else {
                 Style::default().fg(theme::GREEN)
             };
+            // jour de la semaine (day-0 = lundi .. day-6 = dimanche)
+            let wd = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
+                .map(|d| d.weekday().num_days_from_monday())
+                .unwrap_or(0);
+            let dow = crate::i18n::t(&format!("day-{wd}"));
+            // étiquette relative vs aujourd'hui
+            let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+            let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
+                Ok(d) if d == today_d => t!("tui-agenda-today"),
+                Ok(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
+                Ok(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
+                _ => String::new(),
+            };
+            // barre de progression ▰▱ sur 5 cellules
+            let done = r.total - r.open;
+            let filled = if r.total > 0 {
+                ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
+            } else {
+                0
+            };
+            let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
+            let date_st = if r.date == today() {
+                Style::default()
+                    .fg(theme::CYAN)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().add_modifier(Modifier::BOLD)
+            };
             ListItem::new(Line::from(vec![
+                Span::styled(format!("{dow} "), theme::dim()),
+                Span::styled(format!("{} ", r.date), date_st),
                 Span::styled(
-                    format!("{}  ", r.date),
-                    Style::default().add_modifier(Modifier::BOLD),
+                    if rel.is_empty() {
+                        String::new()
+                    } else {
+                        format!("({rel}) ")
+                    },
+                    Style::default().fg(theme::MAUVE),
                 ),
-                Span::styled(format!("{}/{}", r.open, r.total), st),
-                Span::styled(t!("tui-agenda-open"), theme::dim()),
+                Span::styled(bar, st),
+                Span::styled(format!(" {}/{}", r.open, r.total), st),
             ]))
         })
         .collect();

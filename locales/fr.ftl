@@ -97,7 +97,9 @@ tui-agenda-title =  agenda — { $count ->
     [one] 1 jour
    *[other] { $count } jours
 } à partir du { $date } 
-tui-agenda-open =  ouverts
+tui-agenda-today = aujourd'hui
+tui-agenda-tomorrow = demain
+tui-agenda-yesterday = hier
 tui-agenda-empty =  aucune tâche dans les 30 prochains jours 
 tui-confirm-title =  confirmation 
 tui-confirm-yn = y: oui   n/Échap: non
