@@ -457,26 +457,31 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         width: inner.width,
         height: inner.height.saturating_sub(1),
     };
-    let rows = Layout::vertical([Constraint::Ratio(1, 6); 6]).split(grid);
-    for week in 0..6usize {
+    // Chaque jour du mois courant est un carré de 3 lignes (bordures
+    // comprises) ; on affiche autant de semaines que la hauteur le permet,
+    // 6 max (un mois tient en 6 semaines).
+    let weeks = ((grid.height / 3) as usize).clamp(1, 6);
+    let row_constraints: Vec<Constraint> = (0..weeks).map(|_| Constraint::Length(3)).collect();
+    let rows = Layout::vertical(row_constraints).split(grid);
+    for week in 0..weeks {
         let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(rows[week]);
         for dow in 0..7usize {
             let d = anchor + Duration::days((week * 7 + dow) as i64);
             let cell = cols[dow];
             tui.cal_cells.push((cell, d));
             let in_month = d.month() == cursor.month() && d.year() == cursor.year();
-            let mut st = Style::default();
+            let mut num_st = Style::default();
             if !in_month {
-                st = st.fg(theme::OVERLAY);
+                num_st = num_st.fg(theme::OVERLAY);
             }
             if d == today_d {
-                st = st.fg(theme::CYAN).add_modifier(Modifier::BOLD);
+                num_st = num_st.fg(theme::CYAN).add_modifier(Modifier::BOLD);
             }
             if d == cursor {
-                st = st.bg(theme::SURFACE0).add_modifier(Modifier::BOLD);
+                num_st = num_st.bg(theme::SURFACE0).add_modifier(Modifier::BOLD);
             }
             let key = d.format("%Y-%m-%d").to_string();
-            let (second, second_st) = match by_date.get(&key) {
+            let (counter, counter_st) = match by_date.get(&key) {
                 Some(s) if s.total > 0 => (
                     format!("{}/{}", s.open, s.total),
                     if s.open > 0 {
@@ -487,16 +492,124 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 ),
                 _ => (String::new(), Style::default()),
             };
-            let p = Paragraph::new(vec![
-                Line::from(Span::styled(format!("{:2}", d.day()), st)),
-                Line::from(Span::styled(
-                    second,
-                    if in_month { second_st } else { theme::dim() },
-                )),
-            ]);
-            frame.render_widget(p, cell);
+            let cnt_st = if in_month { counter_st } else { theme::dim() };
+            if in_month && cell.width >= 3 && cell.height >= 3 {
+                let style = DayCellStyle {
+                    counter: &counter,
+                    num_st,
+                    cnt_st,
+                    is_cursor: d == cursor,
+                    is_today: d == today_d,
+                };
+                draw_day_box(frame, cell, d, &style);
+            } else if !in_month && cell.height >= 3 {
+                // Jour hors mois : pas de cadre, numéro à gauche et compteur à
+                // droite sur la ligne du milieu, atténués (alignés sur les
+                // numéros des jours encadrés).
+                let mid = Rect {
+                    x: cell.x,
+                    y: cell.y + cell.height / 2,
+                    width: cell.width,
+                    height: 1,
+                };
+                let num = format!("{:2}", d.day());
+                let mut spans = vec![Span::styled(num.clone(), num_st)];
+                let cw = counter.chars().count();
+                if cw > 0 {
+                    let pad = (cell.width as usize).saturating_sub(num.chars().count() + cw);
+                    spans.push(Span::raw(" ".repeat(pad)));
+                    spans.push(Span::styled(counter, cnt_st));
+                }
+                frame.render_widget(Paragraph::new(Line::from(spans)), mid);
+            } else {
+                // Repli plat (petits terminaux) : numéro en haut à gauche,
+                // compteur en dessous.
+                let mut lines = vec![Line::from(Span::styled(format!("{:2}", d.day()), num_st))];
+                if cell.height >= 2 {
+                    lines.push(Line::from(Span::styled(counter, cnt_st)));
+                }
+                frame.render_widget(Paragraph::new(lines), cell);
+            }
         }
     }
+}
+
+/// Dessine un jour du mois courant sous forme de carré : bordure arrondie
+/// (CYAN pour aujourd'hui, BLUE pour le curseur, SURFACE1 sinon), numéro du
+/// jour en haut à gauche à l'intérieur du carré, compteur ouvert/total centré
+/// au milieu. Le fond intérieur est rempli (SURFACE0) pour le curseur.
+/// Styles et contenu d'un jour du mois courant dans le calendrier.
+struct DayCellStyle<'a> {
+    counter: &'a str,
+    num_st: Style,
+    cnt_st: Style,
+    is_cursor: bool,
+    is_today: bool,
+}
+
+fn draw_day_box(frame: &mut Frame, cell: Rect, d: NaiveDate, style: &DayCellStyle) {
+    let DayCellStyle {
+        counter,
+        num_st,
+        cnt_st,
+        is_cursor,
+        is_today,
+    } = *style;
+    let border_st = if is_cursor {
+        Style::default().fg(theme::BLUE)
+    } else if is_today {
+        Style::default().fg(theme::CYAN)
+    } else {
+        Style::default().fg(theme::SURFACE1)
+    };
+    let day_box = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(border_st);
+    let inner = day_box.inner(cell);
+    frame.render_widget(day_box, cell);
+    let num = format!("{}", d.day());
+    let num_w = num.chars().count();
+    let iw = inner.width as usize;
+    let ih = inner.height as usize;
+    let cw = counter.chars().count();
+    let mut lines: Vec<Line> = Vec::new();
+    if ih == 1 {
+        // Une seule ligne intérieure : numéro à gauche, compteur centré
+        // au milieu du carré (collé au numéro s'il manque de place).
+        let mut spans = vec![Span::styled(num, num_st)];
+        if cw > 0 {
+            let start = ((iw.saturating_sub(cw)) / 2).max(num_w + 1);
+            if start + cw <= iw {
+                spans.push(Span::raw(" ".repeat(start - num_w)));
+                spans.push(Span::styled(counter.to_string(), cnt_st));
+            } else if num_w + cw <= iw {
+                spans.push(Span::styled(counter.to_string(), cnt_st));
+            }
+        }
+        lines.push(Line::from(spans));
+    } else {
+        // Numéro en haut à gauche, compteur centré verticalement.
+        lines.push(Line::from(Span::styled(num, num_st)));
+        let mid = ih / 2;
+        while lines.len() < mid {
+            lines.push(Line::default());
+        }
+        if cw > 0 {
+            let pad = (iw.saturating_sub(cw)) / 2;
+            let mut spans = vec![Span::raw(" ".repeat(pad))];
+            spans.push(Span::styled(counter.to_string(), cnt_st));
+            lines.push(Line::from(spans));
+        } else {
+            lines.push(Line::default());
+        }
+    }
+    let base = if is_cursor {
+        Style::default().bg(theme::SURFACE0)
+    } else {
+        Style::default()
+    };
+    frame.render_widget(Paragraph::new(lines).style(base), inner);
 }
 
 fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {

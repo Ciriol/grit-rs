@@ -1467,4 +1467,56 @@ mod tests {
         assert!(content.contains("check / uncheck"), "{content}");
         let _ = r;
     }
+
+    #[test]
+    fn calendar_days_are_boxed() {
+        use chrono::NaiveDate;
+        crate::i18n::init(Some("fr"));
+        let mut tui = tui_with_data(); // curseur = 2020-11-10
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("5/5"), "{content}"); // compteur dans le carré du 10
+        let d = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
+        let (cell, cd) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
+        assert_eq!(*cd, d);
+        assert_eq!(cell.height, 3, "carré de 3 lignes");
+        // bordure du carré du curseur en BLUE, coin arrondi
+        assert_eq!(buf[(cell.x, cell.y)].symbol(), "╭");
+        assert_eq!(buf[(cell.x, cell.y)].fg, theme::BLUE);
+        // numéro en haut à gauche à l'intérieur, fond SURFACE0 (curseur)
+        let tl = buf[(cell.x + 1, cell.y + 1)].clone();
+        assert!(
+            tl.symbol().starts_with('1'),
+            "numéro 10 attendu, vu {:?}",
+            tl.symbol()
+        );
+        assert_eq!(tl.bg, theme::SURFACE0);
+        // jour du mois sans tâche : cadre neutre SURFACE1
+        let d2 = NaiveDate::parse_from_str("2020-11-11", "%Y-%m-%d").unwrap();
+        let (cell2, _) = tui.cal_cells.iter().find(|(_, x)| *x == d2).unwrap();
+        assert_eq!(buf[(cell2.x, cell2.y)].symbol(), "╭");
+        assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1);
+        // jour hors mois (2020-10-26) : pas de cadre, numéro atténué au milieu
+        let d3 = NaiveDate::parse_from_str("2020-10-26", "%Y-%m-%d").unwrap();
+        let (cell3, _) = tui.cal_cells.iter().find(|(_, x)| *x == d3).unwrap();
+        assert_ne!(buf[(cell3.x, cell3.y)].symbol(), "╭");
+        let mid = buf[(cell3.x, cell3.y + 1)].clone();
+        assert!(
+            mid.symbol().starts_with('2'),
+            "numéro 26 attendu, vu {:?}",
+            mid.symbol()
+        );
+        assert_eq!(mid.fg, theme::OVERLAY);
+        // aujourd'hui : bordure du carré en CYAN (curseur déplacé ailleurs)
+        let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+        tui.cal_cursor = today_d + chrono::Duration::days(1);
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
+        assert_eq!(buf[(cellt.x, cellt.y)].symbol(), "╭");
+        assert_eq!(buf[(cellt.x, cellt.y)].fg, theme::CYAN);
+    }
 }
