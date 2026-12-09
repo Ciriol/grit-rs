@@ -100,6 +100,7 @@ ou `grit-rs graph`) :
 - [Import iCal (RFC 5545)](docs/ical.md)
 - [Lien avec l'outil Go original (issues/PR, compatibilité stockage)](docs/compatibility.md)
 - [Développement : build, tests, architecture](docs/development.md)
+- [Release : nomenclature de version et procédure de publication](RELEASING.md)
 
 > Les docs détaillées (`docs/`) sont rédigées en anglais.
 

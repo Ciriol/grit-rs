@@ -96,6 +96,7 @@ The graph view of the same tree (`w` in the TUI, or `grit-rs graph`):
 - [iCal import (RFC 5545)](docs/ical.md)
 - [Relation to the original Go tool (issues/PRs, storage compatibility)](docs/compatibility.md)
 - [Development: build, tests, architecture](docs/development.md)
+- [Releasing: versioning scheme and release procedure](RELEASING.md)
 
 ## License
 
