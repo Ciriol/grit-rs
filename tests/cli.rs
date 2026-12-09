@@ -52,7 +52,11 @@ fn add_tree_check_flow() {
     drop(out);
     let out = grit(&db).arg("tree").assert().success();
     let tree = String::from_utf8(out.get_output().stdout.clone()).unwrap();
-    assert!(tree.contains("[x] Take out the trash"), "tree:\n{tree}");
+    // après 20h UTC, la coche bascule sur le jour grit de demain (offset 4h) → `[*]`
+    assert!(
+        tree.contains("[x] Take out the trash") || tree.contains("[*] Take out the trash"),
+        "tree:\n{tree}"
+    );
     assert!(tree.contains("[~]"), "tree:\n{tree}"); // date node in progress
 
     // uncheck reverts

@@ -1,24 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="990" height="576" viewBox="0 0 990 576">
 <rect width="100%" height="100%" fill="#1e1e2e" rx="8"/>
 <style>text { font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 15px; }</style>
-<text x="0" y="15" fill="#cba6f7" font-weight="bold"> grit-rs </text>
+<rect x="0" y="0" width="90" height="18" fill="#cba6f7"/>
+<text x="0" y="15" fill="#1e1e2e" font-weight="bold"> grit-rs </text>
 <text x="90" y="15" fill="#f9e2af">[~] </text>
-<text x="126" y="15" fill="#cdd6f4" font-weight="bold">2026-12-08</text>
+<text x="126" y="15" fill="#cdd6f4" font-weight="bold">2026-12-09</text>
 <text x="216" y="15" fill="#6c7086"> (1)</text>
-<text x="612" y="15" fill="#89b4fa"> panneau:arbre </text>
-<text x="747" y="15" fill="#6c7086">tri:Name?: aide  q: quitter</text>
-<text x="0" y="33" fill="#89b4fa">╭ arbre───────────────────────────────────────────────────────╮</text>
-<text x="576" y="33" fill="#45475a">╭ calendrier — décembre 2026────────────────╮</text>
+<text x="711" y="15" fill="#89b4fa"> tree </text>
+<text x="765" y="15" fill="#6c7086">sort:Name?: help  q: quit</text>
+<text x="0" y="33" fill="#89b4fa">╭</text>
+<rect x="9" y="18" width="27" height="18" fill="#a6e3a1"/>
+<text x="9" y="33" fill="#1e1e2e" font-weight="bold">  </text>
+<text x="36" y="33" fill="#89b4fa" font-weight="bold"> tree</text>
+<text x="81" y="33" fill="#89b4fa">──────────────────────────────────────────────────────╮</text>
+<text x="576" y="33" fill="#45475a">╭</text>
+<rect x="585" y="18" width="27" height="18" fill="#89dceb"/>
+<text x="585" y="33" fill="#1e1e2e" font-weight="bold">  </text>
+<text x="612" y="33" fill="#45475a" font-weight="bold"> calendar — December 2026</text>
+<text x="837" y="33" fill="#45475a">────────────────╮</text>
 <text x="0" y="51" fill="#89b4fa">│</text>
 <rect x="9" y="36" width="36" height="18" fill="#313244"/>
 <text x="9" y="51" fill="#f9e2af">[~] </text>
 <rect x="45" y="36" width="90" height="18" fill="#313244"/>
-<text x="45" y="51" fill="#cdd6f4" font-weight="bold">2026-12-08</text>
+<text x="45" y="51" fill="#cdd6f4" font-weight="bold">2026-12-09</text>
 <rect x="135" y="36" width="36" height="18" fill="#313244"/>
 <text x="135" y="51" fill="#6c7086"> (1)</text>
 <text x="567" y="51" fill="#89b4fa">│</text>
 <text x="576" y="51" fill="#45475a">│</text>
-<text x="585" y="51" fill="#6c7086">  lu    ma     me    je    ve    sa     di  </text>
+<text x="585" y="51" fill="#6c7086">  Mo    Tu     We    Th    Fr    Sa     Su  </text>
 <text x="981" y="51" fill="#45475a">│</text>
 <text x="0" y="69" fill="#89b4fa">│</text>
 <text x="9" y="69" fill="#6c7086">└── </text>
@@ -56,23 +65,23 @@
 <text x="981" y="123" fill="#45475a">│</text>
 <text x="0" y="141" fill="#89b4fa">│</text>
 <text x="9" y="141" fill="#6c7086">├── </text>
-<text x="45" y="141" fill="#a6e3a1">[x] </text>
+<text x="45" y="141" fill="#89b4fa">[*] </text>
 <text x="81" y="141" fill="#cdd6f4">Take out the trash</text>
 <text x="243" y="141" fill="#6c7086"> (2)</text>
 <text x="567" y="141" fill="#89b4fa">│</text>
 <text x="576" y="141" fill="#45475a">│</text>
-<text x="585" y="141" fill="#cdd6f4"> 7    </text>
-<rect x="639" y="126" width="18" height="18" fill="#313244"/>
-<text x="639" y="141" fill="#89dceb" font-weight="bold"> 8</text>
-<text x="657" y="141" fill="#cdd6f4">      9    10    11    12     13    </text>
+<text x="585" y="141" fill="#cdd6f4"> 7     8     </text>
+<rect x="702" y="126" width="18" height="18" fill="#313244"/>
+<text x="702" y="141" fill="#89dceb" font-weight="bold"> 9</text>
+<text x="720" y="141" fill="#cdd6f4">    10    11    12     13    </text>
 <text x="981" y="141" fill="#45475a">│</text>
 <text x="0" y="159" fill="#89b4fa">│</text>
-<text x="9" y="159" fill="#6c7086">── racines sans date ──</text>
+<text x="9" y="159" fill="#6c7086">── undated roots ──</text>
 <text x="567" y="159" fill="#89b4fa">│</text>
 <text x="576" y="159" fill="#45475a">│</text>
-<text x="585" y="159" fill="#f9e2af">1/1</text>
-<text x="639" y="159" fill="#f9e2af">4/5</text>
-<text x="702" y="159" fill="#f9e2af">1/1</text>
+<text x="639" y="159" fill="#f9e2af">1/1</text>
+<text x="702" y="159" fill="#f9e2af">4/5</text>
+<text x="756" y="159" fill="#f9e2af">1/1</text>
 <text x="981" y="159" fill="#45475a">│</text>
 <text x="0" y="177" fill="#89b4fa">│</text>
 <text x="9" y="177" fill="#9399b2">[ ] </text>
@@ -114,22 +123,31 @@
 <text x="0" y="321" fill="#89b4fa">╰──────────────────────────────────────────────────────────────╯</text>
 <text x="576" y="321" fill="#45475a">│</text>
 <text x="981" y="321" fill="#45475a">│</text>
-<text x="0" y="339" fill="#45475a">╭ agenda — 2 jours à partir du 2026-12-08─────────────────────╮│</text>
+<text x="0" y="339" fill="#45475a">╭</text>
+<rect x="9" y="324" width="27" height="18" fill="#f9e2af"/>
+<text x="9" y="339" fill="#1e1e2e" font-weight="bold">  </text>
+<text x="36" y="339" fill="#45475a" font-weight="bold"> agenda — 2 days from 2026-12-09</text>
+<text x="324" y="339" fill="#45475a">───────────────────────────╮│</text>
 <text x="981" y="339" fill="#45475a">│</text>
 <text x="0" y="357" fill="#45475a">│</text>
-<rect x="9" y="342" width="126" height="18" fill="#313244"/>
-<text x="9" y="357" fill="#cdd6f4" font-weight="bold">&gt; 2026-12-08  </text>
-<rect x="135" y="342" width="27" height="18" fill="#313244"/>
-<text x="135" y="357" fill="#f9e2af" font-weight="bold">4/5</text>
-<rect x="162" y="342" width="63" height="18" fill="#313244"/>
-<text x="162" y="357" fill="#6c7086" font-weight="bold">ouverts</text>
-<rect x="225" y="342" width="342" height="18" fill="#313244"/>
+<rect x="9" y="342" width="18" height="18" fill="#313244"/>
+<text x="9" y="357" fill="#cdd6f4" font-weight="bold">&gt; </text>
+<rect x="27" y="342" width="27" height="18" fill="#313244"/>
+<text x="27" y="357" fill="#6c7086" font-weight="bold">We </text>
+<rect x="54" y="342" width="99" height="18" fill="#313244"/>
+<text x="54" y="357" fill="#89dceb" font-weight="bold">2026-12-09 </text>
+<rect x="153" y="342" width="72" height="18" fill="#313244"/>
+<text x="153" y="357" fill="#cba6f7" font-weight="bold">(today) </text>
+<rect x="225" y="342" width="81" height="18" fill="#313244"/>
+<text x="225" y="357" fill="#f9e2af" font-weight="bold">▰▱▱▱▱ 4/5</text>
+<rect x="306" y="342" width="261" height="18" fill="#313244"/>
 <text x="567" y="357" fill="#45475a">││</text>
 <text x="981" y="357" fill="#45475a">│</text>
 <text x="0" y="375" fill="#45475a">│</text>
-<text x="27" y="375" fill="#cdd6f4" font-weight="bold">2026-12-09  </text>
-<text x="135" y="375" fill="#f9e2af">1/1</text>
-<text x="162" y="375" fill="#6c7086">ouverts</text>
+<text x="27" y="375" fill="#6c7086">Th </text>
+<text x="54" y="375" fill="#cdd6f4" font-weight="bold">2026-12-10 </text>
+<text x="153" y="375" fill="#cba6f7">(tomorrow) </text>
+<text x="252" y="375" fill="#f9e2af">▱▱▱▱▱ 1/1</text>
 <text x="567" y="375" fill="#45475a">││</text>
 <text x="585" y="375" fill="#cdd6f4">28    29     30    31    </text>
 <text x="810" y="375" fill="#6c7086"> 1</text>
@@ -168,5 +186,5 @@
 <text x="567" y="519" fill="#45475a">││</text>
 <text x="981" y="519" fill="#45475a">│</text>
 <text x="0" y="537" fill="#45475a">╰──────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────╯</text>
-<text x="0" y="573" fill="#6c7086">Tab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e</text>
+<text x="0" y="573" fill="#6c7086">Tab: pane  click: pick date/task  j/k: nav  h/l: fold/unfold  space: check  a/A: add  r: rename  e: alias  L/u</text>
 </svg>

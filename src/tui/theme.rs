@@ -7,6 +7,8 @@ use ratatui::style::{Color, Style};
 
 use crate::model::Status;
 
+/// Fond général (badge des icônes en négatif).
+pub const BASE: Color = Color::Rgb(0x1e, 0x1e, 0x2e);
 /// Texte principal.
 pub const TEXT: Color = Color::Rgb(0xcd, 0xd6, 0xf4);
 /// Texte secondaire.

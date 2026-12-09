@@ -81,7 +81,6 @@ status-in-progress = en cours
 status-inactive = inactif
 
 ## ----- TUI : en-tête / panneaux -----
-tui-pane = panneau
 tui-sort =  tri:{ $mode }{ $hidden }
 tui-sort-hidden =  -cochés
 tui-hint-help-quit =  ?: aide  q: quitter
@@ -98,7 +97,9 @@ tui-agenda-title =  agenda — { $count ->
     [one] 1 jour
    *[other] { $count } jours
 } à partir du { $date } 
-tui-agenda-open =  ouverts
+tui-agenda-today = aujourd'hui
+tui-agenda-tomorrow = demain
+tui-agenda-yesterday = hier
 tui-agenda-empty =  aucune tâche dans les 30 prochains jours 
 tui-confirm-title =  confirmation 
 tui-confirm-yn = y: oui   n/Échap: non
