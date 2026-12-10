@@ -50,8 +50,10 @@ No tag per merge. A release is published only when you decide to:
    git push origin vX.Y.Z        # pushes the tag only
    ```
 4. The `v*` tag triggers `.github/workflows/release.yml`:
-   build for x86_64/aarch64 Linux + x86_64 Windows, GitHub release with the
-   archives (README + LICENSE), and `cargo publish` to crates.io when the
+   build for x86_64/aarch64 Linux + x86_64 Windows + macOS, GitHub release
+   with the archives (README + LICENSE), system packages — `.deb`/`.rpm`
+   (amd64 + arm64, via `nfpm` and `packaging/nfpm.yaml`) and `.msi` (x86_64,
+   via `cargo-wix`, unsigned) — and `cargo publish` to crates.io when the
    `CRATES_IO_TOKEN` secret is set.
 
 ## Rules of thumb

@@ -28,3 +28,10 @@ clap = { version = "4", features = ["derive", "env"] }
 assert_cmd = "2"
 tempfile = "3"
 rusqlite = { version = "0.43", features = ["bundled"] }
+
+# WiX (MSI Windows) — utilisé par le job `msi` de .github/workflows/release.yml
+[package.metadata.wix]
+upgrade-guid = "b47f9e64-0cde-4589-aaa8-523a3c5727d8"
+path-guid = "2279bbeb-838c-40f7-9081-77de9c4847f9"
+license = false
+eula = false
