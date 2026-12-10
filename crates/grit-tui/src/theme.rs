@@ -12,7 +12,7 @@ use std::cell::RefCell;
 
 use ratatui::style::{Color, Style};
 
-use crate::model::Status;
+use grit_core::model::Status;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::Rgb(r, g, b)

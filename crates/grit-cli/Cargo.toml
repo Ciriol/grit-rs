@@ -1,0 +1,16 @@
+[package]
+name = "grit-cli"
+version = "2.6.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "CLI plugins of grit-rs (commands implemented against grit-core). Internal crate."
+license = "MIT"
+
+[dependencies]
+grit-core = { path = "../grit-core" }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4"
+dirs = "7"

@@ -1,15 +1,6 @@
-//! grit-rs — a multitree-based personal task manager.
-//!
-//! Rust port of <https://github.com/climech/grit> (Go), with an interactive
-//! TUI on top of a CLI compatible with the original. The SQLite storage
-//! schema is identical to the upstream  : graph.db only until v1.1.
+//! grit-rs — shim de compatibilité : ré-exporte les crates internes du
+//! workspace (le binaire réel est `src/main.rs`, racine de composition).
 
-pub mod app;
-pub mod cli;
-pub mod graphviz;
-pub mod i18n;
-pub mod ical;
-pub mod model;
-pub mod store;
-pub mod text;
-pub mod tui;
+pub use grit_cli as cli;
+pub use grit_core::*;
+pub use grit_tui as tui;

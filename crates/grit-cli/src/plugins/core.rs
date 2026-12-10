@@ -1,41 +1,20 @@
-//! Command-line interface, mirroring the Go original's subcommands
-//! (`add`, `tree`, `ls`, `lsd`, `check`, `uncheck`, `link`, `unlink`,
-//! `rename`, `alias`, `unalias`, `remove`, `import`, `stat`).
+//! Plugin CLI « core » : les commandes historique de grit-rs (add, tree, ls,
+//! check, link, move, import, backup, graph, …), implémentées contre grit-core.
 
-use std::io::{BufRead, BufReader, IsTerminal};
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
+use grit_core::app::App;
+use grit_core::model::{NodeId, today};
+use grit_core::plugin::CliPlugin;
+use grit_core::t;
+use grit_core::text;
 
-use crate::app::{App, AppError, Resolved};
-use crate::model::{NodeId, today};
-use crate::t;
-use crate::text;
-use crate::tui::theme;
-
-#[derive(Parser)]
-#[command(
-    name = "grit-rs",
-    version,
-    about = "A multitree-based personal task manager with an interactive TUI and CLI (Rust)"
-)]
-pub struct Cli {
-    /// Path to the SQLite database (default: ~/.config/grit/graph.db, env GRIT_DB)
-    #[arg(long, env = "GRIT_DB", global = true)]
-    pub db: Option<PathBuf>,
-
-    /// UI language (available: en, fr; default: en)
-    #[arg(long, env = "GRIT_LANG", global = true)]
-    pub lang: Option<String>,
-
-    #[command(subcommand)]
-    pub command: Option<Commands>,
-}
+use super::super::{color_on, err_msg, view_root_id};
 
 #[derive(Subcommand)]
-pub enum Commands {
-    /// Launch the interactive TUI (default when no command is given)
-    Tui,
+pub enum CoreCommands {
     /// Add a new node
     Add {
         /// Predecessor to attach the node to (default: today)
@@ -96,8 +75,6 @@ pub enum Commands {
         /// Destination file (default: <db>.bak)
         dest: Option<PathBuf>,
     },
-    /// List TUI themes, or persist one as the TUI theme (env GRIT_THEME overrides at display)
-    Theme { name: Option<String> },
     /// List all date nodes
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
@@ -138,82 +115,36 @@ pub enum Commands {
     },
     /// Display node information
     Stat { node: String },
-    /// iCalendar (RFC 5545) interop
-    Ical {
-        #[command(subcommand)]
-        cmd: IcalCmd,
-    },
-    /// Hidden: print a demo dashboard frame as ANSI truecolor text (for docs/screenshots)
-    #[command(hide = true)]
-    DumpFrame,
 }
 
-#[derive(Subcommand)]
-pub enum IcalCmd {
-    /// Import VTODO/VEVENT from an .ics file, a directory of .ics files
-    /// (recursive), or stdin (-). Items are matched by UID: known UIDs are
-    /// updated, unknown UIDs created; nothing is deleted.
-    Import {
-        /// .ics file, directory of .ics files, or - for stdin
-        path: String,
-    },
-}
+pub struct CoreCliPlugin;
 
-fn color_on() -> bool {
-    std::io::stdout().is_terminal()
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
+impl CliPlugin for CoreCliPlugin {
+    fn name(&self) -> &'static str {
+        "cli-core"
+    }
+    fn commands(&self) -> Vec<Command> {
+        CoreCommands::augment_subcommands(Command::new("grit-rs"))
+            .get_subcommands()
+            .cloned()
+            .collect()
+    }
+    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> anyhow::Result<()> {
+        run_core(app, root, matches)
     }
 }
 
-fn err_msg(e: &AppError) -> String {
-    capitalize(&e.to_string())
-}
-
-fn open_app(db: &Option<PathBuf>) -> Result<App, AppError> {
-    let path = db.clone().unwrap_or_else(App::default_path);
-    App::open(&path)
-}
-
-fn view_root_id(app: &App, sel: &str) -> anyhow::Result<NodeId> {
-    match app.resolve(sel)? {
-        Resolved::Id(id) => Ok(id),
-        Resolved::MockDate(_) => Ok(0),
-    }
-}
-
-pub fn run(cli: Cli) -> anyhow::Result<()> {
-    match cli.command {
-        None | Some(Commands::Tui) => {
-            let path = cli.db.clone().unwrap_or_else(App::default_path);
-            crate::tui::run(&path, cli.lang.as_deref())
-        }
-        Some(Commands::DumpFrame) => {
-            print!("{}", crate::tui::dump_frame_ansi());
-            Ok(())
-        }
-        Some(cmd) => run_cmd(cmd, &cli.db),
-    }
-}
-
-fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
+fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyhow::Result<()> {
     let color = color_on();
+    let cmd = CoreCommands::from_arg_matches(matches)?;
     let today = today();
     match cmd {
-        Commands::Tui => unreachable!(),
-        Commands::DumpFrame => unreachable!(),
-        Commands::Add {
+        CoreCommands::Add {
             predecessor,
             root,
             alias,
             name,
         } => {
-            let app = open_app(db)?;
             let name = name.join(" ");
             let alias_label = |id: i64| -> String {
                 match &alias {
@@ -252,20 +183,19 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 println!("({pid}) -> {child}");
             }
         }
-        Commands::Tree {
+        CoreCommands::Tree {
             id_sort,
             unfinished_first,
             no_checked,
             progress,
             node,
         } => {
-            let app = open_app(db)?;
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(&app, &sel)?;
+            let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
             } else if unfinished_first {
@@ -280,8 +210,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             };
             print!("{}", text::tree_string_opts(&g, root, color, &today, opts));
         }
-        Commands::Ls { node } => {
-            let app = open_app(db)?;
+        CoreCommands::Ls { node } => {
             match node.as_deref() {
                 None => {
                     let mut graphs = app.roots()?;
@@ -325,7 +254,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                         .get_graph(sel)
                         .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                         .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-                    let id = view_root_id(&app, sel)?;
+                    let id = view_root_id(app, sel)?;
                     let mut children: Vec<NodeId> =
                         g.get(id).map(|n| n.children.clone()).unwrap_or_default();
                     children.sort_by(|a, b| {
@@ -340,8 +269,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
             }
         }
-        Commands::Find { text: query } => {
-            let app = open_app(db)?;
+        CoreCommands::Find { text: query } => {
             let rows = app.find(&query).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
             for row in rows {
                 if let Ok(Some(g)) = app.get_graph(&row.id.to_string()) {
@@ -349,14 +277,13 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
             }
         }
-        Commands::Export { id_sort, node } => {
-            let app = open_app(db)?;
+        CoreCommands::Export { id_sort, node } => {
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(&app, &sel)?;
+            let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
             } else {
@@ -364,44 +291,40 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
             };
             print!("{}", text::export_lines(&g, root, sort));
         }
-        Commands::Graph { node } => {
-            let app = open_app(db)?;
+        CoreCommands::Graph { node } => {
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(&app, &sel)?;
-            print!("{}", crate::graphviz::layout(&g, root).render());
+            let root = view_root_id(app, &sel)?;
+            print!("{}", grit_core::graphviz::layout(&g, root).render());
         }
-        Commands::Dot { node } => {
-            let app = open_app(db)?;
+        CoreCommands::Dot { node } => {
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(&app, &sel)?;
-            print!("{}", crate::graphviz::to_dot(&g, root));
+            let root = view_root_id(app, &sel)?;
+            print!("{}", grit_core::graphviz::to_dot(&g, root));
         }
-        Commands::Move {
+        CoreCommands::Move {
             node,
             origin,
             target,
         } => {
-            let app = open_app(db)?;
             app.move_node(&node, &origin, &target)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Completions { shell } => {
-            use clap::CommandFactory;
-            let mut cmd = Cli::command();
+        CoreCommands::Completions { shell } => {
+            let mut cmd = root.clone();
             let name = cmd.get_name().to_string();
             clap_complete::generate(shell, &mut cmd, name, &mut std::io::stdout());
         }
-        Commands::Backup { dest } => {
-            let path = db.clone().unwrap_or_else(App::default_path);
-            let app = open_app(db)?;
+        CoreCommands::Backup { dest } => {
+            let path = app.db_path().to_path_buf();
+
             let dest = dest.unwrap_or_else(|| {
                 let mut p = path.clone().into_os_string();
                 p.push(".bak");
@@ -415,45 +338,13 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 t!("cli-backed-up", "dest" => dest.display().to_string())
             );
         }
-        Commands::Theme { name } => {
-            let app = open_app(db)?;
-            let names: Vec<&'static str> = theme::theme_names().collect();
-            match name {
-                None => {
-                    let current = theme::resolve(
-                        std::env::var("GRIT_THEME").ok().as_deref(),
-                        app.meta_get("theme").ok().flatten().as_deref(),
-                    );
-                    for n in &names {
-                        if *n == current {
-                            println!("{n} ({})", t!("cli-theme-current", "theme" => *n));
-                        } else {
-                            println!("{n}");
-                        }
-                    }
-                }
-                Some(n) => {
-                    if theme::lookup(&n).is_none() {
-                        anyhow::bail!(t!(
-                            "cli-theme-unknown",
-                            "name" => n.as_str(),
-                            "list" => names.join(", ")
-                        ));
-                    }
-                    app.meta_set("theme", &n)?;
-                    println!("{}", t!("cli-theme-set", "theme" => n.as_str()));
-                }
-            }
-        }
-        Commands::Lsd => {
-            let app = open_app(db)?;
+        CoreCommands::Lsd => {
             for g in app.date_nodes()? {
                 let id = *g.all_ids().first().unwrap();
                 println!("{}", text::node_line(&g, id, color, &today));
             }
         }
-        Commands::Check { nodes } => {
-            let app = open_app(db)?;
+        CoreCommands::Check { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.check(sel) {
                     return Err(anyhow::anyhow!(
@@ -462,8 +353,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
             }
         }
-        Commands::Uncheck { nodes } => {
-            let app = open_app(db)?;
+        CoreCommands::Uncheck { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.uncheck(sel) {
                     return Err(anyhow::anyhow!(
@@ -472,8 +362,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
             }
         }
-        Commands::Link { origin, targets } => {
-            let app = open_app(db)?;
+        CoreCommands::Link { origin, targets } => {
             for t in &targets {
                 if let Err(e) = app.link(&origin, t) {
                     eprintln!(
@@ -483,39 +372,34 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 }
             }
         }
-        Commands::Unlink { origin, target } => {
-            let app = open_app(db)?;
+        CoreCommands::Unlink { origin, target } => {
             app.unlink(&origin, &target)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Rename { node, name } => {
-            let app = open_app(db)?;
+        CoreCommands::Rename { node, name } => {
             let name = name.join(" ");
             app.rename(&node, &name)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Alias { node_id, alias } => {
-            let app = open_app(db)?;
+        CoreCommands::Alias { node_id, alias } => {
             let id: i64 = node_id
                 .parse()
                 .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
             app.set_alias(id, Some(&alias))
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Unalias { node_id } => {
-            let app = open_app(db)?;
+        CoreCommands::Unalias { node_id } => {
             let id: i64 = node_id
                 .parse()
                 .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
             app.set_alias(id, None)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
         }
-        Commands::Remove {
+        CoreCommands::Remove {
             recursive,
             verbose,
             nodes,
         } => {
-            let app = open_app(db)?;
             let mut msgs: Vec<String> = Vec::new();
             let mut errs: Vec<String> = Vec::new();
             for sel in &nodes {
@@ -533,7 +417,7 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 } else {
                     match app.get_graph(sel) {
                         Ok(Some(g)) => {
-                            let id = view_root_id(&app, sel).unwrap_or(0);
+                            let id = view_root_id(app, sel).unwrap_or(0);
                             let line = text::node_line(&g, id, color, &today);
                             match app.remove_node(sel) {
                                 Ok(orphans) => {
@@ -563,12 +447,11 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 eprintln!("{e}");
             }
         }
-        Commands::Import {
+        CoreCommands::Import {
             predecessor,
             root,
             filename,
         } => {
-            let app = open_app(db)?;
             let reader: Box<dyn BufRead> = match &filename {
                 None => Box::new(std::io::stdin().lock()),
                 Some(f) => Box::new(BufReader::new(
@@ -606,41 +489,12 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 t!("cli-imported", "trees" => trees_total, "nodes" => nodes_total)
             );
         }
-        Commands::Ical { cmd } => match cmd {
-            IcalCmd::Import { path } => {
-                let app = open_app(db)?;
-                let summary = if path == "-" {
-                    let mut buf = String::new();
-                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
-                    let mut s = crate::ical::ImportSummary::default();
-                    crate::ical::import_str(&app, &buf, "<stdin>", &mut s);
-                    s
-                } else {
-                    crate::ical::import_path(&app, std::path::Path::new(&path))
-                        .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                };
-                for w in &summary.warnings {
-                    eprintln!("{}", t!("cli-warning", "msg" => w));
-                }
-                println!(
-                    "{}",
-                    t!(
-                        "cli-ical-summary",
-                        "created" => summary.created,
-                        "updated" => summary.updated,
-                        "unchanged" => summary.unchanged,
-                        "skipped" => summary.skipped
-                    )
-                );
-            }
-        },
-        Commands::Stat { node } => {
-            let app = open_app(db)?;
+        CoreCommands::Stat { node } => {
             let g = app
                 .get_graph(&node)
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let id = view_root_id(&app, &node)?;
+            let id = view_root_id(app, &node)?;
             let parents = g.get(id).map(|n| n.parents.len()).unwrap_or(0);
             let children = g.get(id).map(|n| n.children.len()).unwrap_or(0);
             if parents + children > 0 {

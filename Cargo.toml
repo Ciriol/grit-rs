@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
 [package]
 name = "grit-rs"
 version = "2.6.1"
@@ -11,20 +15,14 @@ readme = "README.md"
 keywords = ["tui", "task-manager", "multitree", "ratatui", "cli"]
 categories = ["command-line-utilities", "text-editors"]
 
+# Binaire fin = racine de composition : enregistre les plugins (CLI + TUI)
+# fournis par les crates internes du workspace.
 [dependencies]
+grit-core = { path = "crates/grit-core" }
+grit-cli = { path = "crates/grit-cli" }
+grit-tui = { path = "crates/grit-tui" }
 anyhow = "1"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
-clap_complete = "4"
-crossterm = "0.29"
-dirs = "7"
-fluent-bundle = "0.16"
-fluent-langneg = "0.13"
-unic-langid = "0.9"
-icalendar = "0.17.17"
-ratatui = "0.30"
-rusqlite = { version = "0.43", features = ["bundled", "backup"] }
-thiserror = "2"
 
 [dev-dependencies]
 assert_cmd = "2"
