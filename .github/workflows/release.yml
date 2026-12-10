@@ -1,19 +1,37 @@
 name: Release
 
-# Déclenché par un tag v* : build des binaires (plusieurs cibles), release
-# GitHub avec les archives, et publication crates.io si le secret
-# CRATES_IO_TOKEN est posé (gh secret set CRATES_IO_TOKEN).
+# Déclenché par un tag v* (push) ou manuellement (workflow_dispatch) pour
+# (re)générer les artefacts d'un tag existant — typiquement pour rattraper
+# les cibles macOS après une préemption de runner :
+#   gh workflow run release.yml --ref master -f tag=v2.6.1 -f apple_only=true
+# La release GitHub du tag est mise à jour (ajout des archives manquantes).
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à (re)releaser : checkout de ce ref, release GitHub du tag mise à jour"
+        required: true
+        type: string
+      apple_only:
+        description: "Ne builder que les cibles macOS (rattrapage des artefacts Apple)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+env:
+  # tag pushé (événement push) ou saisi (dispatch manuel)
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
   build:
     name: build ${{ matrix.target }}
+    if: ${{ github.event_name == 'push' || github.event.inputs.apple_only != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -22,55 +40,36 @@ jobs:
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-latest }
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
-          # TODO(apple): les deux cibles macOS sont retirées de la matrice le
-          # 2026-12-03 (runners macOS préemptés/indisponibles). Pour la release
-          # v1.1.0, l'artefact x86_64-apple-darwin est récupéré du run
-          # 47146782791 (fallback dans le job release ci-dessous).
-          # À re-ajouter quand le pool de runners sera stable :
-          # - { target: x86_64-apple-darwin, os: macos-latest }   # via Rosetta 2
-          # - { target: aarch64-apple-darwin, os: macos-latest }
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/build-target
         with:
-          targets: ${{ matrix.target }}
-      - name: Install cross C toolchain (aarch64-linux-gnu)
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-      - name: Package
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          name="grit-rs-${tag}-${{ matrix.target }}"
-          mkdir -p "dist/${name}"
-          bin="target/${{ matrix.target }}/release/grit-rs"
-          [ -f "${bin}.exe" ] && bin="${bin}.exe"
-          cp "${bin}" "dist/${name}/"
-          cp README.md README.fr.md LICENSE "dist/${name}/"
-          cd dist
-          case "${{ matrix.os }}" in
-            windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
-            *) tar czf "${name}.tar.gz" "${name}" ;;
-          esac
-          ls -la .
-      - uses: actions/upload-artifact@v4
+          target: ${{ matrix.target }}
+          os: ${{ matrix.os }}
+          tag: ${{ env.RELEASE_TAG }}
+
+  build-apple:
+    name: build ${{ matrix.target }} (apple)
+    # Cibles macOS remises le 2026-12-10 (elles avaient été retirées le
+    # 2026-12-03 après des préemptions de runners macOS sur v1.1.0).
+    # Si un job est préempté : relancer avec `gh run rerun --failed <run-id>`.
+    if: ${{ github.event_name == 'push' || github.event.inputs.apple_only == 'true' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, os: macos-latest } # via Rosetta 2
+          - { target: aarch64-apple-darwin, os: macos-latest }
+    steps:
+      - uses: ./.github/actions/build-target
         with:
-          name: pkg-${{ matrix.target }}
-          if-no-files-found: error
-          path: |
-            dist/grit-rs-*.tar.gz
-            dist/grit-rs-*.zip
+          target: ${{ matrix.target }}
+          os: ${{ matrix.os }}
+          tag: ${{ env.RELEASE_TAG }}
 
   release:
     name: GitHub release
-    needs: build
+    needs: [build, build-apple]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -78,26 +77,11 @@ jobs:
           path: artifacts
           pattern: pkg-*
           merge-multiple: true
-      # Fallback : artefact macOS x86_64 d'un run précédent (build OK), via
-      # l'API artifacts (download-artifact avec run-id échoue sur les runs
-      # annulés). Aucun artefact trouvé -> on continue sans.
-      - name: Fallback artefact macOS x86_64
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          art=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100"             --jq '.artifacts[] | select(.name=="pkg-x86_64-apple-darwin" and .expired==false) | .id' | head -1)
-          if [ -z "${art}" ]; then
-            echo "::notice::pas d'artefact pkg-x86_64-apple-darwin trouvé, fallback ignoré"
-            exit 0
-          fi
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${art}/zip" > /tmp/apple.zip
-          python3 -c "import zipfile; zipfile.ZipFile('/tmp/apple.zip').extractall('artifacts')"
-          ls -la artifacts
       - name: Files
         run: ls -la artifacts
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             artifacts/**/*.tar.gz
             artifacts/**/*.zip
@@ -107,9 +91,14 @@ jobs:
   crates-io:
     name: crates.io
     needs: build
+    # publication uniquement sur un vrai push de tag (jamais en re-run manuel,
+    # la version est déjà publiée et crates.io la refuserait)
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Dry-run (validation du package)
         run: cargo publish --dry-run --allow-dirty
