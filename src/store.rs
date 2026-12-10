@@ -4,7 +4,7 @@
 //! (persisted UI state). v1 databases are migrated transparently on open.
 
 use std::collections::{HashSet, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -27,6 +27,16 @@ pub struct DateStat {
     pub date: String,
     pub total: i64,
     pub open: i64,
+}
+
+/// For one root date node: whether the parents of its descendant tasks lead
+/// (following parents up to their root) to a date root and/or to an undated
+/// root. Used to color the calendar day cells (solid or diagonal split).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DateParentKinds {
+    pub date: String,
+    pub date_root: bool,
+    pub undated_root: bool,
 }
 
 impl From<NodeRow> for Node {
@@ -69,6 +79,7 @@ pub enum StoreError {
 
 pub struct Store {
     conn: Connection,
+    path: PathBuf,
 }
 
 fn row_to_node_row(row: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
@@ -113,16 +124,21 @@ impl Store {
             }
         }
         let conn = Connection::open(path)?;
-        Self::init_conn(conn)
+        Self::init_conn(conn, path.to_path_buf())
     }
 
     pub fn open_in_memory() -> Result<Self, StoreError> {
-        Self::init_conn(Connection::open_in_memory()?)
+        Self::init_conn(Connection::open_in_memory()?, PathBuf::from(":memory:"))
     }
 
-    fn init_conn(conn: Connection) -> Result<Self, StoreError> {
+    /// Path of the database file (`:memory:` for in-memory stores).
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn init_conn(conn: Connection, path: PathBuf) -> Result<Self, StoreError> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        let store = Store { conn };
+        let store = Store { conn, path };
         store.migrate()?;
         Ok(store)
     }
@@ -641,6 +657,71 @@ impl Store {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// For every root date node in `[from, to]`, whether the parents of its
+    /// descendant tasks resolve to a date root and/or an undated root (walk
+    /// parents up to every reachable root). A descendant's parent set may
+    /// span several trees (cross links), so all ancestor roots are visited.
+    pub fn date_parent_kinds(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<DateParentKinds>, StoreError> {
+        if !is_date_name(from) || !is_date_name(to) {
+            return Err(StoreError::InvalidName(crate::t!(
+                "err-date-range",
+                "from" => from,
+                "to" => to
+            )));
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT node_id, node_name FROM nodes
+             WHERE node_name GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+               AND node_name BETWEEN ?1 AND ?2
+               AND NOT EXISTS (SELECT 1 FROM links lp WHERE lp.dest_id = nodes.node_id)
+             ORDER BY node_name",
+        )?;
+        let dates: Vec<(NodeId, String)> = stmt
+            .query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let mut out = Vec::new();
+        for (id, name) in dates {
+            let Some(g) = Self::graph_c(&self.conn, id)? else {
+                continue;
+            };
+            let mut date_root = false;
+            let mut undated_root = false;
+            for d in g.descendant_ids(id) {
+                let Some(n) = g.get(d) else { continue };
+                for &p in &n.parents {
+                    // collect every root reachable from p (multi-parent trees)
+                    let mut stack = vec![p];
+                    let mut seen = HashSet::new();
+                    while let Some(cur) = stack.pop() {
+                        if !seen.insert(cur) {
+                            continue;
+                        }
+                        let Some(pn) = g.get(cur) else { continue };
+                        if pn.parents.is_empty() {
+                            if is_date_name(&pn.name) {
+                                date_root = true;
+                            } else {
+                                undated_root = true;
+                            }
+                        } else {
+                            stack.extend(pn.parents.iter().copied());
+                        }
+                    }
+                }
+            }
+            out.push(DateParentKinds {
+                date: name,
+                date_root,
+                undated_root,
+            });
+        }
+        Ok(out)
+    }
+
     /// Atomically moves the link `origin -> node` to `target -> node`
     /// (upstream PR #32 `move`): validates the new link first, then swaps.
     /// `target_date`, if given, is a not-yet-existing date node to create.
@@ -666,8 +747,6 @@ impl Store {
                 target
             }
         };
-        // Validate the new edge on the graph WITH the old link still present
-        // (otherwise a cycle detached from every root would go unnoticed).
         if !g.nodes.contains_key(&target_id) {
             let g2 = Self::graph_c(&tx, target_id)?.ok_or(StoreError::NodeNotFound(target_id))?;
             for (_, n) in g2.nodes {
@@ -679,7 +758,27 @@ impl Store {
             tx.commit()?;
             return Ok(());
         }
-        if let Err(e) = g.validate_new_link(target_id, node) {
+        // Validate the RESULT of the move: clone the graph, remove the old
+        // link first, then check the new edge. Validating with the old link
+        // still present wrongly rejects moves inside the same tree (a->b and
+        // a->c, moving c under b: while a->c is still there, c looks
+        // reachable by two paths from a and is reported as a diamond, but
+        // the move yields the plain chain a->b->c).
+        let mut gv = g.clone();
+        gv.unlink(origin, node).map_err(StoreError::Link)?;
+        // A cycle created by the move necessarily goes through the new edge
+        // target->node (gv is acyclic), i.e. target is reachable from node.
+        // Check it explicitly: when the new edge closes a cycle, the moved
+        // subtree loses its last root and the root-based has_back_edge
+        // inside validate_new_link would never visit it.
+        if gv.descendant_ids(node).contains(&target_id) {
+            return Err(StoreError::Link(LinkError::Cycle));
+        }
+        // Diamonds: after the unlink the moved node is still reachable from
+        // a root (it becomes a root itself if `origin` was its only parent;
+        // otherwise the cycle case above already returned), so a real
+        // diamond created by the move is caught by has_diamond.
+        if let Err(e) = gv.validate_new_link(target_id, node) {
             return Err(StoreError::Link(e));
         }
         g.unlink(origin, node).map_err(StoreError::Link)?;
@@ -1087,6 +1186,85 @@ mod tests2 {
         let d2 = s.get_node_by_name("2020-11-11").unwrap().unwrap();
         let g = s.get_graph(d2.id).unwrap().unwrap();
         assert_eq!(g.get(c).unwrap().parents, vec![d2.id]);
+    }
+
+    #[test]
+    fn date_parent_kinds_date_then_cross_link_split() {
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_child_of_date_node("2020-11-10", "task").unwrap();
+        let kinds = s.date_parent_kinds("2020-11-01", "2020-11-30").unwrap();
+        assert_eq!(
+            kinds,
+            vec![DateParentKinds {
+                date: "2020-11-10".to_string(),
+                date_root: true,
+                undated_root: false,
+            }]
+        );
+        // cross-link the task under an undated root -> both kinds (split)
+        let p = s.create_node("proj", None).unwrap();
+        s.create_link(p, a).unwrap();
+        let kinds = s.date_parent_kinds("2020-11-01", "2020-11-30").unwrap();
+        assert_eq!(kinds.len(), 1);
+        assert!(kinds[0].date_root && kinds[0].undated_root);
+        // a second, plain date stays date-only
+        s.create_child_of_date_node("2020-11-11", "other").unwrap();
+        let kinds = s.date_parent_kinds("2020-11-01", "2020-11-30").unwrap();
+        let k11 = kinds.iter().find(|k| k.date == "2020-11-11").unwrap();
+        assert!(k11.date_root && !k11.undated_root);
+    }
+
+    #[test]
+    fn move_node_link_within_same_tree_is_not_a_diamond() {
+        // tatata -> toto, tatata -> titi ; moving titi under toto yields the
+        // plain chain tatata -> toto -> titi (no diamond) and must be allowed.
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_node("tatata", None).unwrap();
+        let b = s.create_node("toto", Some(a)).unwrap();
+        let c = s.create_node("titi", Some(a)).unwrap();
+        s.move_node_link(c, a, b, None).unwrap();
+        let g = s.get_graph(a).unwrap().unwrap();
+        assert_eq!(g.get(c).unwrap().parents, vec![b]);
+        assert_eq!(g.get(b).unwrap().children, vec![c]);
+        assert!(!g.has_diamond());
+        assert!(!g.has_back_edge());
+    }
+
+    #[test]
+    fn move_node_link_real_diamond_still_rejected() {
+        // a->b, a->p->c and r->c (cross link, no diamond yet). Moving c
+        // from r to b would make c reachable from a via both b and p:
+        // a real diamond, still rejected.
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_node("a", None).unwrap();
+        let b = s.create_node("b", Some(a)).unwrap();
+        let p = s.create_node("p", Some(a)).unwrap();
+        let c = s.create_node("c", Some(p)).unwrap();
+        let r = s.create_node("r", None).unwrap();
+        s.create_link(r, c).unwrap();
+        assert!(matches!(
+            s.move_node_link(c, r, b, None),
+            Err(StoreError::Link(LinkError::Diamond))
+        ));
+        // nothing changed
+        let g = s.get_graph(r).unwrap().unwrap();
+        assert!(g.get(c).unwrap().parents.contains(&r));
+        assert!(g.get(c).unwrap().parents.contains(&p));
+    }
+
+    #[test]
+    fn move_node_link_to_own_descendant_still_cycle() {
+        // a->b->c ; moving b under its own descendant c must stay a cycle.
+        let s = Store::open_in_memory().unwrap();
+        let a = s.create_node("a", None).unwrap();
+        let b = s.create_node("b", Some(a)).unwrap();
+        let c = s.create_node("c", Some(b)).unwrap();
+        assert!(matches!(
+            s.move_node_link(b, a, c, None),
+            Err(StoreError::Link(LinkError::Cycle))
+        ));
+        let g = s.get_graph(a).unwrap().unwrap();
+        assert!(g.get(b).unwrap().parents.contains(&a));
     }
 
     #[test]

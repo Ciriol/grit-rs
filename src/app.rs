@@ -7,8 +7,18 @@ use std::path::{Path, PathBuf};
 use crate::model::{
     is_date_name, validate_node_alias, validate_node_name, Graph, Node, NodeId, TreeSpec,
 };
-use crate::store::{DateStat, NodeRow, Store, StoreError};
+use crate::store::{DateParentKinds, DateStat, NodeRow, Store, StoreError};
 use crate::t;
+
+/// One undated root node with the counters of its subtree (`total`, recursive;
+/// `open` = still uncompleted), for the agenda pane's undated section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndatedRootStat {
+    pub id: NodeId,
+    pub name: String,
+    pub total: i64,
+    pub open: i64,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -43,6 +53,11 @@ impl App {
         Ok(App {
             store: Store::open(path)?,
         })
+    }
+
+    /// Path of the database file in use.
+    pub fn db_path(&self) -> &Path {
+        self.store.path()
     }
 
     #[cfg(test)]
@@ -359,6 +374,35 @@ impl App {
         Ok(self.store.date_stats(from, to)?)
     }
 
+    /// Per-date-node parent kinds (date root and/or undated root) in the
+    /// `[from, to]` range, for coloring the calendar day cells.
+    pub fn date_parent_kinds(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<DateParentKinds>, AppError> {
+        Ok(self.store.date_parent_kinds(from, to)?)
+    }
+
+    /// Undated root nodes with subtree counters, for the agenda pane.
+    pub fn undated_root_stats(&self) -> Result<Vec<UndatedRootStat>, AppError> {
+        let mut out = Vec::new();
+        for (id, g) in self.roots_with_ids()? {
+            let desc = g.descendant_ids(id);
+            let open = desc
+                .iter()
+                .filter(|&&d| g.get(d).map(|n| n.completed.is_none()).unwrap_or(false))
+                .count() as i64;
+            out.push(UndatedRootStat {
+                id,
+                name: g.get(id).map(|n| n.name.clone()).unwrap_or_default(),
+                total: desc.len() as i64,
+                open,
+            });
+        }
+        Ok(out)
+    }
+
     pub fn meta_get(&self, key: &str) -> Result<Option<String>, AppError> {
         Ok(self.store.meta_get(key)?)
     }
@@ -560,6 +604,23 @@ mod tests2 {
             a.add_root_with_alias("Other", "book"),
             Err(AppError::Forbidden(_))
         ));
+    }
+
+    #[test]
+    fn undated_root_stats_counts_subtree() {
+        let a = App::open_in_memory().unwrap();
+        let p = a.add_root("proj").unwrap();
+        let (c, _) = a.add_child("task1", &p.to_string()).unwrap();
+        let (c2, _) = a.add_child("task2", &p.to_string()).unwrap();
+        a.check(&c.to_string()).unwrap();
+        a.add_child("dated", "2020-11-10").unwrap();
+        let stats = a.undated_root_stats().unwrap();
+        assert_eq!(stats.len(), 1);
+        assert_eq!(stats[0].id, p);
+        assert_eq!(stats[0].name, "proj");
+        assert_eq!(stats[0].total, 2); // c and c2, not the root itself
+        assert_eq!(stats[0].open, 1); // c2 still open
+        let _ = c2;
     }
 
     #[test]

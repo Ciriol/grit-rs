@@ -34,6 +34,8 @@ pub struct Theme {
     pub green: Color,
     pub yellow: Color,
     pub red: Color,
+    pub date_root: Color,
+    pub undated_root: Color,
 }
 
 /// Thème par défaut (Catppuccin Mocha — la palette historique de grit-rs).
@@ -56,6 +58,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x89, 0xdc, 0xeb),
             green: rgb(0xa6, 0xe3, 0xa1),
             yellow: rgb(0xf9, 0xe2, 0xaf),
+            date_root: rgb(0x89, 0xdc, 0xeb),
+            undated_root: rgb(0xcb, 0xa6, 0xf7),
             red: rgb(0xf3, 0x8b, 0xa8),
         },
     ),
@@ -74,6 +78,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x7d, 0xcf, 0xff),
             green: rgb(0x9e, 0xce, 0x6a),
             yellow: rgb(0xe0, 0xaf, 0x68),
+            date_root: rgb(0x7d, 0xcf, 0xff),
+            undated_root: rgb(0xbb, 0x9a, 0xf7),
             red: rgb(0xf7, 0x76, 0x8e),
         },
     ),
@@ -92,6 +98,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x8f, 0xbc, 0xbb),
             green: rgb(0xa3, 0xbe, 0x8c),
             yellow: rgb(0xeb, 0xcb, 0x8b),
+            date_root: rgb(0x8f, 0xbc, 0xbb),
+            undated_root: rgb(0xb4, 0x8e, 0xad),
             red: rgb(0xbf, 0x61, 0x6a),
         },
     ),
@@ -110,6 +118,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x8b, 0xe9, 0xfd),
             green: rgb(0x50, 0xfa, 0x7b),
             yellow: rgb(0xf1, 0xfa, 0x8c),
+            date_root: rgb(0x8b, 0xe9, 0xfd),
+            undated_root: rgb(0xbd, 0x93, 0xf9),
             red: rgb(0xff, 0x55, 0x55),
         },
     ),
@@ -128,6 +138,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x17, 0x92, 0x99),
             green: rgb(0x40, 0xa0, 0x2b),
             yellow: rgb(0xdf, 0x8e, 0x1d),
+            date_root: rgb(0x17, 0x92, 0x99),
+            undated_root: rgb(0x88, 0x39, 0xef),
             red: rgb(0xd2, 0x0f, 0x39),
         },
     ),
@@ -146,6 +158,8 @@ pub const THEMES: &[(&str, Theme)] = &[
             cyan: rgb(0x56, 0x94, 0x9f),
             green: rgb(0x5a, 0x7d, 0x5a),
             yellow: rgb(0xea, 0x9d, 0x34),
+            date_root: rgb(0x56, 0x94, 0x9f),
+            undated_root: rgb(0x90, 0x7a, 0xa9),
             red: rgb(0xb4, 0x63, 0x7a),
         },
     ),
@@ -261,6 +275,16 @@ pub fn YELLOW() -> Color {
 pub fn RED() -> Color {
     current().red
 }
+/// Racines « date » (nœuds racine nommés YYYY-MM-DD) : lignes agenda et carrés
+/// de jours dont les tâches sont sous une racine date.
+pub fn DATE_ROOT() -> Color {
+    current().date_root
+}
+/// Racines sans date : section « racines sans date » et carrés de jours dont
+/// des tâches sont (aussi) sous une racine sans date.
+pub fn UNDATED_ROOT() -> Color {
+    current().undated_root
+}
 
 // --- Icônes Nerd Font (plages privées) des titres de panneaux ---
 /// Logo grit-rs (en-tête).
@@ -279,6 +303,8 @@ pub const ICON_GRAPH: &str = "\u{f1e0}"; // fa-share-alt
 pub const ICON_PALETTE: &str = "\u{f002}"; // fa-search
 /// Aide.
 pub const ICON_HELP: &str = "\u{f059}"; // fa-question-circle
+/// Paramètres.
+pub const ICON_SETTINGS: &str = "\u{f013}"; // fa-cog
 /// Confirmation.
 pub const ICON_CONFIRM: &str = "\u{f071}"; // fa-exclamation-triangle
 

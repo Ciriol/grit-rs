@@ -191,7 +191,7 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         None | Some(Commands::Tui) => {
             let path = cli.db.clone().unwrap_or_else(App::default_path);
-            crate::tui::run(&path)
+            crate::tui::run(&path, cli.lang.as_deref())
         }
         Some(Commands::DumpFrame) => {
             print!("{}", crate::tui::dump_frame_ansi());
