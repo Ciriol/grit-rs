@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MSI Windows pour grit-rs, compilé par le job `msi` de release.yml :
+     candle -arch x64 -dVersion=... -dBinPath=... packaging/grit-rs.wxs
+     light  -ext WixUIExtension -out dist/grit-rs-<version>-x86_64.msi ...
+     WiX v3 (préinstallé sur les runners windows-latest). -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="grit-rs" Language="1033" Version="$(var.Version)"
+           Manufacturer="Ciriol" UpgradeCode="B47F9E64-0CDE-4589-AAA8-523A3C5727D8">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"
+             Description="Multitree-based personal task manager with an interactive TUI and CLI (Rust)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of grit-rs is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="AppFile" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="grit-rs">
+          <Component Id="AppFile" Guid="2279BBEB-838C-40F7-9081-77DE9C4847F9">
+            <File Id="gritRsExe" Name="grit-rs.exe" Source="$(var.BinPath)" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="AppShortcuts" Name="grit-rs">
+          <Component Id="StartMenuShortcut" Guid="5D3E8A1C-6B2F-4E7A-9C0D-1E2F3A4B5C6D">
+            <Shortcut Id="gritRsShortcut" Name="grit-rs" Target="[#gritRsExe]"
+                      WorkingDirectory="INSTALLDIR" />
+            <RemoveFolder Id="AppShortcuts" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\Ciriol\grit-rs" Name="installed"
+                           Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <UI>
+      <UIRef Id="WixUI_Minimal" />
+    </UI>
+  </Product>
+</Wix>

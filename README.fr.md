@@ -58,7 +58,7 @@ Actions, plus publication crates.io.
 
 Des paquets système sont aussi construits à chaque release (non signés pour
 l'instant) : `.deb` et `.rpm` (amd64/arm64, via [nfpm](packaging/nfpm.yaml))
-pour Linux, `.msi` (x86_64, via cargo-wix) pour Windows :
+pour Linux, `.msi` (x86_64, via WiX v3 + `packaging/grit-rs.wxs`) pour Windows :
 
 ```sh
 sudo dpkg -i grit-rs_<version>_amd64.deb     # Debian/Ubuntu
