@@ -60,7 +60,7 @@ impl App {
         self.store.path()
     }
 
-    #[cfg(test)]
+    #[doc(hidden)]
     pub fn open_in_memory() -> Result<Self, AppError> {
         Ok(App {
             store: Store::open_in_memory()?,

@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use chrono::{Datelike, Duration, NaiveDate};
 use ratatui::layout::Rect;
 
-use crate::app::{App, AppError, Resolved, UndatedRootStat};
-use crate::model::{Graph, NodeId, Status, today};
-use crate::store::{DateParentKinds, DateStat};
-use crate::t;
-use crate::text::SortMode;
-use crate::tui::theme;
+use crate::theme;
+use grit_core::app::{App, AppError, Resolved, UndatedRootStat};
+use grit_core::model::{Graph, NodeId, Status, today};
+use grit_core::store::{DateParentKinds, DateStat};
+use grit_core::t;
+use grit_core::text::SortMode;
 
 /// One row of the agenda pane: a date, the "undated roots" separator, or an
 /// undated root node.
@@ -268,7 +268,7 @@ pub struct Tui {
     pub armed: Option<Armed>,
     pub sort_mode: SortMode,
     pub hide_completed: bool,
-    pub graph_layout: Option<crate::graphviz::Layout>,
+    pub graph_layout: Option<grit_core::graphviz::Layout>,
     pub graph_root: NodeId,
     // dashboard state
     pub focus: Focus,
@@ -866,7 +866,7 @@ impl Tui {
         }
         self.graph_root = root;
         let g = self.graph_view_graph();
-        self.graph_layout = Some(crate::graphviz::layout(&g, root));
+        self.graph_layout = Some(grit_core::graphviz::layout(&g, root));
         self.mode = Mode::Graph {
             sel: 0,
             scroll_x: 0,
@@ -889,7 +889,7 @@ impl Tui {
     pub fn refresh_graph(&mut self) {
         if self.graph_layout.is_some() {
             let g = self.graph_view_graph();
-            self.graph_layout = Some(crate::graphviz::layout(&g, self.graph_root));
+            self.graph_layout = Some(grit_core::graphviz::layout(&g, self.graph_root));
         }
     }
 
@@ -1032,7 +1032,7 @@ impl Tui {
             SettingRow {
                 kind: SettingKind::Lang,
                 label: t!("tui-set-lang"),
-                value: crate::i18n::current_locale(),
+                value: grit_core::i18n::current_locale(),
             },
             SettingRow {
                 kind: SettingKind::DbPath,
@@ -1089,8 +1089,8 @@ impl Tui {
         match kind {
             SettingKind::Theme => self.theme_cycle(),
             SettingKind::Lang => {
-                let langs = crate::i18n::AVAILABLE;
-                let cur = crate::i18n::current_locale();
+                let langs = grit_core::i18n::AVAILABLE;
+                let cur = grit_core::i18n::current_locale();
                 let next = langs
                     .iter()
                     .position(|l| *l == cur)
@@ -1102,7 +1102,7 @@ impl Tui {
                 }
                 // priorité : --lang/GRIT_LANG explicite > meta `lang`
                 let effective = self.lang_explicit.as_deref().unwrap_or(next);
-                crate::i18n::init(Some(effective));
+                grit_core::i18n::init(Some(effective));
                 self.info(t!("tui-lang-changed", "lang" => next));
             }
             SettingKind::DbPath => {

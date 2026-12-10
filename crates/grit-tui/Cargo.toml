@@ -1,0 +1,19 @@
+[package]
+name = "grit-tui"
+version = "2.6.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Interactive TUI of grit-rs, as a UI plugin of grit-core. Internal crate."
+license = "MIT"
+
+[dependencies]
+grit-core = { path = "../grit-core" }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+crossterm = "0.29"
+ratatui = "0.30"
+
+[dev-dependencies]
+tempfile = "3"

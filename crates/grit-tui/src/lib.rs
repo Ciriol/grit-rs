@@ -1,5 +1,6 @@
 //! Interactive TUI (ratatui + crossterm).
 
+pub mod plugin;
 pub mod render;
 pub mod state;
 pub mod theme;
@@ -15,9 +16,9 @@ use crossterm::event::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use crate::app::App;
-use crate::model::today;
-use crate::t;
+use grit_core::app::App;
+use grit_core::model::today;
+use grit_core::t;
 use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
@@ -29,7 +30,7 @@ pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
     if lang_override.is_none()
         && let Some(l) = app.meta_get("lang").ok().flatten()
     {
-        crate::i18n::init(Some(&l));
+        grit_core::i18n::init(Some(&l));
     }
     let mut tui = Tui::new(app, today());
     tui.lang_explicit = lang_override.map(str::to_string);
@@ -392,7 +393,7 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                         .and_then(|l| l.boxes.get(sel).map(|b| b.id));
                     if let Some(id) = id {
                         let st = tui.graph.status(id);
-                        let r = if st == crate::model::Status::Completed {
+                        let r = if st == grit_core::model::Status::Completed {
                             tui.app.uncheck(&id.to_string())
                         } else {
                             tui.app.check(&id.to_string())
@@ -763,7 +764,7 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::App;
+    use grit_core::app::App;
     use ratatui::backend::TestBackend;
     use ratatui::layout::Rect;
     use state::InputAction;
@@ -849,13 +850,13 @@ mod tests {
         let id = tui.selected_id().unwrap();
         handle_key(&mut tui, key(' '));
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
-        assert_eq!(g.status(id), crate::model::Status::Completed);
+        assert_eq!(g.status(id), grit_core::model::Status::Completed);
         // date node now in progress
         let date_id = g.root_ids()[0];
-        assert_eq!(g.status(date_id), crate::model::Status::InProgress);
+        assert_eq!(g.status(date_id), grit_core::model::Status::InProgress);
         handle_key(&mut tui, key(' ')); // toggle back
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
-        assert_eq!(g.status(id), crate::model::Status::Inactive);
+        assert_eq!(g.status(id), grit_core::model::Status::Inactive);
     }
 
     #[test]
@@ -874,7 +875,7 @@ mod tests {
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(
             tui.app.resolve("ali").unwrap(),
-            crate::app::Resolved::Id(id)
+            grit_core::app::Resolved::Id(id)
         );
     }
 
@@ -1122,7 +1123,7 @@ mod tests {
         type_text(&mut tui, "bread");
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         // visible set = matches + their ancestors; every row must be in it
-        let mut visible: std::collections::HashSet<crate::model::NodeId> = tui
+        let mut visible: std::collections::HashSet<grit_core::model::NodeId> = tui
             .graph
             .nodes
             .iter()
@@ -1207,7 +1208,7 @@ mod tests {
             "tui-help-sec-cal",
             "tui-help-sec-misc",
         ] {
-            let title = crate::i18n::t(key);
+            let title = grit_core::i18n::t(key);
             assert!(
                 content.contains(&title),
                 "section {title} absente de l'aide"
@@ -1273,7 +1274,7 @@ mod tests {
         tui.selected = bpos;
         let bid = tui.rows[bpos].id;
         handle_key(&mut tui, key(' '));
-        assert_eq!(tui.graph.status(bid), crate::model::Status::Completed);
+        assert_eq!(tui.graph.status(bid), grit_core::model::Status::Completed);
         // C hides it
         handle_key(&mut tui, key('C'));
         assert!(tui.hide_completed);
@@ -1281,11 +1282,11 @@ mod tests {
         handle_key(&mut tui, key('C'));
         assert!(tui.rows.iter().any(|r| r.id == bid));
         // O cycles sort mode
-        assert_eq!(tui.sort_mode, crate::text::SortMode::Name);
+        assert_eq!(tui.sort_mode, grit_core::text::SortMode::Name);
         handle_key(&mut tui, key('O'));
-        assert_eq!(tui.sort_mode, crate::text::SortMode::Id);
+        assert_eq!(tui.sort_mode, grit_core::text::SortMode::Id);
         handle_key(&mut tui, key('O'));
-        assert_eq!(tui.sort_mode, crate::text::SortMode::Status);
+        assert_eq!(tui.sort_mode, grit_core::text::SortMode::Status);
         // m arms a move of "Do the laundry" from the date node
         let lpos = tui
             .rows
@@ -1333,7 +1334,7 @@ mod tests {
         handle_key(&mut tui, key(' '));
         let id = tui.graph_selected_id().unwrap();
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
-        assert_eq!(g.status(id), crate::model::Status::Completed);
+        assert_eq!(g.status(id), grit_core::model::Status::Completed);
         // Enter goes back to the tree rooted at the selected node
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(matches!(tui.mode, Mode::Normal));
@@ -1359,7 +1360,7 @@ mod tests {
 
     #[test]
     fn tree_pane_shows_undated_roots_below_separator() {
-        crate::i18n::init(Some("fr")); // French UI strings asserted below
+        grit_core::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data(); // view = 2020-11-10 (a date)
         let r = tui.app.add_root("Undated task").unwrap();
         tui.app.add_child("Sub of undated", &r.to_string()).unwrap();
@@ -1553,7 +1554,7 @@ mod tests {
 
     #[test]
     fn dashboard_renders_three_panes() {
-        crate::i18n::init(Some("fr")); // French UI strings asserted below
+        grit_core::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data();
         let backend = TestBackend::new(110, 32);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1572,7 +1573,7 @@ mod tests {
     #[test]
     fn theme_cycle_key_persists_and_recolors() {
         use chrono::NaiveDate;
-        crate::i18n::init(Some("en"));
+        grit_core::i18n::init(Some("en"));
         let _ = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d");
         let mut tui = tui_with_data();
         assert_eq!(theme::current_name(), "mocha"); // défaut (pas de meta, pas d'env)
@@ -1601,7 +1602,7 @@ mod tests {
 
     #[test]
     fn dashboard_renders_in_english() {
-        crate::i18n::init(Some("en"));
+        grit_core::i18n::init(Some("en"));
         let mut tui = tui_with_data(); // view = 2020-11-10
         let r = tui.app.add_root("Undated task").unwrap();
         tui.reload();
@@ -1626,7 +1627,7 @@ mod tests {
     #[test]
     fn calendar_days_are_boxed() {
         use chrono::NaiveDate;
-        crate::i18n::init(Some("fr"));
+        grit_core::i18n::init(Some("fr"));
         let mut tui = tui_with_data(); // curseur = 2020-11-10
         let backend = TestBackend::new(110, 32);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1684,7 +1685,7 @@ mod tests {
     #[test]
     fn calendar_day_cell_split_diagonal_on_cross_link() {
         use chrono::NaiveDate;
-        crate::i18n::init(Some("fr"));
+        grit_core::i18n::init(Some("fr"));
         let app = App::open_in_memory().unwrap();
         let (a, _) = app.add_child("task a", "2020-11-10").unwrap();
         let p = app.add_root("proj").unwrap();
@@ -1713,7 +1714,7 @@ mod tests {
 
     #[test]
     fn agenda_pane_lists_undated_roots_with_color() {
-        crate::i18n::init(Some("fr"));
+        grit_core::i18n::init(Some("fr"));
         let mut tui = tui_with_data();
         let p = tui.app.add_root("proj").unwrap();
         let (_c, _) = tui.app.add_child("task1", &p.to_string()).unwrap();
@@ -1761,7 +1762,7 @@ mod tests {
     }
     #[test]
     fn settings_view_theme_lang_toggles_persist() {
-        crate::i18n::init(Some("en"));
+        grit_core::i18n::init(Some("en"));
         let mut tui = tui_with_data();
         // S opens the settings overlay
         handle_key(&mut tui, key('S'));
@@ -1787,9 +1788,9 @@ mod tests {
         // row 1 = lang: Enter switches en -> fr, persists meta `lang`, hot re-init
         handle_key(&mut tui, key('j'));
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(crate::i18n::current_locale(), "fr");
+        assert_eq!(grit_core::i18n::current_locale(), "fr");
         assert_eq!(tui.app.meta_get("lang").unwrap().as_deref(), Some("fr"));
-        crate::i18n::init(Some("en"));
+        grit_core::i18n::init(Some("en"));
         // toggles persist: week start (row 4), hide completed (5), sort (6), pane (7)
         let mut cur = 1usize; // sel is on the lang row after the previous step
         for (row, key_meta, expect) in [
@@ -1811,7 +1812,7 @@ mod tests {
         }
         assert!(!tui.week_monday);
         assert!(tui.hide_completed);
-        assert_eq!(tui.sort_mode, crate::text::SortMode::Id);
+        assert_eq!(tui.sort_mode, grit_core::text::SortMode::Id);
         assert!(tui.show_stat);
         // Esc closes the overlay
         handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -1820,13 +1821,13 @@ mod tests {
         let tui2 = Tui::new(tui.app, "2020-11-10".to_string());
         assert!(!tui2.week_monday);
         assert!(tui2.hide_completed);
-        assert_eq!(tui2.sort_mode, crate::text::SortMode::Id);
+        assert_eq!(tui2.sort_mode, grit_core::text::SortMode::Id);
         assert!(tui2.show_stat);
     }
 
     #[test]
     fn settings_view_backup_writes_bak_file() {
-        crate::i18n::init(Some("en"));
+        grit_core::i18n::init(Some("en"));
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("graph.db");
         let app = App::open(&db_path).unwrap();
@@ -1905,7 +1906,7 @@ mod tests {
         tui.refresh_graph();
         handle_key(&mut tui, key('f'));
         assert!(tui.graph_filter_open);
-        let ids: Vec<crate::model::NodeId> = tui
+        let ids: Vec<grit_core::model::NodeId> = tui
             .graph_layout
             .as_ref()
             .unwrap()
@@ -1934,7 +1935,7 @@ mod tests {
     }
     #[test]
     fn calendar_layout_stays_square_and_centered_on_large_terminals() {
-        crate::i18n::init(Some("fr"));
+        grit_core::i18n::init(Some("fr"));
         for (w, h) in [(1920u16, 1080u16), (240, 67), (110, 32)] {
             let mut tui = tui_with_data(); // curseur = 2020-11-10
             let backend = TestBackend::new(w, h);
