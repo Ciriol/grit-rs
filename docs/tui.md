@@ -22,6 +22,7 @@ With no argument, `grit-rs` opens the interactive TUI (ratatui): a **3-pane dash
 | `d` / `D` | delete (recursively) with confirmation |
 | `i` | import an indented-lines file |
 | `t`, `T`, `,`/`.` | date list, today, previous/next day |
+| `p` | cycle TUI theme (persisted in the `theme` meta key; `GRIT_THEME` env overrides at display; `grit-rs theme [name]` to list/set from the CLI) |
 | `v` | view a node (id, date or alias) |
 | `C` | hide/show checked tasks |
 | `O` | sort: name → id → status |

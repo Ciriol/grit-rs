@@ -550,3 +550,50 @@ fn i18n_plural_in_import_summary() {
         "stdout: {stdout}"
     );
 }
+
+#[test]
+fn theme_list_set_and_unknown() {
+    let db = TempDir::new().unwrap();
+    // liste par défaut : mocha marqué courant
+    let out = grit(&db).args(["theme"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.contains("mocha (current: mocha)"),
+        "stdout: {stdout}"
+    );
+    assert!(stdout.contains("rose-pine-dawn"), "stdout: {stdout}");
+    // set + persistance
+    let out = grit(&db).args(["theme", "nord"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("theme saved: nord"), "stdout: {stdout}");
+    let out = grit(&db).args(["theme"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("nord (current: nord)"), "stdout: {stdout}");
+    // GRIT_THEME override l'affichage de "current"
+    let out = grit(&db)
+        .env("GRIT_THEME", "dracula")
+        .args(["theme"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.contains("dracula (current: dracula)"),
+        "stdout: {stdout}"
+    );
+    // nom inconnu -> erreur localisée, rc != 0
+    let out = grit(&db).args(["theme", "bogus"]).assert().failure();
+    let stderr = String::from_utf8(out.get_output().stderr.clone()).unwrap();
+    assert!(stderr.contains("unknown theme"), "stderr: {stderr}");
+    assert!(stderr.contains("mocha"), "stderr: {stderr}");
+    // fr
+    let out = grit(&db)
+        .env("GRIT_LANG", "fr")
+        .args(["theme", "latte"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        stdout.contains("thème enregistré : latte"),
+        "stdout: {stdout}"
+    );
+}

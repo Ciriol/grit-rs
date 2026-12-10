@@ -11,6 +11,7 @@ use crate::app::{App, AppError, Resolved};
 use crate::model::{today, NodeId};
 use crate::t;
 use crate::text;
+use crate::tui::theme;
 
 #[derive(Parser)]
 #[command(
@@ -95,6 +96,8 @@ pub enum Commands {
         /// Destination file (default: <db>.bak)
         dest: Option<PathBuf>,
     },
+    /// List TUI themes, or persist one as the TUI theme (env GRIT_THEME overrides at display)
+    Theme { name: Option<String> },
     /// List all date nodes
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
@@ -411,6 +414,36 @@ fn run_cmd(cmd: Commands, db: &Option<PathBuf>) -> anyhow::Result<()> {
                 "{}",
                 t!("cli-backed-up", "dest" => dest.display().to_string())
             );
+        }
+        Commands::Theme { name } => {
+            let app = open_app(db)?;
+            let names: Vec<&'static str> = theme::theme_names().collect();
+            match name {
+                None => {
+                    let current = theme::resolve(
+                        std::env::var("GRIT_THEME").ok().as_deref(),
+                        app.meta_get("theme").ok().flatten().as_deref(),
+                    );
+                    for n in &names {
+                        if *n == current {
+                            println!("{n} ({})", t!("cli-theme-current", "theme" => *n));
+                        } else {
+                            println!("{n}");
+                        }
+                    }
+                }
+                Some(n) => {
+                    if theme::lookup(&n).is_none() {
+                        anyhow::bail!(t!(
+                            "cli-theme-unknown",
+                            "name" => n.as_str(),
+                            "list" => names.join(", ")
+                        ));
+                    }
+                    app.meta_set("theme", &n)?;
+                    println!("{}", t!("cli-theme-set", "theme" => n.as_str()));
+                }
+            }
         }
         Commands::Lsd => {
             let app = open_app(db)?;

@@ -42,6 +42,7 @@ pub fn run(db: &Path) -> anyhow::Result<()> {
 pub fn dump_frame_ansi() -> String {
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+    theme::init(std::env::var("GRIT_THEME").ok().as_deref(), None);
     let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db).expect("demo db");
@@ -385,6 +386,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::GraphView => tui.enter_graph(),
         PalCmd::Calendar => tui.focus = Focus::Calendar,
         PalCmd::AgendaFocus => tui.focus = Focus::Agenda,
+        PalCmd::Theme => tui.theme_cycle(),
         PalCmd::Delete => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
@@ -445,6 +447,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
     match key.code {
         KeyCode::Char('q') => return true,
         KeyCode::Char('?') => tui.mode = Mode::Help,
+        KeyCode::Char('p') => tui.theme_cycle(),
         KeyCode::Char(':') => {
             tui.mode = Mode::Palette {
                 query: String::new(),
@@ -1047,8 +1050,8 @@ mod tests {
             "attendu de nombreuses cellules en Color::Rgb, vu {rgb_cells}"
         );
         // le logo " grit-rs " de l'en-tête est un badge MAUVE (fond plein)
-        assert_eq!(buf[(2, 0)].bg, theme::MAUVE);
-        assert_eq!(buf[(2, 0)].fg, theme::BASE);
+        assert_eq!(buf[(2, 0)].bg, theme::MAUVE());
+        assert_eq!(buf[(2, 0)].fg, theme::BASE());
     }
 
     #[test]
@@ -1445,6 +1448,36 @@ mod tests {
     }
 
     #[test]
+    fn theme_cycle_key_persists_and_recolors() {
+        use chrono::NaiveDate;
+        crate::i18n::init(Some("en"));
+        let _ = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d");
+        let mut tui = tui_with_data();
+        assert_eq!(theme::current_name(), "mocha"); // défaut (pas de meta, pas d'env)
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let before = terminal.backend().buffer()[(2, 0)].bg; // badge logo = MAUVE
+                                                             // touche p : cycle vers le thème suivant + persistance meta
+        handle_key(&mut tui, key('p'));
+        assert_eq!(theme::current_name(), "tokyo-night");
+        assert_eq!(
+            tui.app.meta_get("theme").unwrap().as_deref(),
+            Some("tokyo-night")
+        );
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let after = terminal.backend().buffer()[(2, 0)].bg;
+        assert_ne!(before, after, "le badge logo doit changer de couleur");
+        // la palette contient la commande theme avec le nom courant
+        let labels: Vec<String> = state::PalCmd::all().iter().map(|c| c.label()).collect();
+        assert!(
+            labels.iter().any(|l| l.contains("tokyo-night")),
+            "{labels:?}"
+        );
+        theme::set_current(theme::DEFAULT_THEME);
+    }
+
+    #[test]
     fn dashboard_renders_in_english() {
         crate::i18n::init(Some("en"));
         let mut tui = tui_with_data(); // view = 2020-11-10
@@ -1485,7 +1518,7 @@ mod tests {
         assert_eq!(cell.height, 3, "carré de 3 lignes");
         // bordure du carré du curseur en BLUE, coin arrondi
         assert_eq!(buf[(cell.x, cell.y)].symbol(), "╭");
-        assert_eq!(buf[(cell.x, cell.y)].fg, theme::BLUE);
+        assert_eq!(buf[(cell.x, cell.y)].fg, theme::BLUE());
         // numéro en haut à gauche à l'intérieur, fond SURFACE0 (curseur)
         let tl = buf[(cell.x + 1, cell.y + 1)].clone();
         assert!(
@@ -1493,12 +1526,12 @@ mod tests {
             "numéro 10 attendu, vu {:?}",
             tl.symbol()
         );
-        assert_eq!(tl.bg, theme::SURFACE0);
+        assert_eq!(tl.bg, theme::SURFACE0());
         // jour du mois sans tâche : cadre neutre SURFACE1
         let d2 = NaiveDate::parse_from_str("2020-11-11", "%Y-%m-%d").unwrap();
         let (cell2, _) = tui.cal_cells.iter().find(|(_, x)| *x == d2).unwrap();
         assert_eq!(buf[(cell2.x, cell2.y)].symbol(), "╭");
-        assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1);
+        assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1());
         // jour hors mois (2020-10-26) : pas de cadre, numéro atténué au milieu
         let d3 = NaiveDate::parse_from_str("2020-10-26", "%Y-%m-%d").unwrap();
         let (cell3, _) = tui.cal_cells.iter().find(|(_, x)| *x == d3).unwrap();
@@ -1509,7 +1542,7 @@ mod tests {
             "numéro 26 attendu, vu {:?}",
             mid.symbol()
         );
-        assert_eq!(mid.fg, theme::OVERLAY);
+        assert_eq!(mid.fg, theme::OVERLAY());
         // aujourd'hui : bordure du carré en CYAN (curseur déplacé ailleurs)
         let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
         tui.cal_cursor = today_d + chrono::Duration::days(1);
@@ -1517,6 +1550,6 @@ mod tests {
         let buf = terminal.backend().buffer();
         let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
         assert_eq!(buf[(cellt.x, cellt.y)].symbol(), "╭");
-        assert_eq!(buf[(cellt.x, cellt.y)].fg, theme::CYAN);
+        assert_eq!(buf[(cellt.x, cellt.y)].fg, theme::CYAN());
     }
 }

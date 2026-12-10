@@ -11,6 +11,7 @@ use crate::model::{today, Graph, NodeId, Status};
 use crate::store::DateStat;
 use crate::t;
 use crate::text::SortMode;
+use crate::tui::theme;
 
 #[derive(Debug, Clone)]
 pub struct Row {
@@ -89,6 +90,7 @@ pub enum PalCmd {
     Reload,
     Calendar,
     AgendaFocus,
+    Theme,
     Help,
     Quit,
 }
@@ -119,6 +121,7 @@ impl PalCmd {
             PalCmd::Reload => t!("pal-reload"),
             PalCmd::Calendar => t!("pal-calendar"),
             PalCmd::AgendaFocus => t!("pal-agenda"),
+            PalCmd::Theme => t!("pal-theme", "theme" => theme::current_name()),
             PalCmd::Help => t!("pal-help"),
             PalCmd::Quit => t!("pal-quit"),
         }
@@ -149,6 +152,7 @@ impl PalCmd {
             PalCmd::Reload,
             PalCmd::Calendar,
             PalCmd::AgendaFocus,
+            PalCmd::Theme,
             PalCmd::Help,
             PalCmd::Quit,
         ]
@@ -249,6 +253,11 @@ impl Tui {
     pub fn new(app: App, view: String) -> Self {
         let cal_cursor = Self::parse_view_date(&view);
         let week_monday = app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
+        // Thème TUI : env GRIT_THEME > meta `theme` > défaut (voir theme::resolve)
+        theme::init(
+            std::env::var("GRIT_THEME").ok().as_deref(),
+            app.meta_get("theme").ok().flatten().as_deref(),
+        );
         let mut tui = Tui {
             app,
             view,
@@ -903,6 +912,23 @@ impl Tui {
         if let Err(e) = self.app.meta_set("week_start", v) {
             self.error(e.to_string());
         }
+    }
+
+    /// Passe au thème suivant du registre, applique immédiatement et persiste
+    /// dans la meta `theme` (sauf si l'env GRIT_THEME override l'affichage).
+    pub fn theme_cycle(&mut self) {
+        let names: Vec<&'static str> = theme::theme_names().collect();
+        let cur = theme::current_name();
+        let next = names
+            .iter()
+            .position(|n| *n == cur)
+            .map(|i| names[(i + 1) % names.len()])
+            .unwrap_or(theme::DEFAULT_THEME);
+        theme::set_current(next);
+        if let Err(e) = self.app.meta_set("theme", next) {
+            self.error(e.to_string());
+        }
+        self.info(t!("tui-theme-changed", "theme" => next));
     }
 
     /// Loads the tree of the cursor's date (keyboard: Enter in the calendar

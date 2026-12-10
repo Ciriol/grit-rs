@@ -38,6 +38,9 @@ err-date-range = invalid date range: { $from }..{ $to }
 
 ## ----- CLI messages -----
 cli-node-not-found = Node does not exist
+cli-theme-current = current: { $theme }
+cli-theme-set = theme saved: { $theme }
+cli-theme-unknown = unknown theme "{ $name }" (available: { $list })
 cli-couldnt-check = Couldn't check node: { $err }
 cli-couldnt-uncheck = Couldn't uncheck node: { $err }
 cli-couldnt-link = Couldn't create link ({ $origin }) -> ({ $target }): { $err }
@@ -150,6 +153,7 @@ tui-help-cal-enter = load the day
 tui-help-cal-add = add a task under this day
 tui-help-cal-agenda = agenda: select a day, Enter loads it (30-day window)
 tui-help-misc-palette = command palette
+tui-help-misc-theme = cycle TUI theme (p)
 tui-help-misc-reload = reload
 tui-help-misc-help = this help
 tui-help-misc-cancel = cancel
@@ -185,6 +189,7 @@ pal-filter = filter... (/)
 pal-reload = reload (R)
 pal-calendar = calendar pane (c)
 pal-agenda = agenda pane (Tab)
+pal-theme = cycle TUI theme (p) — current: { $theme }
 pal-help = help (?)
 pal-quit = quit (q)
 
@@ -201,6 +206,7 @@ tui-prompt-filter-short = filter:
 tui-confirm-delete = delete node ({ $id }) ? its children will be orphaned
 tui-confirm-delete-recursive = delete ({ $id }) and its whole subtree?
 tui-reloaded = reloaded
+tui-theme-changed = theme: { $theme }
 tui-reloaded-db = reloaded from the database
 tui-checked = checked ({ $id })
 tui-unchecked = unchecked ({ $id })
