@@ -464,11 +464,22 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         width: inner.width,
         height: inner.height.saturating_sub(1),
     };
-    // Chaque jour du mois courant est un carré de 3 lignes (bordures
-    // comprises) ; on affiche autant de semaines que la hauteur le permet,
-    // 6 max (un mois tient en 6 semaines).
-    let weeks = ((grid.height / 3) as usize).clamp(1, 6);
-    let row_constraints: Vec<Constraint> = (0..weeks).map(|_| Constraint::Length(3)).collect();
+    // Chaque jour est un carré visuel : les cellules de terminal sont ~1:2
+    // (largeur:hauteur), donc un carré fait cell_w colonnes et cell_w/2
+    // lignes (min 3). Le nombre de semaines dépend de la hauteur disponible
+    // (6 max, un mois tient en 6 semaines) et la grille est centrée
+    // verticalement pour ne pas rester compactée en haut du panneau.
+    let cell_w = (grid.width / 7).max(1);
+    let cell_h = ((cell_w / 2).max(3) as u16).min(grid.height.max(1));
+    let weeks = ((grid.height / cell_h) as usize).clamp(1, 6);
+    let total_h = cell_h * weeks as u16;
+    let pad = grid.height.saturating_sub(total_h) / 2;
+    let grid = Rect {
+        y: grid.y + pad,
+        height: total_h,
+        ..grid
+    };
+    let row_constraints: Vec<Constraint> = (0..weeks).map(|_| Constraint::Length(cell_h)).collect();
     let rows = Layout::vertical(row_constraints).split(grid);
     for week in 0..weeks {
         let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(rows[week]);
