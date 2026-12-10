@@ -41,15 +41,46 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-latest }
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
     steps:
-      # checkout du tag releasé AVANT l'action locale (lue dans le workspace)
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - uses: ./.github/actions/build-target
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          target: ${{ matrix.target }}
-          os: ${{ matrix.os }}
-          tag: ${{ env.RELEASE_TAG }}
+          targets: ${{ matrix.target }}
+      - name: Install cross C toolchain (aarch64-linux-gnu)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ env.RELEASE_TAG }}"
+          name="grit-rs-${tag}-${{ matrix.target }}"
+          mkdir -p "dist/${name}"
+          bin="target/${{ matrix.target }}/release/grit-rs"
+          [ -f "${bin}.exe" ] && bin="${bin}.exe"
+          cp "${bin}" "dist/${name}/"
+          cp README.md README.fr.md LICENSE "dist/${name}/"
+          cd dist
+          case "${{ matrix.os }}" in
+            windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
+            *) tar czf "${name}.tar.gz" "${name}" ;;
+          esac
+          ls -la .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            dist/grit-rs-*.tar.gz
+            dist/grit-rs-*.zip
+
 
   build-apple:
     name: build ${{ matrix.target }} (apple)
@@ -65,15 +96,46 @@ jobs:
           - { target: x86_64-apple-darwin, os: macos-latest } # via Rosetta 2
           - { target: aarch64-apple-darwin, os: macos-latest }
     steps:
-      # checkout du tag releasé AVANT l'action locale (lue dans le workspace)
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - uses: ./.github/actions/build-target
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          target: ${{ matrix.target }}
-          os: ${{ matrix.os }}
-          tag: ${{ env.RELEASE_TAG }}
+          targets: ${{ matrix.target }}
+      - name: Install cross C toolchain (aarch64-linux-gnu)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ env.RELEASE_TAG }}"
+          name="grit-rs-${tag}-${{ matrix.target }}"
+          mkdir -p "dist/${name}"
+          bin="target/${{ matrix.target }}/release/grit-rs"
+          [ -f "${bin}.exe" ] && bin="${bin}.exe"
+          cp "${bin}" "dist/${name}/"
+          cp README.md README.fr.md LICENSE "dist/${name}/"
+          cd dist
+          case "${{ matrix.os }}" in
+            windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
+            *) tar czf "${name}.tar.gz" "${name}" ;;
+          esac
+          ls -la .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            dist/grit-rs-*.tar.gz
+            dist/grit-rs-*.zip
+
 
   release:
     name: GitHub release
