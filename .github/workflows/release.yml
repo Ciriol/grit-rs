@@ -137,9 +137,97 @@ jobs:
             dist/grit-rs-*.zip
 
 
+  packages:
+    name: packages deb/rpm ${{ matrix.deb_arch }}
+    # deb + rpm via nfpm, à partir des binaires déjà buildés par `build`.
+    # Binaire autonome (SQLite embarqué) : aucun Depends.
+    needs: [build]
+    if: ${{ github.event_name == 'push' || github.event.inputs.apple_only != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, deb_arch: amd64 }
+          - { target: aarch64-unknown-linux-gnu, deb_arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - name: Version sans le « v »
+        run: echo "VER=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg-${{ matrix.target }}
+          path: artifacts
+      - name: Extract binary
+        run: |
+          set -euo pipefail
+          mkdir -p packaging/bin
+          tar xzf artifacts/grit-rs-*.tar.gz -C packaging/bin --strip-components=1
+          chmod +x packaging/bin/grit-rs
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nfpm@v2.49.1
+      - name: nfpm deb
+        env:
+          VERSION: ${{ env.VER }}
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: nfpm pkg --config packaging/nfpm.yaml --packager deb --target "dist/grit-rs_${VER}_${{ matrix.deb_arch }}.deb"
+      - name: nfpm rpm
+        env:
+          VERSION: ${{ env.VER }}
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        # nfpm convertit l'arch pour rpm (amd64 -> x86_64, arm64 -> aarch64)
+        run: |
+          case "${{ matrix.deb_arch }}" in
+            amd64) rpm_arch=x86_64 ;;
+            arm64) rpm_arch=aarch64 ;;
+          esac
+          nfpm pkg --config packaging/nfpm.yaml --packager rpm --target "dist/grit-rs-${VER}-1.${rpm_arch}.rpm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-pkg-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            dist/*.deb
+            dist/*.rpm
+
+  msi:
+    name: msi (windows x86_64)
+    # MSI via cargo-wix (WiX v3 préinstallé sur les runners windows-latest).
+    needs: [build]
+    if: ${{ github.event_name == 'push' || github.event.inputs.apple_only != 'true' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - name: Version sans le « v »
+        shell: bash
+        run: echo "VER=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-wix@0.3.9
+      - name: WiX v3 on PATH
+        shell: pwsh
+        run: |
+          $wix = "C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          if (Test-Path $wix) { echo "$wix" >> $env:GITHUB_PATH }
+      - name: cargo wix
+        run: cargo wix --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-msi
+          if-no-files-found: error
+          path: dist/*.msi
+
   release:
     name: GitHub release
-    needs: [build, build-apple]
+    needs: [build, build-apple, packages, msi]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -155,6 +243,9 @@ jobs:
           files: |
             artifacts/**/*.tar.gz
             artifacts/**/*.zip
+            artifacts/**/*.deb
+            artifacts/**/*.rpm
+            artifacts/**/*.msi
           generate_release_notes: true
           make_latest: true
 

@@ -53,6 +53,16 @@ Prebuilt archives for Linux/Windows/macOS are published on the
 [GitHub releases](https://github.com/Ciriol/grit-rs/releases) via GitHub
 Actions, plus crates.io publishing.
 
+System packages are also built on each release (unsigned for now):
+`.deb` and `.rpm` (amd64/arm64, via [nfpm](packaging/nfpm.yaml)) for Linux,
+`.msi` (x86_64, via cargo-wix) for Windows:
+
+```sh
+sudo dpkg -i grit-rs_<version>_amd64.deb     # Debian/Ubuntu
+sudo rpm -i grit-rs-<version>-1.x86_64.rpm   # Fedora/RHEL/openSUSE
+# Windows: run grit-rs-<version>-x86_64.msi
+```
+
 ## Quick start
 
 ```console

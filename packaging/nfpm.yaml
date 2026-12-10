@@ -1,0 +1,21 @@
+# nfpm — paquets Linux (deb + rpm) pour grit-rs.
+# Le binaire est autonome (SQLite embarqué via rusqlite/bundled) : aucun Depends.
+# Utilisé par le job `packages` de .github/workflows/release.yml :
+#   VERSION, DEB_ARCH et RPM_ARCH sont passés en variables d'environnement.
+name: grit-rs
+version: "${VERSION}"
+release: "1"
+section: utils
+priority: optional
+maintainer: "Ciriol <Ciriol@users.noreply.github.com>"
+description: |
+  Multitree-based personal task manager with an interactive TUI and CLI (Rust).
+homepage: "https://github.com/Ciriol/grit-rs"
+license: "MIT"
+# nfpm convertit seul l'arch selon le format (amd64 -> x86_64 pour rpm, etc.)
+arch: "${DEB_ARCH}"
+contents:
+  - src: packaging/bin/grit-rs
+    dst: /usr/bin/grit-rs
+    file_info:
+      mode: 0o755
