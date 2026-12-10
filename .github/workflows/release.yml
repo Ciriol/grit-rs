@@ -168,7 +168,7 @@ jobs:
           chmod +x packaging/bin/grit-rs
       - uses: taiki-e/install-action@v2
         with:
-          tool: nfpm@v2.49.1
+          tool: nfpm@2.49.1
       - name: nfpm deb
         env:
           VERSION: ${{ env.VER }}
@@ -228,6 +228,8 @@ jobs:
   release:
     name: GitHub release
     needs: [build, build-apple, packages, msi]
+    # uniquement sur un vrai tag v* (protège les re-runs manuels avec une branche)
+    if: ${{ startsWith(env.RELEASE_TAG, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
