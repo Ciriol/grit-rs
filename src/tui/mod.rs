@@ -1927,4 +1927,60 @@ mod tests {
         let g = tui.app.get_graph(&src.to_string()).unwrap().unwrap();
         assert!(g.get(dst).unwrap().parents.contains(&src));
     }
+    #[test]
+    fn calendar_layout_stays_square_and_centered_on_large_terminals() {
+        crate::i18n::init(Some("fr"));
+        for (w, h) in [(1920u16, 1080u16), (240, 67), (110, 32)] {
+            let mut tui = tui_with_data(); // curseur = 2020-11-10
+            let backend = TestBackend::new(w, h);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+            assert!(!tui.cal_cells.is_empty(), "{w}x{h}");
+            let heights: std::collections::HashSet<u16> =
+                tui.cal_cells.iter().map(|(r, _)| r.height).collect();
+            let widths: std::collections::HashSet<u16> =
+                tui.cal_cells.iter().map(|(r, _)| r.width).collect();
+            assert_eq!(
+                heights.len(),
+                1,
+                "hauteurs hétérogènes à {w}x{h}: {heights:?}"
+            );
+            // Layout Ratio(1,7) répartit le reste : écart de 1 colonne max
+            let cw = *widths.iter().max().unwrap();
+            let cw_min = *widths.iter().min().unwrap();
+            assert!(cw - cw_min <= 1, "{w}x{h}: largeurs {widths:?}");
+            let ch = heights.iter().next().unwrap();
+            // carré visuel : ratio largeur/hauteur proche de 2 (aspect 1:2 des
+            // cellules de terminal), hauteur min 3
+            assert!(*ch >= 3, "{w}x{h}: hauteur {ch}");
+            let ratio = cw as f32 / *ch as f32;
+            assert!(
+                (1.5..=2.6).contains(&ratio),
+                "{w}x{h}: cellule {cw}x{ch} pas carrée (ratio {ratio})"
+            );
+            // la grille ne reste pas compactée en haut : 6 semaines max, centrées
+            let weeks = tui
+                .cal_cells
+                .iter()
+                .map(|(r, _)| r.y)
+                .collect::<std::collections::HashSet<_>>();
+            assert!(weeks.len() <= 6, "{w}x{h}: {} semaines", weeks.len());
+            let first_y = tui.cal_cells.iter().map(|(r, _)| r.y).min().unwrap();
+            let last_bottom = tui
+                .cal_cells
+                .iter()
+                .map(|(r, _)| r.y + r.height)
+                .max()
+                .unwrap();
+            let panel_top = 2u16; // bordure + en-tête de semaine
+            let panel_bottom = h - 1;
+            if h > 40 {
+                // grand terminal : marge verticale des deux côtés (centrage)
+                assert!(
+                    first_y > panel_top && last_bottom < panel_bottom,
+                    "{w}x{h}: grille collée (top {first_y}, bottom {last_bottom}, panneau {panel_top}..{panel_bottom})"
+                );
+            }
+        }
+    }
 }
