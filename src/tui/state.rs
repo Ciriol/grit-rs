@@ -7,7 +7,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use ratatui::layout::Rect;
 
 use crate::app::{App, AppError, Resolved, UndatedRootStat};
-use crate::model::{today, Graph, NodeId, Status};
+use crate::model::{Graph, NodeId, Status, today};
 use crate::store::{DateParentKinds, DateStat};
 use crate::t;
 use crate::text::SortMode;
@@ -451,10 +451,10 @@ impl Tui {
         fn walk(c: &mut WalkCtx, id: NodeId, depth: usize, guides: &mut Vec<bool>) {
             let g = c.g;
             let Some(n) = g.get(id) else { return };
-            if let Some(v) = c.visible {
-                if !v.contains(&id) {
-                    return;
-                }
+            if let Some(v) = c.visible
+                && !v.contains(&id)
+            {
+                return;
             }
             if c.hide_completed && depth > 0 && g.status(id) == Status::Completed {
                 return;
@@ -950,10 +950,10 @@ impl Tui {
                 }
             }
         };
-        if let Some(d) = next {
-            if d != cur {
-                self.set_view(&d);
-            }
+        if let Some(d) = next
+            && d != cur
+        {
+            self.set_view(&d);
         }
     }
 

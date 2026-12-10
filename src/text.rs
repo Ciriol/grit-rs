@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use chrono::TimeZone;
 
-use crate::model::{Graph, NodeId, Status, DAY_START_OFFSET_HOURS};
+use crate::model::{DAY_START_OFFSET_HOURS, Graph, NodeId, Status};
 use crate::{i18n, t};
 
 const RESET: &str = "\x1b[0m";
@@ -57,11 +57,11 @@ fn split_chunks(s: &str) -> Vec<&str> {
     let mut prev_num: Option<bool> = None;
     for (i, c) in s.char_indices() {
         let is_num = c.is_ascii_digit();
-        if let Some(p) = prev_num {
-            if p != is_num {
-                out.push(&s[start..i]);
-                start = i;
-            }
+        if let Some(p) = prev_num
+            && p != is_num
+        {
+            out.push(&s[start..i]);
+            start = i;
         }
         prev_num = Some(is_num);
     }

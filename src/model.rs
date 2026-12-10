@@ -373,8 +373,8 @@ impl Graph {
         }
         let mut queue: VecDeque<NodeId> = child_count
             .iter()
-            .filter(|(_, &c)| c == 0)
-            .map(|(&id, _)| id)
+            .filter(|(_, c)| **c == 0)
+            .map(|(id, _)| *id)
             .collect();
         let mut order: Vec<NodeId> = Vec::new();
         while let Some(n) = queue.pop_front() {

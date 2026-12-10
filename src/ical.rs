@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(s.created, 4, "warnings: {:?}", s.warnings);
         assert_eq!(s.skipped, 1); // no UID
         assert_eq!(s.warnings.len(), 2); // no-uid + RRULE
-                                         // tasks under their DUE/DTSTART dates
+        // tasks under their DUE/DTSTART dates
         let g = app.get_graph("2026-12-10").unwrap().unwrap();
         assert!(g.nodes.values().any(|n| n.name == "Buy milk"));
         let g = app.get_graph("2026-12-12").unwrap().unwrap();
@@ -377,7 +377,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mk = |name: &str, body: &str| fs::write(dir.path().join(name), body).unwrap();
         let ics = |uid: &str| {
-            format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:t {uid}\r\nDUE;VALUE=DATE:20261210\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
+            format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:t {uid}\r\nDUE;VALUE=DATE:20261210\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+            )
         };
         mk("a.ics", &ics("a@x"));
         mk("b.ICS", &ics("b@x")); // extension casse-insensible

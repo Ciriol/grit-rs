@@ -106,6 +106,23 @@ Regenerate the README screenshot: `cargo run --example screenshot` then
 `rsvg-convert -w 1320 -o assets/tui-dashboard.png assets/tui-dashboard.svg`
 (or dump a live frame as ANSI text: `grit-rs dump-frame`).
 
+## Conventions
+
+- **Commits** : [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
+  (`feat:`, `fix:`, `docs:`, `ci:`, `chore(release):`, …) — `feat` → MINOR,
+  `fix` → PATCH, `BREAKING CHANGE` → MAJOR.
+- **Versions** : [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html) strict,
+  procédure de release dans [RELEASING.md](../RELEASING.md).
+- **Édition Rust** : édition **2024**, `rust-version = "1.89"` dans
+  `Cargo.toml` (MSRV = plancher imposé par les dépendances, vérifié en CI par
+  le job `msrv` avec `--locked`). Ne pas baisser sans tester
+  `cargo +1.89.0 test --locked`.
+- **CI** : `cargo fmt --check`, `clippy -D warnings`, tests, build release,
+  `cargo package --list`, job `msrv` (1.89, `--locked`) et job `audit`
+  (`cargo audit`, base RustSec).
+- **Release notes** : générées automatiquement par GitHub à partir des PR
+  mergées (pas de CHANGELOG.md à maintenir).
+
 ## Releasing
 
 Versioning (strict semver) and the release procedure are documented in

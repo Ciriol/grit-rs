@@ -9,11 +9,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use crossterm::event::{
-    poll, read, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers,
-    MouseButton, MouseEventKind,
+    EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton,
+    MouseEventKind, poll, read,
 };
-use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
 
 use crate::app::App;
 use crate::model::today;
@@ -26,10 +26,10 @@ pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
     let app = App::open(db)?;
     // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
     // dans main). La meta n'est appliquée que sans override explicite.
-    if lang_override.is_none() {
-        if let Some(l) = app.meta_get("lang").ok().flatten() {
-            crate::i18n::init(Some(&l));
-        }
+    if lang_override.is_none()
+        && let Some(l) = app.meta_get("lang").ok().flatten()
+    {
+        crate::i18n::init(Some(&l));
     }
     let mut tui = Tui::new(app, today());
     tui.lang_explicit = lang_override.map(str::to_string);
@@ -48,8 +48,8 @@ pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
 /// Render a demo dashboard frame as ANSI truecolor text — used by the hidden
 /// `grit-rs dump-frame` command (docs/screenshots regeneration).
 pub fn dump_frame_ansi() -> String {
-    use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
     theme::init(std::env::var("GRIT_THEME").ok().as_deref(), None);
     let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db);
@@ -235,7 +235,7 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                 Mode::Palette { query, selected } => (query.clone(), *selected),
                 _ => unreachable!(),
             };
-            let quit = match key.code {
+            match key.code {
                 KeyCode::Esc => {
                     tui.mode = Mode::Normal;
                     false
@@ -277,8 +277,7 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                     tui.mode = Mode::Palette { query, selected };
                     false
                 }
-            };
-            quit
+            }
         }
         Mode::Graph { .. } => {
             let (mut sel, mut sx, mut sy) = match &tui.mode {
@@ -835,11 +834,12 @@ mod tests {
         // node exists now
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
         assert!(g.nodes.values().any(|n| n.name == "Call Dad"));
-        assert!(tui.rows.iter().any(|r| tui
-            .graph
-            .get(r.id)
-            .map(|n| n.name == "Call Dad")
-            .unwrap_or(false)));
+        assert!(tui.rows.iter().any(|r| {
+            tui.graph
+                .get(r.id)
+                .map(|n| n.name == "Call Dad")
+                .unwrap_or(false)
+        }));
     }
 
     #[test]
@@ -955,13 +955,14 @@ mod tests {
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(tui.armed.is_none());
         // milk is no longer reachable from 2020-11-12; check its parents via 2020-11-10
-        assert!(tui
-            .app
-            .get_graph("2020-11-12")
-            .unwrap()
-            .unwrap()
-            .get(milk)
-            .is_none());
+        assert!(
+            tui.app
+                .get_graph("2020-11-12")
+                .unwrap()
+                .unwrap()
+                .get(milk)
+                .is_none()
+        );
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
         assert!(!g.get(milk).unwrap().parents.contains(&date2));
         // arm a move of "Do the laundry" (parent = 2020-11-10), Enter on
@@ -1132,10 +1133,11 @@ mod tests {
             visible.extend(tui.graph.ancestor_ids(id));
         }
         assert!(tui.rows.iter().all(|r| visible.contains(&r.id)));
-        assert!(tui
-            .rows
-            .iter()
-            .any(|r| tui.graph.get(r.id).unwrap().name == "Bread"));
+        assert!(
+            tui.rows
+                .iter()
+                .any(|r| tui.graph.get(r.id).unwrap().name == "Bread")
+        );
         handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(tui.filter.is_none());
         handle_key(&mut tui, key('?'));
@@ -1322,7 +1324,7 @@ mod tests {
         assert!(matches!(tui.mode, Mode::Graph { .. }));
         let lay = tui.graph_layout.as_ref().unwrap();
         assert!(lay.boxes.len() >= 6); // date + 3 tasks + groceries + 2 children
-                                       // navigate between nodes
+        // navigate between nodes
         handle_key(&mut tui, key('j'));
         assert!(matches!(&tui.mode, Mode::Graph { sel, .. } if *sel == 1));
         handle_key(&mut tui, key('k'));
@@ -1364,11 +1366,12 @@ mod tests {
         tui.reload();
         let marker = tui.undated_marker.expect("separator expected");
         assert_eq!(tui.rows[marker].id, -1);
-        assert!(tui.rows[marker + 1..].iter().any(|row| tui
-            .graph
-            .get(row.id)
-            .map(|n| n.name == "Undated task")
-            .unwrap_or(false)));
+        assert!(tui.rows[marker + 1..].iter().any(|row| {
+            tui.graph
+                .get(row.id)
+                .map(|n| n.name == "Undated task")
+                .unwrap_or(false)
+        }));
         // selected_id skips the separator but keeps mock date rows (id 0)
         tui.selected = marker;
         assert_eq!(tui.selected_id(), None);
@@ -1443,7 +1446,7 @@ mod tests {
     fn dashboard_calendar_focus_navigation() {
         use chrono::NaiveDate;
         let mut tui = tui_with_data(); // view = 2020-11-10
-                                       // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
+        // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
         let stats = tui.cal_month_stats();
         let s = stats.iter().find(|s| s.date == "2020-11-10").unwrap();
         assert_eq!((s.total, s.open), (5, 5));
@@ -1577,7 +1580,7 @@ mod tests {
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let before = terminal.backend().buffer()[(2, 0)].bg; // badge logo = MAUVE
-                                                             // touche p : cycle vers le thème suivant + persistance meta
+        // touche p : cycle vers le thème suivant + persistance meta
         handle_key(&mut tui, key('p'));
         assert_eq!(theme::current_name(), "tokyo-night");
         assert_eq!(
@@ -1646,7 +1649,7 @@ mod tests {
         );
         assert_eq!(tl.bg, theme::DATE_ROOT());
         assert_eq!(tl.fg, theme::BASE()); // texte lisible sur fond coloré
-                                          // compteur au milieu du carré : tâches restantes seules ("5", pas "5/5")
+        // compteur au milieu du carré : tâches restantes seules ("5", pas "5/5")
         let mid_line: String = (cell.x..cell.x + cell.width)
             .map(|x| buf[(x, cell.y + 1)].symbol().to_string())
             .collect();
@@ -1716,9 +1719,11 @@ mod tests {
         let (_c, _) = tui.app.add_child("task1", &p.to_string()).unwrap();
         tui.reload();
         let items = tui.agenda_items();
-        assert!(items
-            .iter()
-            .any(|it| matches!(it, state::AgendaItem::Separator)));
+        assert!(
+            items
+                .iter()
+                .any(|it| matches!(it, state::AgendaItem::Separator))
+        );
         assert!(items.iter().any(
             |it| matches!(it, state::AgendaItem::Root(r) if r.id == p && r.total == 1 && r.open == 1)
         ));
@@ -1879,7 +1884,7 @@ mod tests {
         assert_eq!(tui.graph_layout.as_ref().unwrap().boxes.len(), n_all);
         // drag pans the view
         handle_key(&mut tui, key('w')); // no-op safety (already in graph? w exits!)
-                                        // note: 'w' exits graph mode; re-enter
+        // note: 'w' exits graph mode; re-enter
         assert!(matches!(tui.mode, Mode::Normal));
         handle_key(&mut tui, key('w'));
         tui.graph_area = Rect::new(1, 1, 100, 30);

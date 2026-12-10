@@ -10,9 +10,9 @@ use grit_rs::app::App;
 use grit_rs::model::today;
 use grit_rs::tui::render;
 use grit_rs::tui::state::Tui;
+use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
-use ratatui::Terminal;
 
 const W: u16 = 110;
 const H: u16 = 32;

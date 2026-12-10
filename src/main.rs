@@ -1,5 +1,5 @@
 use clap::Parser;
-use grit_rs::cli::{run, Cli};
+use grit_rs::cli::{Cli, run};
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
