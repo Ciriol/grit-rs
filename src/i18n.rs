@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 
 use fluent_bundle::{FluentBundle, FluentResource};
-use fluent_langneg::{negotiate_languages, NegotiationStrategy};
+use fluent_langneg::{NegotiationStrategy, negotiate_languages};
 use unic_langid::LanguageIdentifier;
 
 pub use fluent_bundle::{FluentArgs, FluentValue};
@@ -90,10 +90,10 @@ fn build_bundle(requested: &[LanguageIdentifier]) -> FluentBundle<FluentResource
             let _ = bundle.add_resource(res);
         }
     }
-    if !negotiated.contains(&&default) {
-        if let Some(res) = resource_for(&default) {
-            let _ = bundle.add_resource(res);
-        }
+    if !negotiated.contains(&&default)
+        && let Some(res) = resource_for(&default)
+    {
+        let _ = bundle.add_resource(res);
     }
     // no bidi isolating marks around interpolations in terminal output
     bundle.set_use_isolating(false);
@@ -104,9 +104,10 @@ fn build_bundle(requested: &[LanguageIdentifier]) -> FluentBundle<FluentResource
 /// (`--lang` / `GRIT_LANG`); when `None`, the environment is used.
 pub fn init(lang: Option<&str>) {
     let requested: Vec<LanguageIdentifier> = match lang.map(str::trim) {
-        Some(l) if !l.is_empty() => vec![l
-            .parse()
-            .unwrap_or_else(|_| DEFAULT_LOCALE.parse().unwrap())],
+        Some(l) if !l.is_empty() => vec![
+            l.parse()
+                .unwrap_or_else(|_| DEFAULT_LOCALE.parse().unwrap()),
+        ],
         _ => requested_from_env(),
     };
     let bundle = build_bundle(&requested);

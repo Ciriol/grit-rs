@@ -5,7 +5,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 use crate::model::{
-    is_date_name, validate_node_alias, validate_node_name, Graph, Node, NodeId, TreeSpec,
+    Graph, Node, NodeId, TreeSpec, is_date_name, validate_node_alias, validate_node_name,
 };
 use crate::store::{DateParentKinds, DateStat, NodeRow, Store, StoreError};
 use crate::t;
@@ -72,10 +72,10 @@ impl App {
     /// `XDG_CONFIG_HOME` is honored explicitly when set, on every platform
     /// (upstream issue #18: on macOS the Go configdir ignores it).
     pub fn default_path() -> PathBuf {
-        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-            if !xdg.is_empty() {
-                return PathBuf::from(xdg).join("grit").join("graph.db");
-            }
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME")
+            && !xdg.is_empty()
+        {
+            return PathBuf::from(xdg).join("grit").join("graph.db");
         }
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
@@ -217,10 +217,10 @@ impl App {
         }
         let id = self.resolve_id(selector)?;
         Self::validate_new_name(name)?;
-        if let Some(row) = self.store.get_node(id)? {
-            if is_date_name(&row.name) {
-                return Err(AppError::Forbidden(t!("err-date-rename")));
-            }
+        if let Some(row) = self.store.get_node(id)?
+            && is_date_name(&row.name)
+        {
+            return Err(AppError::Forbidden(t!("err-date-rename")));
         }
         Ok(self.store.rename_node(id, name)?)
     }
@@ -325,10 +325,10 @@ impl App {
     pub fn roots_with_ids(&self) -> Result<Vec<(NodeId, Graph)>, AppError> {
         let mut out = Vec::new();
         for row in self.store.get_roots()? {
-            if !is_date_name(&row.name) {
-                if let Some(g) = self.store.get_graph(row.id)? {
-                    out.push((row.id, g));
-                }
+            if !is_date_name(&row.name)
+                && let Some(g) = self.store.get_graph(row.id)?
+            {
+                out.push((row.id, g));
             }
         }
         Ok(out)
@@ -343,10 +343,10 @@ impl App {
     pub fn date_nodes(&self) -> Result<Vec<Graph>, AppError> {
         let mut out = Vec::new();
         for row in self.store.get_roots()? {
-            if is_date_name(&row.name) {
-                if let Some(g) = self.store.get_graph(row.id)? {
-                    out.push(g);
-                }
+            if is_date_name(&row.name)
+                && let Some(g) = self.store.get_graph(row.id)?
+            {
+                out.push(g);
             }
         }
         Ok(out)
@@ -642,9 +642,10 @@ mod tests2 {
         assert_eq!(g.get(t).unwrap().parents, vec![d]);
         // moving under own descendant is a cycle -> error
         let (sub, _) = a.add_child("sub", &t.to_string()).unwrap();
-        assert!(a
-            .move_node(&t.to_string(), &d.to_string(), &sub.to_string())
-            .is_err());
+        assert!(
+            a.move_node(&t.to_string(), &d.to_string(), &sub.to_string())
+                .is_err()
+        );
     }
 
     #[test]

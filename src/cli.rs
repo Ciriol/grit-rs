@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 
 use crate::app::{App, AppError, Resolved};
-use crate::model::{today, NodeId};
+use crate::model::{NodeId, today};
 use crate::t;
 use crate::text;
 use crate::tui::theme;

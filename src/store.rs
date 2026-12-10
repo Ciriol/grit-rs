@@ -7,9 +7,9 @@ use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use chrono::Local;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::model::{is_date_name, Graph, LinkError, Node, NodeId, TreeSpec};
+use crate::model::{Graph, LinkError, Node, NodeId, TreeSpec, is_date_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeRow {
@@ -118,10 +118,10 @@ fn node_to_row(n: &Node) -> NodeRow {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
         }
         let conn = Connection::open(path)?;
         Self::init_conn(conn, path.to_path_buf())
@@ -471,10 +471,10 @@ impl Store {
             Ok(0) => Err(StoreError::NodeNotFound(id)),
             Ok(_) => Ok(()),
             Err(e) => {
-                if let rusqlite::Error::SqliteFailure(ext, _) = &e {
-                    if ext.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE {
-                        return Err(StoreError::AliasExists);
-                    }
+                if let rusqlite::Error::SqliteFailure(ext, _) = &e
+                    && ext.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                {
+                    return Err(StoreError::AliasExists);
                 }
                 Err(e.into())
             }
@@ -525,10 +525,11 @@ impl Store {
         }
         // Auto-delete emptied date-node parents of the removed root.
         for &p in &g.get(id).unwrap().parents {
-            if let Some(pn) = g.get(p) {
-                if is_date_name(&pn.name) && pn.children.len() == 1 {
-                    tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
-                }
+            if let Some(pn) = g.get(p)
+                && is_date_name(&pn.name)
+                && pn.children.len() == 1
+            {
+                tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
             }
         }
         for (uid, val) in g.backprop(id) {
@@ -811,14 +812,12 @@ impl Store {
         }
         // backprop from the old origin as well (its status may change); if the
         // origin was a date node that got deleted, graph_c returns None
-        if !origin_is_date {
-            if let Some(mut g2) = Self::graph_c(&tx, origin)? {
-                for (uid, val) in g2.backprop(origin) {
-                    tx.execute(
-                        "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
-                        params![val, uid],
-                    )?;
-                }
+        if !origin_is_date && let Some(mut g2) = Self::graph_c(&tx, origin)? {
+            for (uid, val) in g2.backprop(origin) {
+                tx.execute(
+                    "UPDATE nodes SET node_completed = ?1 WHERE node_id = ?2",
+                    params![val, uid],
+                )?;
             }
         }
         tx.commit()?;

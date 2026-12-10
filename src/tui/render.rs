@@ -3,15 +3,15 @@
 use std::collections::HashMap;
 
 use chrono::{Datelike, Duration, NaiveDate};
+use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
 };
-use ratatui::Frame;
 
-use crate::model::{today, Status, DAY_START_OFFSET_HOURS};
+use crate::model::{DAY_START_OFFSET_HOURS, Status, today};
 use crate::store::DateStat;
 use crate::t;
 use crate::text;
@@ -116,7 +116,7 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
 
 fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let height = area.height.saturating_sub(2) as usize; // borders
-                                                         // keep selection visible
+    // keep selection visible
     if tui.selected < tui.scroll {
         tui.scroll = tui.selected;
     }
@@ -157,11 +157,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 spans.push(Span::styled(if *g { "│   " } else { "    " }, theme::dim()));
             }
             let branch = if row.multi_parent {
-                if row.is_last {
-                    "└·· "
-                } else {
-                    "├·· "
-                }
+                if row.is_last { "└·· " } else { "├·· " }
             } else if row.is_last {
                 "└── "
             } else {
@@ -319,34 +315,34 @@ fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(theme::SURFACE1()));
     let mut lines: Vec<Line> = Vec::new();
-    if let Some(id) = tui.selected_id() {
-        if let Some(n) = tui.graph.get(id) {
-            let _ = n;
-            for l in text::stat_lines(&tui.graph, id) {
-                lines.push(Line::from(Span::raw(l)));
-            }
-            let parents: Vec<String> = tui
-                .graph
-                .get(id)
-                .map(|n| n.parents.iter().map(|p| format!("({p})")).collect())
-                .unwrap_or_default();
-            let children: Vec<String> = tui
-                .graph
-                .get(id)
-                .map(|n| n.children.iter().map(|c| format!("({c})")).collect())
-                .unwrap_or_default();
-            if !parents.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    t!("tui-parents", "list" => parents.join(" ")),
-                    theme::dim(),
-                )));
-            }
-            if !children.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    t!("tui-children", "list" => children.join(" ")),
-                    theme::dim(),
-                )));
-            }
+    if let Some(id) = tui.selected_id()
+        && let Some(n) = tui.graph.get(id)
+    {
+        let _ = n;
+        for l in text::stat_lines(&tui.graph, id) {
+            lines.push(Line::from(Span::raw(l)));
+        }
+        let parents: Vec<String> = tui
+            .graph
+            .get(id)
+            .map(|n| n.parents.iter().map(|p| format!("({p})")).collect())
+            .unwrap_or_default();
+        let children: Vec<String> = tui
+            .graph
+            .get(id)
+            .map(|n| n.children.iter().map(|c| format!("({c})")).collect())
+            .unwrap_or_default();
+        if !parents.is_empty() {
+            lines.push(Line::from(Span::styled(
+                t!("tui-parents", "list" => parents.join(" ")),
+                theme::dim(),
+            )));
+        }
+        if !children.is_empty() {
+            lines.push(Line::from(Span::styled(
+                t!("tui-children", "list" => children.join(" ")),
+                theme::dim(),
+            )));
         }
     }
     frame.render_widget(
