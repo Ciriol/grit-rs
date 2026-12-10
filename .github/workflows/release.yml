@@ -227,11 +227,14 @@ jobs:
           mkdir -p packaging/bin
           tar -xf artifacts/*.zip -C packaging/bin --strip-components=1
           ls packaging/bin
+      - name: Install WiX v3 (plus préinstallé sur les runners récents)
+        shell: pwsh
+        run: choco install -y wixtoolset311
       - name: WiX v3 on PATH
         shell: pwsh
         run: |
           $wix = "C:\Program Files (x86)\WiX Toolset v3.11\bin"
-          if (-not (Test-Path $wix)) { Write-Error "WiX v3 introuvable"; exit 1 }
+          if (-not (Test-Path $wix)) { Write-Error "WiX v3 introuvable après choco"; exit 1 }
           echo "$wix" >> $env:GITHUB_PATH
           candle -?
       - name: candle + light (MSI)
