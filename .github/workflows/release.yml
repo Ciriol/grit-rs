@@ -166,9 +166,11 @@ jobs:
           mkdir -p packaging/bin
           tar xzf artifacts/grit-rs-*.tar.gz -C packaging/bin --strip-components=1
           chmod +x packaging/bin/grit-rs
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nfpm@2.49.1
+      - name: Install nfpm (binaire Go, pas un crate)
+        run: |
+          curl -sL -o /tmp/nfpm.tgz "https://github.com/goreleaser/nfpm/releases/download/v2.49.1/nfpm_2.49.1_Linux_x86_64.tar.gz"
+          sudo tar xzf /tmp/nfpm.tgz -C /usr/local/bin nfpm
+          nfpm --version
       - name: nfpm deb
         env:
           VERSION: ${{ env.VER }}
@@ -218,7 +220,7 @@ jobs:
           $wix = "C:\Program Files (x86)\WiX Toolset v3.11\bin"
           if (Test-Path $wix) { echo "$wix" >> $env:GITHUB_PATH }
       - name: cargo wix
-        run: cargo wix --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
+        run: cargo wix --package grit-rs --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-msi
