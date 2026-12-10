@@ -1,0 +1,56 @@
+name: build-target
+description: Build release + package + upload artifact pour une cible donnée
+
+inputs:
+  target:
+    description: "Triple Rust (ex. x86_64-apple-darwin)"
+    required: true
+  os:
+    description: "Runner GitHub (ex. macos-latest)"
+    required: true
+  tag:
+    description: "Tag releasé (checkout de ce ref, nom des archives)"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.tag }}
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ inputs.target }}
+    - name: Install cross C toolchain (aarch64-linux-gnu)
+      if: inputs.target == 'aarch64-unknown-linux-gnu'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc-aarch64-linux-gnu
+    - name: Build
+      run: cargo build --release --locked --target ${{ inputs.target }}
+      env:
+        CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+    - name: Package
+      shell: bash
+      run: |
+        set -euo pipefail
+        tag="${{ inputs.tag }}"
+        name="grit-rs-${tag}-${{ inputs.target }}"
+        mkdir -p "dist/${name}"
+        bin="target/${{ inputs.target }}/release/grit-rs"
+        [ -f "${bin}.exe" ] && bin="${bin}.exe"
+        cp "${bin}" "dist/${name}/"
+        cp README.md README.fr.md LICENSE "dist/${name}/"
+        cd dist
+        case "${{ inputs.os }}" in
+          windows-latest) tar -a -c -f "${name}.zip" "${name}" ;;
+          *) tar czf "${name}.tar.gz" "${name}" ;;
+        esac
+        ls -la .
+    - uses: actions/upload-artifact@v4
+      with:
+        name: pkg-${{ inputs.target }}
+        if-no-files-found: error
+        path: |
+          dist/grit-rs-*.tar.gz
+          dist/grit-rs-*.zip
