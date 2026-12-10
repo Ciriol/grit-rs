@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{Datelike, Duration, NaiveDate};
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
@@ -15,7 +15,7 @@ use crate::model::{today, Status, DAY_START_OFFSET_HOURS};
 use crate::store::DateStat;
 use crate::t;
 use crate::text;
-use crate::tui::state::{Focus, Mode, PalCmd, Tui};
+use crate::tui::state::{AgendaItem, Focus, Mode, PalCmd, Tui};
 use crate::tui::theme;
 
 pub fn draw(tui: &mut Tui, frame: &mut Frame) {
@@ -42,6 +42,7 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
         Mode::Input(st) => draw_input(tui, frame, st.prompt.clone(), &st.buf),
         Mode::Confirm(st) => draw_confirm(frame, &st.prompt),
         Mode::Help => draw_help(frame, area),
+        Mode::Settings { .. } => draw_settings(tui, frame, area),
         Mode::Dates { items, selected } => draw_dates(frame, area, items, *selected),
         Mode::Palette { query, selected } => draw_palette(frame, area, query, *selected),
         Mode::Normal | Mode::Graph { .. } => {}
@@ -54,8 +55,8 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     let mut left = vec![Span::styled(
         format!("{} grit-rs ", theme::ICON_LOGO),
         Style::default()
-            .fg(theme::BASE)
-            .bg(theme::MAUVE)
+            .fg(theme::BASE())
+            .bg(theme::MAUVE())
             .add_modifier(Modifier::BOLD),
     )];
     if let Some(n) = view_node {
@@ -81,18 +82,18 @@ fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     if let Some(f) = &tui.filter {
         right_spans.push(Span::styled(
             format!("{} ", t!("tui-filter", "f" => f)),
-            Style::default().fg(theme::MAUVE),
+            Style::default().fg(theme::MAUVE()),
         ));
     }
     if let Some(a) = &tui.armed {
         right_spans.push(Span::styled(
             format!("{a:?}"),
-            Style::default().fg(theme::MAUVE),
+            Style::default().fg(theme::MAUVE()),
         ));
     }
     right_spans.push(Span::styled(
         format!(" {} ", tui.focus.name()),
-        Style::default().fg(theme::BLUE),
+        Style::default().fg(theme::BLUE()),
     ));
     right_spans.push(Span::styled(
         t!(
@@ -142,7 +143,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             // separator before the undated root nodes
             let mut line = Line::from(Span::styled(t!("tui-undated-roots"), theme::dim()));
             if i == tui.selected {
-                line = line.style(Style::default().bg(theme::SURFACE0));
+                line = line.style(Style::default().bg(theme::SURFACE0()));
             }
             lines.push(line);
             continue;
@@ -177,7 +178,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             checkbox = "[*]".to_string();
         }
         let cb_style = if checkbox == "[*]" {
-            Style::default().fg(theme::BLUE)
+            Style::default().fg(theme::BLUE())
         } else {
             theme::status_style(st)
         };
@@ -197,7 +198,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         }
         let mut line = Line::from(spans);
         if i == tui.selected {
-            line = line.style(Style::default().bg(theme::SURFACE0));
+            line = line.style(Style::default().bg(theme::SURFACE0()));
         }
         lines.push(line);
     }
@@ -209,7 +210,7 @@ fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     };
     let block = pane_block(
         theme::ICON_TREE,
-        theme::GREEN,
+        theme::GREEN(),
         title,
         tui.focus == Focus::Tree,
     );
@@ -222,9 +223,9 @@ fn cell_style(tui: &Tui, c: &crate::graphviz::Cell, sel: Option<crate::model::No
     use crate::model::Status;
     let mut st = if c.border || c.text != ' ' {
         let fg = match c.node.map(|id| tui.graph.status(id)) {
-            Some(Status::Completed) => theme::GREEN,
-            Some(Status::InProgress) => theme::YELLOW,
-            _ => theme::INACTIVE,
+            Some(Status::Completed) => theme::GREEN(),
+            Some(Status::InProgress) => theme::YELLOW(),
+            _ => theme::INACTIVE(),
         };
         Style::default().fg(fg)
     } else {
@@ -239,7 +240,7 @@ fn cell_style(tui: &Tui, c: &crate::graphviz::Cell, sel: Option<crate::model::No
         st = st.add_modifier(Modifier::BOLD);
     }
     if c.node.is_some() && c.node == sel {
-        st = st.bg(theme::SURFACE0);
+        st = st.bg(theme::SURFACE0());
     }
     st
 }
@@ -258,7 +259,7 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     };
     let block = Block::default()
         .title(Line::from(vec![
-            icon_chip(theme::ICON_GRAPH, theme::MAUVE),
+            icon_chip(theme::ICON_GRAPH, theme::MAUVE()),
             Span::raw(format!(
                 " {}",
                 t!("tui-graph-title", "root" => tui.graph_root)
@@ -266,9 +267,10 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::BLUE));
+        .border_style(Style::default().fg(theme::BLUE()));
     let inner = block.inner(area);
     frame.render_widget(block, area);
+    tui.graph_area = inner;
 
     let sel_id = layout.boxes.get(sel).map(|b| b.id);
     let mut lines: Vec<Line> = Vec::new();
@@ -310,12 +312,12 @@ fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
 fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let block = Block::default()
         .title(Line::from(vec![
-            icon_chip(theme::ICON_STAT, theme::BLUE),
+            icon_chip(theme::ICON_STAT, theme::BLUE()),
             Span::raw(format!(" {}", t!("tui-stat-title"))),
         ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let mut lines: Vec<Line> = Vec::new();
     if let Some(id) = tui.selected_id() {
         if let Some(n) = tui.graph.get(id) {
@@ -358,7 +360,7 @@ fn icon_chip(icon: &str, accent: ratatui::style::Color) -> ratatui::text::Span<'
     Span::styled(
         format!(" {icon} "),
         Style::default()
-            .fg(theme::BASE)
+            .fg(theme::BASE())
             .bg(accent)
             .add_modifier(Modifier::BOLD),
     )
@@ -381,9 +383,9 @@ fn pane_block(
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(if focused {
-            Style::default().fg(theme::BLUE)
+            Style::default().fg(theme::BLUE())
         } else {
-            Style::default().fg(theme::SURFACE1)
+            Style::default().fg(theme::SURFACE1())
         })
 }
 
@@ -411,6 +413,11 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     for s in &stats {
         by_date.insert(s.date.clone(), s);
     }
+    let kinds = tui.cal_month_kinds();
+    let mut kinds_by_date: HashMap<String, &crate::store::DateParentKinds> = HashMap::new();
+    for k in &kinds {
+        kinds_by_date.insert(k.date.clone(), k);
+    }
     let anchor = Tui::month_anchor(cursor, week_monday);
     let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
     let title = t!(
@@ -420,7 +427,7 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     );
     let block = pane_block(
         theme::ICON_CALENDAR,
-        theme::CYAN,
+        theme::CYAN(),
         title,
         tui.focus == Focus::Calendar,
     );
@@ -457,126 +464,333 @@ fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         width: inner.width,
         height: inner.height.saturating_sub(1),
     };
-    let rows = Layout::vertical([Constraint::Ratio(1, 6); 6]).split(grid);
-    for week in 0..6usize {
+    // Chaque jour du mois courant est un carré de 3 lignes (bordures
+    // comprises) ; on affiche autant de semaines que la hauteur le permet,
+    // 6 max (un mois tient en 6 semaines).
+    let weeks = ((grid.height / 3) as usize).clamp(1, 6);
+    let row_constraints: Vec<Constraint> = (0..weeks).map(|_| Constraint::Length(3)).collect();
+    let rows = Layout::vertical(row_constraints).split(grid);
+    for week in 0..weeks {
         let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(rows[week]);
         for dow in 0..7usize {
             let d = anchor + Duration::days((week * 7 + dow) as i64);
             let cell = cols[dow];
             tui.cal_cells.push((cell, d));
             let in_month = d.month() == cursor.month() && d.year() == cursor.year();
-            let mut st = Style::default();
+            let mut num_st = Style::default();
             if !in_month {
-                st = st.fg(theme::OVERLAY);
+                num_st = num_st.fg(theme::OVERLAY());
             }
             if d == today_d {
-                st = st.fg(theme::CYAN).add_modifier(Modifier::BOLD);
+                num_st = num_st.fg(theme::CYAN()).add_modifier(Modifier::BOLD);
             }
             if d == cursor {
-                st = st.bg(theme::SURFACE0).add_modifier(Modifier::BOLD);
+                num_st = num_st.bg(theme::SURFACE0()).add_modifier(Modifier::BOLD);
             }
             let key = d.format("%Y-%m-%d").to_string();
-            let (second, second_st) = match by_date.get(&key) {
+            // Compteur : uniquement les tâches restantes (ouvertes).
+            let (counter, counter_st) = match by_date.get(&key) {
                 Some(s) if s.total > 0 => (
-                    format!("{}/{}", s.open, s.total),
+                    format!("{}", s.open),
                     if s.open > 0 {
-                        Style::default().fg(theme::YELLOW)
+                        Style::default().fg(theme::YELLOW())
                     } else {
-                        Style::default().fg(theme::GREEN)
+                        Style::default().fg(theme::GREEN())
                     },
                 ),
                 _ => (String::new(), Style::default()),
             };
-            let p = Paragraph::new(vec![
-                Line::from(Span::styled(format!("{:2}", d.day()), st)),
-                Line::from(Span::styled(
-                    second,
-                    if in_month { second_st } else { theme::dim() },
-                )),
-            ]);
-            frame.render_widget(p, cell);
+            let cnt_st = if in_month { counter_st } else { theme::dim() };
+            // Couleur du carré : racine(s) des parents des tâches du jour.
+            // Une seule sorte de racine -> couleur unie ; date + sans date ->
+            // split diagonal (deux couleurs).
+            let fill = match (by_date.get(&key), kinds_by_date.get(&key)) {
+                (Some(s), Some(k)) if s.total > 0 => {
+                    if k.date_root && k.undated_root {
+                        Some((theme::DATE_ROOT(), theme::UNDATED_ROOT()))
+                    } else if k.date_root {
+                        Some((theme::DATE_ROOT(), theme::DATE_ROOT()))
+                    } else if k.undated_root {
+                        Some((theme::UNDATED_ROOT(), theme::UNDATED_ROOT()))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if in_month && cell.width >= 3 && cell.height >= 3 {
+                let style = DayCellStyle {
+                    counter: &counter,
+                    num_st,
+                    cnt_st,
+                    is_cursor: d == cursor,
+                    is_today: d == today_d,
+                    fill,
+                };
+                draw_day_box(frame, cell, d, &style);
+            } else if !in_month && cell.height >= 3 {
+                // Jour hors mois : pas de cadre, numéro à gauche et compteur à
+                // droite sur la ligne du milieu, atténués (alignés sur les
+                // numéros des jours encadrés).
+                let mid = Rect {
+                    x: cell.x,
+                    y: cell.y + cell.height / 2,
+                    width: cell.width,
+                    height: 1,
+                };
+                let num = format!("{:2}", d.day());
+                let mut spans = vec![Span::styled(num.clone(), num_st)];
+                let cw = counter.chars().count();
+                if cw > 0 {
+                    let pad = (cell.width as usize).saturating_sub(num.chars().count() + cw);
+                    spans.push(Span::raw(" ".repeat(pad)));
+                    spans.push(Span::styled(counter, cnt_st));
+                }
+                frame.render_widget(Paragraph::new(Line::from(spans)), mid);
+            } else {
+                // Repli plat (petits terminaux) : numéro en haut à gauche,
+                // compteur en dessous.
+                let mut lines = vec![Line::from(Span::styled(format!("{:2}", d.day()), num_st))];
+                if cell.height >= 2 {
+                    lines.push(Line::from(Span::styled(counter, cnt_st)));
+                }
+                frame.render_widget(Paragraph::new(lines), cell);
+            }
         }
     }
 }
 
+/// Dessine un jour du mois courant sous forme de carré : bordure arrondie
+/// (CYAN pour aujourd'hui, BLUE pour le curseur, SURFACE1 sinon), numéro du
+/// jour en haut à gauche à l'intérieur du carré, compteur de tâches
+/// restantes centré au milieu. Le fond intérieur est rempli (SURFACE0) pour
+/// le curseur. Si `fill` est Some((c1, c2)), le carré est coloré de la
+/// couleur des racines parentes des tâches du jour : bordure et fond en c1
+/// si c1 == c2, sinon split diagonal (triangle haut-gauche en c1, triangle
+/// bas-droite en c2) ; le texte repasse en BASE pour rester lisible.
+/// Styles et contenu d'un jour du mois courant dans le calendrier.
+struct DayCellStyle<'a> {
+    counter: &'a str,
+    num_st: Style,
+    cnt_st: Style,
+    is_cursor: bool,
+    is_today: bool,
+    fill: Option<(Color, Color)>,
+}
+
+fn draw_day_box(frame: &mut Frame, cell: Rect, d: NaiveDate, style: &DayCellStyle) {
+    let DayCellStyle {
+        counter,
+        mut num_st,
+        mut cnt_st,
+        is_cursor,
+        is_today,
+        fill,
+    } = *style;
+    let border_st = if is_cursor {
+        Style::default().fg(theme::BLUE())
+    } else if is_today {
+        Style::default().fg(theme::CYAN())
+    } else {
+        Style::default().fg(theme::SURFACE1())
+    };
+    let day_box = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(match fill {
+            Some((c1, _)) => Style::default().fg(c1),
+            None => border_st,
+        });
+    let inner = day_box.inner(cell);
+    frame.render_widget(day_box, cell);
+    if let Some((c1, c2)) = fill {
+        // Colorie le carré cellule par cellule : triangle "haut-gauche"
+        // (x/w + y/h < 1) en c1, triangle "bas-droite" en c2. La bordure
+        // prend la couleur en fg, l'intérieur en bg.
+        let buf = frame.buffer_mut();
+        let w = cell.width.max(1) as f32;
+        let h = cell.height.max(1) as f32;
+        for y in cell.y..cell.y + cell.height {
+            for x in cell.x..cell.x + cell.width {
+                let tx = (x - cell.x) as f32 / (w - 1.0).max(1.0);
+                let ty = (y - cell.y) as f32 / (h - 1.0).max(1.0);
+                let color = if tx + ty < 1.0 { c1 } else { c2 };
+                let c = &mut buf[(x, y)];
+                let is_border = x == cell.x
+                    || x == cell.x + cell.width - 1
+                    || y == cell.y
+                    || y == cell.y + cell.height - 1;
+                if is_border {
+                    c.set_fg(color);
+                } else {
+                    c.set_bg(color);
+                }
+            }
+        }
+        // texte lisible sur fond coloré (fg BASE, sans aucun bg : celui du
+        // curseur poserait SURFACE0 par-dessus le remplissage)
+        num_st = Style::default()
+            .fg(theme::BASE())
+            .add_modifier(num_st.add_modifier);
+        cnt_st = Style::default()
+            .fg(theme::BASE())
+            .add_modifier(cnt_st.add_modifier);
+    }
+    let num = format!("{}", d.day());
+    let num_w = num.chars().count();
+    let iw = inner.width as usize;
+    let ih = inner.height as usize;
+    let cw = counter.chars().count();
+    let mut lines: Vec<Line> = Vec::new();
+    if ih == 1 {
+        // Une seule ligne intérieure : numéro à gauche, compteur centré
+        // au milieu du carré (collé au numéro s'il manque de place).
+        let mut spans = vec![Span::styled(num, num_st)];
+        if cw > 0 {
+            let start = ((iw.saturating_sub(cw)) / 2).max(num_w + 1);
+            if start + cw <= iw {
+                spans.push(Span::raw(" ".repeat(start - num_w)));
+                spans.push(Span::styled(counter.to_string(), cnt_st));
+            } else if num_w + cw <= iw {
+                spans.push(Span::styled(counter.to_string(), cnt_st));
+            }
+        }
+        lines.push(Line::from(spans));
+    } else {
+        // Numéro en haut à gauche, compteur centré verticalement.
+        lines.push(Line::from(Span::styled(num, num_st)));
+        let mid = ih / 2;
+        while lines.len() < mid {
+            lines.push(Line::default());
+        }
+        if cw > 0 {
+            let pad = (iw.saturating_sub(cw)) / 2;
+            let mut spans = vec![Span::raw(" ".repeat(pad))];
+            spans.push(Span::styled(counter.to_string(), cnt_st));
+            lines.push(Line::from(spans));
+        } else {
+            lines.push(Line::default());
+        }
+    }
+    let base = if is_cursor && fill.is_none() {
+        Style::default().bg(theme::SURFACE0())
+    } else {
+        Style::default()
+    };
+    frame.render_widget(Paragraph::new(lines).style(base), inner);
+}
+
 fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
-    let rows = tui.cal_agenda_rows();
+    let items = tui.agenda_items();
+    let date_count = items
+        .iter()
+        .filter(|it| matches!(it, AgendaItem::Date(_)))
+        .count();
     let title = t!(
         "tui-agenda-title",
-        "count" => rows.len(),
+        "count" => date_count,
         "date" => tui.cal_cursor.format("%Y-%m-%d").to_string()
     );
     let block = pane_block(
         theme::ICON_AGENDA,
-        theme::YELLOW,
+        theme::YELLOW(),
         title,
         tui.focus == Focus::Agenda,
     );
     let inner = block.inner(area);
     tui.agenda_cells.clear();
-    let items: Vec<ListItem> = rows
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            tui.agenda_cells.push((
-                Rect {
-                    x: inner.x,
-                    y: inner.y + i as u16,
-                    width: inner.width,
-                    height: 1,
-                },
-                i,
-            ));
-            let st = if r.open > 0 {
-                Style::default().fg(theme::YELLOW)
-            } else {
-                Style::default().fg(theme::GREEN)
-            };
-            // jour de la semaine (day-0 = lundi .. day-6 = dimanche)
-            let wd = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
-                .map(|d| d.weekday().num_days_from_monday())
-                .unwrap_or(0);
-            let dow = crate::i18n::t(&format!("day-{wd}"));
-            // étiquette relative vs aujourd'hui
-            let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
-            let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
-                Ok(d) if d == today_d => t!("tui-agenda-today"),
-                Ok(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
-                Ok(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
-                _ => String::new(),
-            };
-            // barre de progression ▰▱ sur 5 cellules
-            let done = r.total - r.open;
-            let filled = if r.total > 0 {
-                ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
-            } else {
-                0
-            };
-            let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
-            let date_st = if r.date == today() {
-                Style::default()
-                    .fg(theme::CYAN)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default().add_modifier(Modifier::BOLD)
-            };
-            ListItem::new(Line::from(vec![
-                Span::styled(format!("{dow} "), theme::dim()),
-                Span::styled(format!("{} ", r.date), date_st),
-                Span::styled(
-                    if rel.is_empty() {
-                        String::new()
-                    } else {
-                        format!("({rel}) ")
-                    },
-                    Style::default().fg(theme::MAUVE),
-                ),
-                Span::styled(bar, st),
-                Span::styled(format!(" {}/{}", r.open, r.total), st),
-            ]))
-        })
-        .collect();
-    if rows.is_empty() {
+    let mut list_items: Vec<ListItem> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        tui.agenda_cells.push((
+            Rect {
+                x: inner.x,
+                y: inner.y + i as u16,
+                width: inner.width,
+                height: 1,
+            },
+            i,
+        ));
+        match item {
+            AgendaItem::Separator => {
+                list_items.push(ListItem::new(Line::from(Span::styled(
+                    t!("tui-undated-roots"),
+                    theme::dim(),
+                ))));
+            }
+            AgendaItem::Root(r) => {
+                let st = if r.open > 0 {
+                    Style::default().fg(theme::YELLOW())
+                } else {
+                    Style::default().fg(theme::GREEN())
+                };
+                let done = r.total - r.open;
+                let filled = if r.total > 0 {
+                    ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
+                } else {
+                    0
+                };
+                let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
+                list_items.push(ListItem::new(Line::from(vec![
+                    Span::styled(
+                        format!("{} ", r.name),
+                        Style::default()
+                            .fg(theme::UNDATED_ROOT())
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!("({}) ", r.id), theme::dim()),
+                    Span::styled(bar, st),
+                    Span::styled(format!(" {}/{}", r.open, r.total), st),
+                ])));
+            }
+            AgendaItem::Date(r) => {
+                let st = if r.open > 0 {
+                    Style::default().fg(theme::YELLOW())
+                } else {
+                    Style::default().fg(theme::GREEN())
+                };
+                // jour de la semaine (day-0 = lundi .. day-6 = dimanche)
+                let wd = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
+                    .map(|d| d.weekday().num_days_from_monday())
+                    .unwrap_or(0);
+                let dow = crate::i18n::t(&format!("day-{wd}"));
+                // étiquette relative vs aujourd'hui
+                let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+                let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
+                    Ok(d) if d == today_d => t!("tui-agenda-today"),
+                    Ok(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
+                    Ok(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
+                    _ => String::new(),
+                };
+                // barre de progression ▰▱ sur 5 cellules
+                let done = r.total - r.open;
+                let filled = if r.total > 0 {
+                    ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
+                } else {
+                    0
+                };
+                let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
+                // les racines dates prennent la couleur dédiée (gras conservé)
+                let date_st = Style::default()
+                    .fg(theme::DATE_ROOT())
+                    .add_modifier(Modifier::BOLD);
+                list_items.push(ListItem::new(Line::from(vec![
+                    Span::styled(format!("{dow} "), theme::dim()),
+                    Span::styled(format!("{} ", r.date), date_st),
+                    Span::styled(
+                        if rel.is_empty() {
+                            String::new()
+                        } else {
+                            format!("({rel}) ")
+                        },
+                        Style::default().fg(theme::MAUVE()),
+                    ),
+                    Span::styled(bar, st),
+                    Span::styled(format!(" {}/{}", r.open, r.total), st),
+                ])));
+            }
+        }
+    }
+    if items.is_empty() {
         let p = Paragraph::new(Line::from(Span::styled(
             t!("tui-agenda-empty"),
             theme::dim(),
@@ -585,15 +799,15 @@ fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         frame.render_widget(p, area);
         return;
     }
-    let list = List::new(items)
+    let list = List::new(list_items)
         .block(block)
         .highlight_symbol("> ")
         .highlight_style(
             Style::default()
-                .bg(theme::SURFACE0)
+                .bg(theme::SURFACE0())
                 .add_modifier(Modifier::BOLD),
         );
-    let sel = tui.agenda_sel.min(rows.len() - 1);
+    let sel = tui.agenda_sel.min(items.len() - 1);
     let mut state = ListState::default().with_selected(Some(sel));
     frame.render_stateful_widget(list, area, &mut state);
 }
@@ -604,9 +818,9 @@ fn draw_footer(tui: &Tui, frame: &mut Frame, area: Rect) {
         msg_line = Line::from(Span::styled(
             m.text.clone(),
             if m.error {
-                Style::default().fg(theme::RED)
+                Style::default().fg(theme::RED())
             } else {
-                Style::default().fg(theme::GREEN)
+                Style::default().fg(theme::GREEN())
             },
         ));
     }
@@ -642,7 +856,7 @@ fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str) {
         .title(format!(" {prompt} "))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let p = Paragraph::new(Line::from(Span::raw(buf.to_string()))).block(block);
     frame.render_widget(p, area);
     let x = area.x + 1 + buf.chars().count() as u16;
@@ -661,13 +875,56 @@ fn draw_confirm(frame: &mut Frame, prompt: &str) {
         ))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let p = Paragraph::new(Line::from(vec![
         Span::raw(format!("{prompt}\n\n")),
-        Span::styled(t!("tui-confirm-yn"), Style::default().fg(theme::YELLOW)),
+        Span::styled(t!("tui-confirm-yn"), Style::default().fg(theme::YELLOW())),
     ]))
     .block(block);
     frame.render_widget(p, area);
+}
+
+/// Settings overlay (key `S` / `:settings`): one row per setting, the
+/// selected row is highlighted; Enter/space/←/→ activates (cycles, toggles
+/// or runs the action), Esc/q/S closes.
+fn draw_settings(tui: &mut Tui, frame: &mut Frame, area: Rect) {
+    let rect = centered_rect(72, 62, area);
+    frame.render_widget(Clear, rect);
+    let block = Block::default()
+        .title(Line::from(vec![
+            icon_chip(theme::ICON_SETTINGS, theme::BLUE()),
+            Span::raw(format!(" {}", t!("tui-settings-title"))),
+        ]))
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(theme::SURFACE1()));
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+    let sel = match tui.mode {
+        Mode::Settings { sel } => sel,
+        _ => 0,
+    };
+    let rows = tui.settings_rows();
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, r) in rows.iter().enumerate() {
+        let mut line = Line::from(vec![
+            Span::styled(
+                format!("{}: ", r.label),
+                Style::default().add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(r.value.clone(), Style::default().fg(theme::CYAN())),
+        ]);
+        if i == sel {
+            line = line.style(Style::default().bg(theme::SURFACE0()));
+        }
+        lines.push(line);
+    }
+    lines.push(Line::default());
+    lines.push(Line::from(Span::styled(
+        t!("tui-settings-hint"),
+        theme::dim(),
+    )));
+    frame.render_widget(Paragraph::new(lines), inner);
 }
 
 fn draw_help(frame: &mut Frame, area: Rect) {
@@ -675,12 +932,12 @@ fn draw_help(frame: &mut Frame, area: Rect) {
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .title(Line::from(vec![
-            icon_chip(theme::ICON_HELP, theme::MAUVE),
+            icon_chip(theme::ICON_HELP, theme::MAUVE()),
             Span::raw(format!(" {}", t!("tui-help-title"))),
         ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
 
@@ -727,6 +984,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
             &[
                 ("h/←, l/→/Enter", "tui-help-view-fold"),
                 ("w", "tui-help-view-graph"),
+                ("w puis c/f/L/u/m", "tui-help-graph-keys"),
                 ("t / T / ,/.", "tui-help-view-dates"),
                 ("v", "tui-help-view-node"),
                 ("s", "tui-help-view-stat"),
@@ -749,6 +1007,8 @@ fn draw_help(frame: &mut Frame, area: Rect) {
             "tui-help-sec-misc",
             &[
                 (":", "tui-help-misc-palette"),
+                ("p", "tui-help-misc-theme"),
+                ("S", "tui-help-misc-settings"),
                 ("R", "tui-help-misc-reload"),
                 ("?", "tui-help-misc-help"),
                 ("Esc", "tui-help-misc-cancel"),
@@ -763,7 +1023,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
             lines.push(Line::from(Span::styled(
                 format!(" {}", crate::i18n::t(title_key)),
                 Style::default()
-                    .fg(theme::MAUVE)
+                    .fg(theme::MAUVE())
                     .add_modifier(Modifier::BOLD),
             )));
             for (keys, desc_key) in *rows {
@@ -771,7 +1031,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
                     Span::styled(
                         format!("  {:<key_w$}", keys),
                         Style::default()
-                            .fg(theme::BLUE)
+                            .fg(theme::BLUE())
                             .add_modifier(Modifier::BOLD),
                     ),
                     Span::raw(crate::i18n::t(desc_key)),
@@ -806,16 +1066,16 @@ fn draw_dates(frame: &mut Frame, area: Rect, items: &[String], selected: usize) 
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .title(Line::from(vec![
-            icon_chip(theme::ICON_CALENDAR, theme::CYAN),
+            icon_chip(theme::ICON_CALENDAR, theme::CYAN()),
             Span::raw(format!(" {}", t!("tui-dates-title"))),
         ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let list_items: Vec<ListItem> = items.iter().map(|i| ListItem::new(i.clone())).collect();
     let list = List::new(list_items).block(block).highlight_style(
         Style::default()
-            .bg(theme::SURFACE0)
+            .bg(theme::SURFACE0())
             .add_modifier(Modifier::BOLD),
     );
     let mut state =
@@ -834,7 +1094,7 @@ fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
         ))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(theme::SURFACE1));
+        .border_style(Style::default().fg(theme::SURFACE1()));
     let filtered: Vec<PalCmd> = PalCmd::all()
         .iter()
         .copied()
@@ -845,13 +1105,13 @@ fn draw_palette(frame: &mut Frame, area: Rect, query: &str, selected: usize) {
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
             format!(":{query}"),
-            Style::default().fg(theme::CYAN),
+            Style::default().fg(theme::CYAN()),
         ))),
         chunks[0],
     );
     let list = List::new(items).block(block).highlight_style(
         Style::default()
-            .bg(theme::SURFACE0)
+            .bg(theme::SURFACE0())
             .add_modifier(Modifier::BOLD),
     );
     let mut state =

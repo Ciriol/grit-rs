@@ -105,3 +105,8 @@ class node_i18n,node_locale_files toneIndigo
 Regenerate the README screenshot: `cargo run --example screenshot` then
 `rsvg-convert -w 1320 -o assets/tui-dashboard.png assets/tui-dashboard.svg`
 (or dump a live frame as ANSI text: `grit-rs dump-frame`).
+
+## Releasing
+
+Versioning (strict semver) and the release procedure are documented in
+[RELEASING.md](../RELEASING.md).

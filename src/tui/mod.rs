@@ -22,9 +22,17 @@ use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
 
-pub fn run(db: &Path) -> anyhow::Result<()> {
+pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
     let app = App::open(db)?;
+    // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
+    // dans main). La meta n'est appliquée que sans override explicite.
+    if lang_override.is_none() {
+        if let Some(l) = app.meta_get("lang").ok().flatten() {
+            crate::i18n::init(Some(&l));
+        }
+    }
     let mut tui = Tui::new(app, today());
+    tui.lang_explicit = lang_override.map(str::to_string);
     tui.info(t!("tui-welcome"));
 
     ratatui::init();
@@ -42,6 +50,7 @@ pub fn run(db: &Path) -> anyhow::Result<()> {
 pub fn dump_frame_ansi() -> String {
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+    theme::init(std::env::var("GRIT_THEME").ok().as_deref(), None);
     let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db).expect("demo db");
@@ -84,6 +93,7 @@ fn event_loop(
     tui: &mut Tui,
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
 ) -> anyhow::Result<()> {
+    let mut last_mouse: Option<(u16, u16)> = None;
     loop {
         terminal.draw(|f| render::draw(tui, f))?;
         if !poll(Duration::from_millis(500))? {
@@ -96,9 +106,18 @@ fn event_loop(
                 }
             }
             Event::Mouse(me) => {
-                if matches!(me.kind, MouseEventKind::Down(MouseButton::Left)) {
-                    tui.handle_click(me.column, me.row);
+                match me.kind {
+                    MouseEventKind::Down(MouseButton::Left) => {
+                        tui.handle_click(me.column, me.row);
+                    }
+                    MouseEventKind::Drag(MouseButton::Left) => {
+                        if let Some((px, py)) = last_mouse {
+                            tui.handle_drag(me.column, me.row, px, py);
+                        }
+                    }
+                    _ => {}
                 }
+                last_mouse = Some((me.column, me.row));
             }
             Event::Resize(..) => {}
             _ => {}
@@ -147,6 +166,36 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
         }
         Mode::Help => {
             tui.mode = Mode::Normal;
+            false
+        }
+        Mode::Settings { .. } => {
+            let mut sel = match &tui.mode {
+                Mode::Settings { sel } => *sel,
+                _ => unreachable!(),
+            };
+            let n = tui.settings_rows().len().max(1);
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('S') => {
+                    tui.mode = Mode::Normal;
+                }
+                KeyCode::Char('j') | KeyCode::Down => sel = (sel + 1).min(n - 1),
+                KeyCode::Char('k') | KeyCode::Up => sel = sel.saturating_sub(1),
+                KeyCode::Enter
+                | KeyCode::Char(' ')
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Char('h')
+                | KeyCode::Char('l') => {
+                    let kind = tui.settings_rows().get(sel).map(|r| r.kind);
+                    if let Some(kind) = kind {
+                        tui.activate_setting(kind);
+                    }
+                }
+                _ => {}
+            }
+            if matches!(tui.mode, Mode::Settings { .. }) {
+                tui.mode = Mode::Settings { sel };
+            }
             false
         }
         Mode::Dates { .. } => {
@@ -264,10 +313,78 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                         .graph_layout
                         .as_ref()
                         .and_then(|l| l.boxes.get(sel).map(|b| b.id));
-                    tui.mode = Mode::Normal;
-                    if let Some(id) = id {
-                        tui.set_view(&id.to_string());
+                    if tui.armed.is_some() {
+                        // action armée (L/u/m) : la cible est le nœud sélectionné
+                        if let Some(id) = id {
+                            tui.perform_armed_on_target(&id.to_string());
+                            tui.refresh_graph();
+                            sel = sel.min(n_boxes.saturating_sub(1));
+                        }
+                    } else {
+                        tui.mode = Mode::Normal;
+                        if let Some(id) = id {
+                            tui.set_view(&id.to_string());
+                        }
                     }
+                }
+                KeyCode::Char('L') => {
+                    if let Some(id) = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id))
+                    {
+                        tui.arm(Armed::Link(id));
+                    }
+                }
+                KeyCode::Char('u') => {
+                    if let Some(id) = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id))
+                    {
+                        tui.arm(Armed::Unlink(id));
+                    }
+                }
+                KeyCode::Char('m') => {
+                    if let Some(id) = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id))
+                    {
+                        let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                        tui.arm(Armed::Move { node: id, origin });
+                    }
+                }
+                KeyCode::Char('c') => {
+                    // replier / déplier le sous-arbre du nœud sélectionné
+                    if let Some(id) = tui
+                        .graph_layout
+                        .as_ref()
+                        .and_then(|l| l.boxes.get(sel).map(|b| b.id))
+                    {
+                        if !tui.graph_collapsed.remove(&id) {
+                            tui.graph_collapsed.insert(id);
+                        }
+                        tui.refresh_graph();
+                        let n = tui
+                            .graph_layout
+                            .as_ref()
+                            .map(|l| l.boxes.len())
+                            .unwrap_or(1)
+                            .max(1);
+                        sel = sel.min(n - 1);
+                    }
+                }
+                KeyCode::Char('f') => {
+                    tui.graph_filter_open = !tui.graph_filter_open;
+                    tui.refresh_graph();
+                    let n = tui
+                        .graph_layout
+                        .as_ref()
+                        .map(|l| l.boxes.len())
+                        .unwrap_or(1)
+                        .max(1);
+                    sel = sel.min(n - 1);
                 }
                 KeyCode::Char(' ') | KeyCode::Char('x') => {
                     let id = tui
@@ -385,6 +502,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         PalCmd::GraphView => tui.enter_graph(),
         PalCmd::Calendar => tui.focus = Focus::Calendar,
         PalCmd::AgendaFocus => tui.focus = Focus::Agenda,
+        PalCmd::Theme => tui.theme_cycle(),
         PalCmd::Delete => {
             if let Some(id) = tui.selected_id() {
                 tui.mode = Mode::Confirm(ConfirmState {
@@ -434,6 +552,7 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
             tui.info(t!("tui-reloaded"));
         }
         PalCmd::Help => tui.mode = Mode::Help,
+        PalCmd::Settings => tui.mode = Mode::Settings { sel: 0 },
         PalCmd::Quit => return true,
     }
     false
@@ -445,6 +564,7 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
     match key.code {
         KeyCode::Char('q') => return true,
         KeyCode::Char('?') => tui.mode = Mode::Help,
+        KeyCode::Char('p') => tui.theme_cycle(),
         KeyCode::Char(':') => {
             tui.mode = Mode::Palette {
                 query: String::new(),
@@ -594,6 +714,7 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
             })
         }
         KeyCode::Char('s') => tui.show_stat = !tui.show_stat,
+        KeyCode::Char('S') => tui.mode = Mode::Settings { sel: 0 },
         KeyCode::Char('t') => {
             let items = tui.date_list();
             let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);
@@ -645,6 +766,7 @@ mod tests {
     use super::*;
     use crate::app::App;
     use ratatui::backend::TestBackend;
+    use ratatui::layout::Rect;
     use state::InputAction;
 
     fn tui_with_data() -> Tui {
@@ -1047,8 +1169,8 @@ mod tests {
             "attendu de nombreuses cellules en Color::Rgb, vu {rgb_cells}"
         );
         // le logo " grit-rs " de l'en-tête est un badge MAUVE (fond plein)
-        assert_eq!(buf[(2, 0)].bg, theme::MAUVE);
-        assert_eq!(buf[(2, 0)].fg, theme::BASE);
+        assert_eq!(buf[(2, 0)].bg, theme::MAUVE());
+        assert_eq!(buf[(2, 0)].fg, theme::BASE());
     }
 
     #[test]
@@ -1445,6 +1567,36 @@ mod tests {
     }
 
     #[test]
+    fn theme_cycle_key_persists_and_recolors() {
+        use chrono::NaiveDate;
+        crate::i18n::init(Some("en"));
+        let _ = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d");
+        let mut tui = tui_with_data();
+        assert_eq!(theme::current_name(), "mocha"); // défaut (pas de meta, pas d'env)
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let before = terminal.backend().buffer()[(2, 0)].bg; // badge logo = MAUVE
+                                                             // touche p : cycle vers le thème suivant + persistance meta
+        handle_key(&mut tui, key('p'));
+        assert_eq!(theme::current_name(), "tokyo-night");
+        assert_eq!(
+            tui.app.meta_get("theme").unwrap().as_deref(),
+            Some("tokyo-night")
+        );
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let after = terminal.backend().buffer()[(2, 0)].bg;
+        assert_ne!(before, after, "le badge logo doit changer de couleur");
+        // la palette contient la commande theme avec le nom courant
+        let labels: Vec<String> = state::PalCmd::all().iter().map(|c| c.label()).collect();
+        assert!(
+            labels.iter().any(|l| l.contains("tokyo-night")),
+            "{labels:?}"
+        );
+        theme::set_current(theme::DEFAULT_THEME);
+    }
+
+    #[test]
     fn dashboard_renders_in_english() {
         crate::i18n::init(Some("en"));
         let mut tui = tui_with_data(); // view = 2020-11-10
@@ -1466,5 +1618,313 @@ mod tests {
         assert!(content.contains("Navigation"), "{content}");
         assert!(content.contains("check / uncheck"), "{content}");
         let _ = r;
+    }
+
+    #[test]
+    fn calendar_days_are_boxed() {
+        use chrono::NaiveDate;
+        crate::i18n::init(Some("fr"));
+        let mut tui = tui_with_data(); // curseur = 2020-11-10
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let d = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
+        let (cell, cd) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
+        assert_eq!(*cd, d);
+        assert_eq!(cell.height, 3, "carré de 3 lignes");
+        // jour avec tâches : bordure en DATE_ROOT (couleur de la racine date),
+        // coin arrondi
+        assert_eq!(buf[(cell.x, cell.y)].symbol(), "╭");
+        assert_eq!(buf[(cell.x, cell.y)].fg, theme::DATE_ROOT());
+        // numéro en haut à gauche à l'intérieur, fond = couleur de remplissage
+        let tl = buf[(cell.x + 1, cell.y + 1)].clone();
+        assert!(
+            tl.symbol().starts_with('1'),
+            "numéro 10 attendu, vu {:?}",
+            tl.symbol()
+        );
+        assert_eq!(tl.bg, theme::DATE_ROOT());
+        assert_eq!(tl.fg, theme::BASE()); // texte lisible sur fond coloré
+                                          // compteur au milieu du carré : tâches restantes seules ("5", pas "5/5")
+        let mid_line: String = (cell.x..cell.x + cell.width)
+            .map(|x| buf[(x, cell.y + 1)].symbol().to_string())
+            .collect();
+        assert!(mid_line.contains('5'), "{mid_line}");
+        assert!(!mid_line.contains('/'), "{mid_line}");
+        // jour du mois sans tâche : cadre neutre SURFACE1
+        let d2 = NaiveDate::parse_from_str("2020-11-11", "%Y-%m-%d").unwrap();
+        let (cell2, _) = tui.cal_cells.iter().find(|(_, x)| *x == d2).unwrap();
+        assert_eq!(buf[(cell2.x, cell2.y)].symbol(), "╭");
+        assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1());
+        // jour hors mois (2020-10-26) : pas de cadre, numéro atténué au milieu
+        let d3 = NaiveDate::parse_from_str("2020-10-26", "%Y-%m-%d").unwrap();
+        let (cell3, _) = tui.cal_cells.iter().find(|(_, x)| *x == d3).unwrap();
+        assert_ne!(buf[(cell3.x, cell3.y)].symbol(), "╭");
+        let mid = buf[(cell3.x, cell3.y + 1)].clone();
+        assert!(
+            mid.symbol().starts_with('2'),
+            "numéro 26 attendu, vu {:?}",
+            mid.symbol()
+        );
+        assert_eq!(mid.fg, theme::OVERLAY());
+        // aujourd'hui : bordure du carré en CYAN (curseur déplacé ailleurs)
+        let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+        tui.cal_cursor = today_d + chrono::Duration::days(1);
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
+        assert_eq!(buf[(cellt.x, cellt.y)].symbol(), "╭");
+        assert_eq!(buf[(cellt.x, cellt.y)].fg, theme::CYAN());
+    }
+
+    #[test]
+    fn calendar_day_cell_split_diagonal_on_cross_link() {
+        use chrono::NaiveDate;
+        crate::i18n::init(Some("fr"));
+        let app = App::open_in_memory().unwrap();
+        let (a, _) = app.add_child("task a", "2020-11-10").unwrap();
+        let p = app.add_root("proj").unwrap();
+        app.link(&p.to_string(), &a.to_string()).unwrap(); // cross-link
+        let mut tui = Tui::new(app, "2020-11-10".to_string());
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let d = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
+        let (cell, _) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
+        // split diagonal : coin haut-gauche en DATE_ROOT, coin bas-droit en
+        // UNDATED_ROOT (bordure en fg)
+        assert_eq!(buf[(cell.x, cell.y)].fg, theme::DATE_ROOT());
+        assert_eq!(
+            buf[(cell.x + cell.width - 1, cell.y + cell.height - 1)].fg,
+            theme::UNDATED_ROOT()
+        );
+        // intérieur rempli en bg (une des deux couleurs)
+        let inner_bg = buf[(cell.x + 1, cell.y + 1)].bg;
+        assert!(
+            inner_bg == theme::DATE_ROOT() || inner_bg == theme::UNDATED_ROOT(),
+            "bg inattendu: {inner_bg:?}"
+        );
+    }
+
+    #[test]
+    fn agenda_pane_lists_undated_roots_with_color() {
+        crate::i18n::init(Some("fr"));
+        let mut tui = tui_with_data();
+        let p = tui.app.add_root("proj").unwrap();
+        let (_c, _) = tui.app.add_child("task1", &p.to_string()).unwrap();
+        tui.reload();
+        let items = tui.agenda_items();
+        assert!(items
+            .iter()
+            .any(|it| matches!(it, state::AgendaItem::Separator)));
+        assert!(items.iter().any(
+            |it| matches!(it, state::AgendaItem::Root(r) if r.id == p && r.total == 1 && r.open == 1)
+        ));
+        // Enter on the undated root row opens its tree
+        let root_idx = items
+            .iter()
+            .position(|it| matches!(it, state::AgendaItem::Root(r) if r.id == p))
+            .unwrap();
+        tui.agenda_sel = root_idx;
+        tui.cal_agenda_open();
+        assert_eq!(tui.view, p.to_string());
+        // rendu : séparateur + nom de la racine, date en DATE_ROOT
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("racines sans date"), "{content}");
+        assert!(content.contains("proj"), "{content}");
+        let buf = terminal.backend().buffer();
+        let mut saw_date_root = false;
+        let mut saw_undated_root = false;
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                let c = &buf[(x, y)];
+                if c.fg == theme::DATE_ROOT() {
+                    saw_date_root = true;
+                }
+                if c.fg == theme::UNDATED_ROOT() {
+                    saw_undated_root = true;
+                }
+            }
+        }
+        assert!(saw_date_root, "couleur DATE_ROOT absente du rendu");
+        assert!(saw_undated_root, "couleur UNDATED_ROOT absente du rendu");
+    }
+    #[test]
+    fn settings_view_theme_lang_toggles_persist() {
+        crate::i18n::init(Some("en"));
+        let mut tui = tui_with_data();
+        // S opens the settings overlay
+        handle_key(&mut tui, key('S'));
+        assert!(matches!(tui.mode, Mode::Settings { sel: 0 }));
+        let rows = tui.settings_rows();
+        assert_eq!(rows.len(), 8);
+        // the overlay renders with its title and rows
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains("Settings"), "{content}");
+        assert!(content.contains("Database file"), "{content}");
+        // row 0 = theme: Enter cycles and persists meta `theme`
+        let before = theme::current_name().to_string();
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_ne!(theme::current_name(), before);
+        assert_eq!(
+            tui.app.meta_get("theme").unwrap().as_deref(),
+            Some(theme::current_name())
+        );
+        theme::set_current(theme::DEFAULT_THEME);
+        // row 1 = lang: Enter switches en -> fr, persists meta `lang`, hot re-init
+        handle_key(&mut tui, key('j'));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(crate::i18n::current_locale(), "fr");
+        assert_eq!(tui.app.meta_get("lang").unwrap().as_deref(), Some("fr"));
+        crate::i18n::init(Some("en"));
+        // toggles persist: week start (row 4), hide completed (5), sort (6), pane (7)
+        let mut cur = 1usize; // sel is on the lang row after the previous step
+        for (row, key_meta, expect) in [
+            (4usize, "week_start", "sunday"),
+            (5, "hide_completed", "1"),
+            (6, "sort_mode", "id"),
+            (7, "show_stat", "1"),
+        ] {
+            for _ in cur..row {
+                handle_key(&mut tui, key('j'));
+            }
+            cur = row;
+            handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert_eq!(
+                tui.app.meta_get(key_meta).unwrap().as_deref(),
+                Some(expect),
+                "meta {key_meta}"
+            );
+        }
+        assert!(!tui.week_monday);
+        assert!(tui.hide_completed);
+        assert_eq!(tui.sort_mode, crate::text::SortMode::Id);
+        assert!(tui.show_stat);
+        // Esc closes the overlay
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // persisted settings are reloaded by Tui::new
+        let tui2 = Tui::new(tui.app, "2020-11-10".to_string());
+        assert!(!tui2.week_monday);
+        assert!(tui2.hide_completed);
+        assert_eq!(tui2.sort_mode, crate::text::SortMode::Id);
+        assert!(tui2.show_stat);
+    }
+
+    #[test]
+    fn settings_view_backup_writes_bak_file() {
+        crate::i18n::init(Some("en"));
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("graph.db");
+        let app = App::open(&db_path).unwrap();
+        app.add_child("task", "2020-11-10").unwrap();
+        let mut tui = Tui::new(app, "2020-11-10".to_string());
+        tui.mode = Mode::Settings { sel: 3 }; // backup row
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let bak = dir.path().join("graph.db.bak");
+        assert!(bak.exists(), "backup file missing");
+        // the backup is a valid, openable database with the task in it
+        let app2 = App::open(&bak).unwrap();
+        assert!(app2.get_graph("2020-11-10").unwrap().is_some());
+        assert!(tui.message.as_ref().map(|m| !m.error).unwrap_or(false));
+    }
+
+    #[test]
+    fn graph_view_mouse_collapse_filter_and_armed_link() {
+        let mut tui = tui_with_data();
+        tui.selected = 0; // date root
+        handle_key(&mut tui, key('w'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        let n_all = tui.graph_layout.as_ref().unwrap().boxes.len();
+        // simulate the rendered area for hit-testing
+        tui.graph_area = Rect::new(1, 1, 100, 30);
+        let (gpos, gx, gy, gid) = {
+            let lay = tui.graph_layout.as_ref().unwrap();
+            let pos = lay
+                .boxes
+                .iter()
+                .position(|b| tui.graph.get(b.id).unwrap().name == "Get groceries")
+                .unwrap();
+            let b = &lay.boxes[pos];
+            (pos, b.x, b.y, b.id)
+        };
+        tui.handle_click(1 + gx as u16 + 1, 1 + gy as u16 + 1);
+        assert!(matches!(&tui.mode, Mode::Graph { sel, .. } if *sel == gpos));
+        // c collapses the subtree: Bread/Milk disappear from the layout
+        handle_key(&mut tui, key('c'));
+        assert!(tui.graph_collapsed.contains(&gid));
+        let n_collapsed = tui.graph_layout.as_ref().unwrap().boxes.len();
+        assert!(n_collapsed < n_all, "{n_collapsed} vs {n_all}");
+        // c again expands (re-locate the node by id: indexes shift after re-layout)
+        let gpos2 = tui
+            .graph_layout
+            .as_ref()
+            .unwrap()
+            .boxes
+            .iter()
+            .position(|b| b.id == gid)
+            .unwrap();
+        if let Mode::Graph { sel, .. } = &mut tui.mode {
+            *sel = gpos2;
+        }
+        handle_key(&mut tui, key('c'));
+        assert_eq!(tui.graph_layout.as_ref().unwrap().boxes.len(), n_all);
+        // drag pans the view
+        handle_key(&mut tui, key('w')); // no-op safety (already in graph? w exits!)
+                                        // note: 'w' exits graph mode; re-enter
+        assert!(matches!(tui.mode, Mode::Normal));
+        handle_key(&mut tui, key('w'));
+        tui.graph_area = Rect::new(1, 1, 100, 30);
+        tui.handle_drag(10, 10, 4, 4);
+        assert!(
+            matches!(&tui.mode, Mode::Graph { scroll_x, scroll_y, .. } if *scroll_x == 6 && *scroll_y == 6)
+        );
+        // f filters out completed tasks: check one task first
+        let lay = tui.graph_layout.as_ref().unwrap().clone();
+        let milk = lay
+            .boxes
+            .iter()
+            .find(|b| tui.graph.get(b.id).unwrap().name == "Milk")
+            .unwrap()
+            .id;
+        tui.app.check(&milk.to_string()).unwrap();
+        tui.reload();
+        tui.refresh_graph();
+        handle_key(&mut tui, key('f'));
+        assert!(tui.graph_filter_open);
+        let ids: Vec<crate::model::NodeId> = tui
+            .graph_layout
+            .as_ref()
+            .unwrap()
+            .boxes
+            .iter()
+            .map(|b| b.id)
+            .collect();
+        assert!(!ids.contains(&milk), "completed task still rendered");
+        handle_key(&mut tui, key('f'));
+        // L arms a link on the selected node, Enter on another node applies it
+        let lay = tui.graph_layout.as_ref().unwrap().clone();
+        let src = lay.boxes[0].id;
+        let dst = lay.boxes[1].id;
+        if let Mode::Graph { sel, .. } = &mut tui.mode {
+            *sel = 0;
+        }
+        handle_key(&mut tui, key('L'));
+        assert!(matches!(tui.armed, Some(Armed::Link(id)) if id == src));
+        if let Mode::Graph { sel, .. } = &mut tui.mode {
+            *sel = 1;
+        }
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(tui.armed.is_none());
+        let g = tui.app.get_graph(&src.to_string()).unwrap().unwrap();
+        assert!(g.get(dst).unwrap().parents.contains(&src));
     }
 }

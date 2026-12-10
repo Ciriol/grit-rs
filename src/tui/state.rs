@@ -1,16 +1,26 @@
 //! TUI state: visible rows, selection, modes and actions.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{Datelike, Duration, NaiveDate};
 use ratatui::layout::Rect;
 
-use crate::app::{App, AppError, Resolved};
+use crate::app::{App, AppError, Resolved, UndatedRootStat};
 use crate::model::{today, Graph, NodeId, Status};
-use crate::store::DateStat;
+use crate::store::{DateParentKinds, DateStat};
 use crate::t;
 use crate::text::SortMode;
+use crate::tui::theme;
+
+/// One row of the agenda pane: a date, the "undated roots" separator, or an
+/// undated root node.
+#[derive(Debug, Clone)]
+pub enum AgendaItem {
+    Date(DateStat),
+    Separator,
+    Root(UndatedRootStat),
+}
 
 #[derive(Debug, Clone)]
 pub struct Row {
@@ -89,6 +99,8 @@ pub enum PalCmd {
     Reload,
     Calendar,
     AgendaFocus,
+    Theme,
+    Settings,
     Help,
     Quit,
 }
@@ -119,6 +131,8 @@ impl PalCmd {
             PalCmd::Reload => t!("pal-reload"),
             PalCmd::Calendar => t!("pal-calendar"),
             PalCmd::AgendaFocus => t!("pal-agenda"),
+            PalCmd::Theme => t!("pal-theme", "theme" => theme::current_name()),
+            PalCmd::Settings => t!("pal-settings"),
             PalCmd::Help => t!("pal-help"),
             PalCmd::Quit => t!("pal-quit"),
         }
@@ -149,6 +163,8 @@ impl PalCmd {
             PalCmd::Reload,
             PalCmd::Calendar,
             PalCmd::AgendaFocus,
+            PalCmd::Theme,
+            PalCmd::Settings,
             PalCmd::Help,
             PalCmd::Quit,
         ]
@@ -202,6 +218,32 @@ pub enum Mode {
         query: String,
         selected: usize,
     },
+    /// Settings overlay (key `S` / `:settings`): list of rows, `sel` is the
+    /// selected row index.
+    Settings {
+        sel: usize,
+    },
+}
+
+/// One row of the settings view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingKind {
+    Theme,
+    Lang,
+    DbPath,
+    Backup,
+    WeekStart,
+    HideCompleted,
+    SortMode,
+    BottomPane,
+}
+
+/// A rendered settings row: localized label, current value, action.
+#[derive(Debug, Clone)]
+pub struct SettingRow {
+    pub kind: SettingKind,
+    pub label: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone)]
@@ -243,12 +285,34 @@ pub struct Tui {
     /// a date node; `undated_marker` is the row index of the separator.
     pub undated_roots: Vec<NodeId>,
     pub undated_marker: Option<usize>,
+    /// Explicit language override (`--lang` / `GRIT_LANG`); wins over meta
+    /// `lang` when set.
+    pub lang_explicit: Option<String>,
+    // graph view state
+    /// Collapsed subtrees in the graph view (children not rendered).
+    pub graph_collapsed: HashSet<NodeId>,
+    /// Graph view filter: only open (uncompleted) tasks are rendered.
+    pub graph_filter_open: bool,
+    /// Graph pane inner area (rendered) for mouse hit-testing.
+    pub graph_area: Rect,
 }
 
 impl Tui {
     pub fn new(app: App, view: String) -> Self {
         let cal_cursor = Self::parse_view_date(&view);
         let week_monday = app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
+        let hide_completed = app.meta_get("hide_completed").ok().flatten().as_deref() == Some("1");
+        let show_stat = app.meta_get("show_stat").ok().flatten().as_deref() == Some("1");
+        let sort_mode = match app.meta_get("sort_mode").ok().flatten().as_deref() {
+            Some("id") => SortMode::Id,
+            Some("status") => SortMode::Status,
+            _ => SortMode::Name,
+        };
+        // Thème TUI : env GRIT_THEME > meta `theme` > défaut (voir theme::resolve)
+        theme::init(
+            std::env::var("GRIT_THEME").ok().as_deref(),
+            app.meta_get("theme").ok().flatten().as_deref(),
+        );
         let mut tui = Tui {
             app,
             view,
@@ -261,10 +325,10 @@ impl Tui {
             filter: None,
             mode: Mode::Normal,
             message: None,
-            show_stat: false,
+            show_stat,
             armed: None,
-            sort_mode: SortMode::Name,
-            hide_completed: false,
+            sort_mode,
+            hide_completed,
             graph_layout: None,
             graph_root: 0,
             focus: Focus::Tree,
@@ -276,6 +340,10 @@ impl Tui {
             agenda_cells: Vec::new(),
             undated_roots: Vec::new(),
             undated_marker: None,
+            lang_explicit: None,
+            graph_collapsed: HashSet::new(),
+            graph_filter_open: false,
+            graph_area: Rect::default(),
         };
         tui.reload();
         tui
@@ -764,6 +832,31 @@ impl Tui {
         }
     }
 
+    /// Performs the armed action with a node target selector, using the tree
+    /// direction (the armed node is the parent: `link(armed, target)`).
+    pub fn perform_armed_on_target(&mut self, target_sel: &str) {
+        let Some(armed) = self.armed.take() else {
+            return;
+        };
+        let r = match armed {
+            Armed::Link(origin) => self.app.link(&origin.to_string(), target_sel),
+            Armed::Unlink(origin) => self.app.unlink(&origin.to_string(), target_sel),
+            Armed::Move { node, origin } => match origin {
+                Some(o) => self
+                    .app
+                    .move_node(&node.to_string(), &o.to_string(), target_sel),
+                None => self.app.link(target_sel, &node.to_string()),
+            },
+        };
+        match r {
+            Ok(()) => {
+                self.info(t!("tui-done", "armed" => format!("{armed:?}"), "target" => target_sel));
+                self.reload();
+            }
+            Err(e) => self.error(Self::err_text(&e)),
+        }
+    }
+
     /// Enters the graph view for the currently selected node (or the view root).
     pub fn enter_graph(&mut self) {
         let root = self.selected_id().unwrap_or(self.view_id);
@@ -772,7 +865,8 @@ impl Tui {
             return;
         }
         self.graph_root = root;
-        self.graph_layout = Some(crate::graphviz::layout(&self.graph, root));
+        let g = self.graph_view_graph();
+        self.graph_layout = Some(crate::graphviz::layout(&g, root));
         self.mode = Mode::Graph {
             sel: 0,
             scroll_x: 0,
@@ -794,7 +888,8 @@ impl Tui {
     /// Rebuilds the graph layout after a mutation.
     pub fn refresh_graph(&mut self) {
         if self.graph_layout.is_some() {
-            self.graph_layout = Some(crate::graphviz::layout(&self.graph, self.graph_root));
+            let g = self.graph_view_graph();
+            self.graph_layout = Some(crate::graphviz::layout(&g, self.graph_root));
         }
     }
 
@@ -905,6 +1000,194 @@ impl Tui {
         }
     }
 
+    /// Passe au thème suivant du registre, applique immédiatement et persiste
+    /// dans la meta `theme` (sauf si l'env GRIT_THEME override l'affichage).
+    pub fn theme_cycle(&mut self) {
+        let names: Vec<&'static str> = theme::theme_names().collect();
+        let cur = theme::current_name();
+        let next = names
+            .iter()
+            .position(|n| *n == cur)
+            .map(|i| names[(i + 1) % names.len()])
+            .unwrap_or(theme::DEFAULT_THEME);
+        theme::set_current(next);
+        if let Err(e) = self.app.meta_set("theme", next) {
+            self.error(e.to_string());
+        }
+        self.info(t!("tui-theme-changed", "theme" => next));
+    }
+
+    /// Rows of the settings view (labels/values localized at build time).
+    pub fn settings_rows(&self) -> Vec<SettingRow> {
+        let db = self.app.db_path().display().to_string();
+        let mut bak = self.app.db_path().as_os_str().to_os_string();
+        bak.push(".bak");
+        let backup_dest = PathBuf::from(bak).display().to_string();
+        vec![
+            SettingRow {
+                kind: SettingKind::Theme,
+                label: t!("tui-set-theme"),
+                value: theme::current_name().to_string(),
+            },
+            SettingRow {
+                kind: SettingKind::Lang,
+                label: t!("tui-set-lang"),
+                value: crate::i18n::current_locale(),
+            },
+            SettingRow {
+                kind: SettingKind::DbPath,
+                label: t!("tui-set-db"),
+                value: db,
+            },
+            SettingRow {
+                kind: SettingKind::Backup,
+                label: t!("tui-set-backup"),
+                value: backup_dest,
+            },
+            SettingRow {
+                kind: SettingKind::WeekStart,
+                label: t!("tui-set-weekstart"),
+                value: if self.week_monday {
+                    t!("tui-val-monday")
+                } else {
+                    t!("tui-val-sunday")
+                },
+            },
+            SettingRow {
+                kind: SettingKind::HideCompleted,
+                label: t!("tui-set-hide"),
+                value: if self.hide_completed {
+                    t!("tui-val-on")
+                } else {
+                    t!("tui-val-off")
+                },
+            },
+            SettingRow {
+                kind: SettingKind::SortMode,
+                label: t!("tui-set-sort"),
+                value: match self.sort_mode {
+                    SortMode::Name => t!("tui-val-sort-name"),
+                    SortMode::Id => t!("tui-val-sort-id"),
+                    SortMode::Status => t!("tui-val-sort-status"),
+                },
+            },
+            SettingRow {
+                kind: SettingKind::BottomPane,
+                label: t!("tui-set-pane"),
+                value: if self.show_stat {
+                    t!("tui-val-stat")
+                } else {
+                    t!("tui-val-agenda")
+                },
+            },
+        ]
+    }
+
+    /// Activates (cycles / toggles / runs) the settings row `kind` and
+    /// persists the new value in the `meta` table.
+    pub fn activate_setting(&mut self, kind: SettingKind) {
+        match kind {
+            SettingKind::Theme => self.theme_cycle(),
+            SettingKind::Lang => {
+                let langs = crate::i18n::AVAILABLE;
+                let cur = crate::i18n::current_locale();
+                let next = langs
+                    .iter()
+                    .position(|l| *l == cur)
+                    .map(|i| langs[(i + 1) % langs.len()])
+                    .unwrap_or(langs[0]);
+                if let Err(e) = self.app.meta_set("lang", next) {
+                    self.error(e.to_string());
+                    return;
+                }
+                // priorité : --lang/GRIT_LANG explicite > meta `lang`
+                let effective = self.lang_explicit.as_deref().unwrap_or(next);
+                crate::i18n::init(Some(effective));
+                self.info(t!("tui-lang-changed", "lang" => next));
+            }
+            SettingKind::DbPath => {
+                self.info(self.app.db_path().display().to_string());
+            }
+            SettingKind::Backup => {
+                let mut p = self.app.db_path().as_os_str().to_os_string();
+                p.push(".bak");
+                let dest = PathBuf::from(p);
+                match self.app.store.backup_to(&dest) {
+                    Ok(()) => {
+                        self.info(t!("tui-backup-done", "path" => dest.display().to_string()))
+                    }
+                    Err(e) => self.error(e.to_string()),
+                }
+            }
+            SettingKind::WeekStart => self.cal_toggle_week_start(),
+            SettingKind::HideCompleted => {
+                self.hide_completed = !self.hide_completed;
+                let v = if self.hide_completed { "1" } else { "0" };
+                if let Err(e) = self.app.meta_set("hide_completed", v) {
+                    self.error(e.to_string());
+                }
+                self.reload();
+            }
+            SettingKind::SortMode => {
+                self.cycle_sort_mode();
+                let v = match self.sort_mode {
+                    SortMode::Name => "name",
+                    SortMode::Id => "id",
+                    SortMode::Status => "status",
+                };
+                if let Err(e) = self.app.meta_set("sort_mode", v) {
+                    self.error(e.to_string());
+                }
+                self.reload();
+            }
+            SettingKind::BottomPane => {
+                self.show_stat = !self.show_stat;
+                let v = if self.show_stat { "1" } else { "0" };
+                if let Err(e) = self.app.meta_set("show_stat", v) {
+                    self.error(e.to_string());
+                }
+            }
+        }
+    }
+
+    /// The graph as shown in the graph view: pruned by the collapsed
+    /// subtrees and, when `graph_filter_open` is set, by completed subtrees
+    /// (a completed node has all its children completed by backprop).
+    pub fn graph_view_graph(&self) -> Graph {
+        let mut g = self.graph.clone();
+        if self.graph_filter_open {
+            let done: Vec<NodeId> = g
+                .nodes
+                .keys()
+                .copied()
+                .filter(|&id| id != self.graph_root && self.graph.status(id) == Status::Completed)
+                .collect();
+            for id in done {
+                if let Some(n) = g.nodes.remove(&id) {
+                    for p in n.parents {
+                        if let Some(pn) = g.nodes.get_mut(&p) {
+                            pn.children.retain(|&c| c != id);
+                        }
+                    }
+                    for c in n.children {
+                        if let Some(cn) = g.nodes.get_mut(&c) {
+                            cn.parents.retain(|&p| p != id);
+                        }
+                    }
+                }
+            }
+        }
+        for &c in &self.graph_collapsed {
+            if let Some(n) = g.nodes.get(&c) {
+                let children = n.children.clone();
+                for ch in children {
+                    let _ = g.unlink(c, ch);
+                }
+            }
+        }
+        g
+    }
+
     /// Loads the tree of the cursor's date (keyboard: Enter in the calendar
     /// pane; mouse: click on a day cell). If a link/unlink/move is armed, the
     /// cursor's date is the target instead: the armed action is applied to it.
@@ -948,8 +1231,33 @@ impl Tui {
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
+    /// Agenda pane items: the date rows, then (if any) a separator and one
+    /// row per undated root node.
+    pub fn agenda_items(&self) -> Vec<AgendaItem> {
+        let mut items: Vec<AgendaItem> = self
+            .cal_agenda_rows()
+            .into_iter()
+            .map(AgendaItem::Date)
+            .collect();
+        let roots = self.app.undated_root_stats().unwrap_or_default();
+        if !roots.is_empty() {
+            items.push(AgendaItem::Separator);
+            items.extend(roots.into_iter().map(AgendaItem::Root));
+        }
+        items
+    }
+
+    /// Parent kinds (date root / undated root) of every date node covered by
+    /// the visible month grid, for coloring the day cells.
+    pub fn cal_month_kinds(&self) -> Vec<DateParentKinds> {
+        let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
+        let from = anchor.format("%Y-%m-%d").to_string();
+        let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
+        self.app.date_parent_kinds(&from, &to).unwrap_or_default()
+    }
+
     pub fn cal_agenda_move(&mut self, delta: isize) {
-        let len = self.cal_agenda_rows().len() as isize;
+        let len = self.agenda_items().len() as isize;
         if len == 0 {
             return;
         }
@@ -957,39 +1265,123 @@ impl Tui {
     }
 
     /// Opens the tree of the selected agenda row. If a link/unlink/move is
-    /// armed, the row's date is the target instead: the armed action is
-    /// applied to it.
+    /// armed, the row (date or undated root) is the target instead: the
+    /// armed action is applied to it.
     pub fn cal_agenda_open(&mut self) {
-        let rows = self.cal_agenda_rows();
-        if let Some(r) = rows.get(self.agenda_sel) {
-            let d = r.date.clone();
-            if self.armed.is_some() {
-                self.perform_armed_on_date(&d);
-                return;
+        let items = self.agenda_items();
+        let Some(item) = items.get(self.agenda_sel) else {
+            return;
+        };
+        match item {
+            AgendaItem::Date(r) => {
+                let d = r.date.clone();
+                if self.armed.is_some() {
+                    self.perform_armed_on_date(&d);
+                    return;
+                }
+                if let Ok(cd) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
+                    self.cal_cursor = cd;
+                }
+                self.focus = Focus::Tree;
+                self.set_view(&d);
             }
-            if let Ok(cd) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
-                self.cal_cursor = cd;
+            AgendaItem::Root(r) => {
+                let sel = r.id.to_string();
+                if self.armed.is_some() {
+                    self.perform_armed_on_target(&sel);
+                    return;
+                }
+                self.focus = Focus::Tree;
+                self.set_view(&sel);
             }
-            self.focus = Focus::Tree;
-            self.set_view(&d);
+            AgendaItem::Separator => {}
         }
     }
 
     /// Snaps the agenda selection to the row matching the cursor.
     pub fn cal_agenda_snap(&mut self) {
-        let rows = self.cal_agenda_rows();
+        let items = self.agenda_items();
         let cs = self.cal_cursor.format("%Y-%m-%d").to_string();
-        self.agenda_sel = rows
+        self.agenda_sel = items
             .iter()
-            .position(|r| r.date == cs)
-            .or_else(|| rows.iter().position(|r| r.date > cs))
-            .unwrap_or(rows.len().saturating_sub(1));
+            .position(|it| matches!(it, AgendaItem::Date(r) if r.date == cs))
+            .or_else(|| {
+                items
+                    .iter()
+                    .position(|it| matches!(it, AgendaItem::Date(r) if r.date > cs))
+            })
+            .unwrap_or(items.len().saturating_sub(1));
+    }
+
+    /// Mouse drag: in the graph view, pans the layout by the delta.
+    pub fn handle_drag(&mut self, x: u16, y: u16, px: u16, py: u16) {
+        if let Mode::Graph {
+            sel,
+            scroll_x,
+            scroll_y,
+        } = &mut self.mode
+        {
+            let max_x = self.graph_layout.as_ref().map(|l| l.w as u16).unwrap_or(0);
+            let max_y = self.graph_layout.as_ref().map(|l| l.h as u16).unwrap_or(0);
+            let dx = x as i32 - px as i32;
+            let dy = y as i32 - py as i32;
+            *scroll_x = (*scroll_x as i32 + dx).clamp(0, max_x as i32) as u16;
+            *scroll_y = (*scroll_y as i32 + dy).clamp(0, max_y as i32) as u16;
+            let n = self
+                .graph_layout
+                .as_ref()
+                .map(|l| l.boxes.len())
+                .unwrap_or(1)
+                .max(1);
+            *sel = (*sel).min(n - 1);
+        }
     }
 
     /// Mouse click (cell-motion coordinates): a click on a calendar day loads
     /// that day's tree, a click on an agenda row selects + loads it, a click
     /// in the tree pane moves the selection.
     pub fn handle_click(&mut self, x: u16, y: u16) {
+        // Vue graphe : clic sur une boîte = sélectionner le nœud ; si une
+        // action est armée (L/u/m), le nœud cliqué en est la cible.
+        if matches!(self.mode, Mode::Graph { .. }) {
+            let (sx, sy) = match &self.mode {
+                Mode::Graph {
+                    scroll_x, scroll_y, ..
+                } => (*scroll_x, *scroll_y),
+                _ => unreachable!(),
+            };
+            let area = self.graph_area;
+            let hit = self
+                .graph_layout
+                .as_ref()
+                .and_then(|l| {
+                    l.boxes.iter().enumerate().find(|(_, b)| {
+                        let bx = area.x.saturating_add(b.x as u16).saturating_sub(sx);
+                        let by = area.y.saturating_add(b.y as u16).saturating_sub(sy);
+                        x >= bx && x < bx + b.w as u16 && y >= by && y < by + b.h as u16
+                    })
+                })
+                .map(|(i, b)| (i, b.id));
+            if let Some((i, id)) = hit {
+                if let Mode::Graph { sel: s, .. } = &mut self.mode {
+                    *s = i;
+                }
+                if self.armed.is_some() {
+                    self.perform_armed_on_target(&id.to_string());
+                    self.refresh_graph();
+                    if let Mode::Graph { sel: s, .. } = &mut self.mode {
+                        let n = self
+                            .graph_layout
+                            .as_ref()
+                            .map(|l| l.boxes.len())
+                            .unwrap_or(1)
+                            .max(1);
+                        *s = (*s).min(n - 1);
+                    }
+                }
+            }
+            return; // clics en vue graphe : hors boîtes = ignorés
+        }
         for (r, d) in self.cal_cells.clone() {
             if x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height {
                 self.cal_cursor = d;
