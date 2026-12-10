@@ -229,7 +229,7 @@ jobs:
     name: GitHub release
     needs: [build, build-apple, packages, msi]
     # uniquement sur un vrai tag v* (protège les re-runs manuels avec une branche)
-    if: ${{ startsWith(env.RELEASE_TAG, 'v') }}
+    if: ${{ startsWith(github.event.inputs.tag || github.ref_name, 'v') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
