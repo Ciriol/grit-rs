@@ -229,7 +229,7 @@ jobs:
           ls packaging/bin
       - name: Install WiX v3 (plus préinstallé sur les runners récents)
         shell: pwsh
-        run: choco install -y wixtoolset311
+        run: choco install -y wixtoolset --version 3.11.2
       - name: WiX v3 on PATH
         shell: pwsh
         run: |
