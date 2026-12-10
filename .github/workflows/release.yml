@@ -220,7 +220,7 @@ jobs:
           $wix = "C:\Program Files (x86)\WiX Toolset v3.11\bin"
           if (Test-Path $wix) { echo "$wix" >> $env:GITHUB_PATH }
       - name: cargo wix
-        run: cargo wix --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
+        run: cargo wix --package grit-rs --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-msi
