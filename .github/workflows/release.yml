@@ -200,7 +200,9 @@ jobs:
 
   msi:
     name: msi (windows x86_64)
-    # MSI via cargo-wix (WiX v3 préinstallé sur les runners windows-latest).
+    # MSI via WiX v3 (préinstallé sur windows-latest) + packaging/grit-rs.wxs,
+    # à partir du binaire buildé par `build` (pas de cargo-wix : incompatible
+    # workspace). Non signé.
     needs: [build]
     if: ${{ github.event_name == 'push' || github.event.inputs.apple_only != 'true' }}
     runs-on: windows-latest
@@ -208,22 +210,38 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - name: Version sans le « v »
+      - name: Version MSI (x.y.z requis par WiX)
         shell: bash
-        run: echo "VER=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+        run: |
+          VER="${RELEASE_TAG#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VER="0.0.0"; fi
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
         with:
-          targets: x86_64-pc-windows-msvc
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-wix@0.3.9
+          name: pkg-x86_64-pc-windows-msvc
+          path: artifacts
+      - name: Extract binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p packaging/bin
+          tar -xf artifacts/*.zip -C packaging/bin --strip-components=1
+          ls packaging/bin
       - name: WiX v3 on PATH
         shell: pwsh
         run: |
           $wix = "C:\Program Files (x86)\WiX Toolset v3.11\bin"
-          if (Test-Path $wix) { echo "$wix" >> $env:GITHUB_PATH }
-      - name: cargo wix
-        run: cargo wix --package grit-rs --target x86_64-pc-windows-msvc --output "dist\grit-rs-${{ env.VER }}-x86_64.msi"
+          if (-not (Test-Path $wix)) { Write-Error "WiX v3 introuvable"; exit 1 }
+          echo "$wix" >> $env:GITHUB_PATH
+          candle -?
+      - name: candle + light (MSI)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist target/wix
+          candle -arch x64 -dVersion="${VER}" -dBinPath="packaging/bin/grit-rs.exe" -out target/wix/ packaging/grit-rs.wxs
+          light -ext WixUIExtension -cultures:en-us -out "dist/grit-rs-${VER}-x86_64.msi" target/wix/grit-rs.wixobj
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-msi
