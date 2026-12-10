@@ -175,13 +175,16 @@ jobs:
         env:
           VERSION: ${{ env.VER }}
           DEB_ARCH: ${{ matrix.deb_arch }}
-        run: nfpm pkg --config packaging/nfpm.yaml --packager deb --target "dist/grit-rs_${VER}_${{ matrix.deb_arch }}.deb"
+        run: |
+          mkdir -p dist
+          nfpm pkg --config packaging/nfpm.yaml --packager deb --target "dist/grit-rs_${VER}_${{ matrix.deb_arch }}.deb"
       - name: nfpm rpm
         env:
           VERSION: ${{ env.VER }}
           DEB_ARCH: ${{ matrix.deb_arch }}
         # nfpm convertit l'arch pour rpm (amd64 -> x86_64, arm64 -> aarch64)
         run: |
+          mkdir -p dist
           case "${{ matrix.deb_arch }}" in
             amd64) rpm_arch=x86_64 ;;
             arm64) rpm_arch=aarch64 ;;
