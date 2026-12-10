@@ -15,9 +15,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
-      with:
-        ref: ${{ inputs.tag }}
+    # NB: le job appelant doit avoir fait actions/checkout (ref = tag) avant
+    # ce `uses: ./.github/actions/...` (action locale = lue dans le workspace)
     - uses: dtolnay/rust-toolchain@stable
       with:
         targets: ${{ inputs.target }}
