@@ -55,12 +55,3 @@ tests/cli.rs     — tests end-to-end CLI (assert_cmd)
 Le binaire publié reste `grit-rs` (unique). Pour ajouter une commande CLI :
 implémenter `CliPlugin` dans `grit-cli` (ou un nouveau crate) et l'enregistrer
 dans `src/main.rs`. Docs in `docs/` (English) ; `README.fr.md` is the French README.
-
-## Session bookkeeping (project vault)
-
-When working with Mistral Vibe, follow the `vault-projets` skill: the project
-is tracked in the clin vault `~/Documents/Vaults-clin/grit-rs Vault/`
-(see its `Index.md`). Record progress, dated decisions, research with sources
-and test results there — notes in **French**, valid UTF-8, frontmatter with
-`title` = filename, secrets redacted, notes at the vault root. Never put
-Vibe/tooling notes in the project vault (they belong to the Vibe vault).
