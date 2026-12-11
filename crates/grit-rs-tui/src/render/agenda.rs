@@ -74,7 +74,7 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 let wd = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
                     .map(|d| d.weekday().num_days_from_monday())
                     .unwrap_or(0);
-                let dow = grit_core::i18n::t(&format!("day-{wd}"));
+                let dow = grit_rs_core::i18n::t(&format!("day-{wd}"));
                 // étiquette relative vs aujourd'hui
                 let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
                 let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {

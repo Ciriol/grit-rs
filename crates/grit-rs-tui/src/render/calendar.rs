@@ -11,7 +11,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         by_date.insert(s.date.clone(), s);
     }
     let kinds = tui.cal_month_kinds();
-    let mut kinds_by_date: HashMap<String, &grit_core::store::DateParentKinds> = HashMap::new();
+    let mut kinds_by_date: HashMap<String, &grit_rs_core::store::DateParentKinds> = HashMap::new();
     for k in &kinds {
         kinds_by_date.insert(k.date.clone(), k);
     }
@@ -19,7 +19,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
     let title = t!(
         "tui-calendar-title",
-        "month" => grit_core::i18n::t(&format!("month-{}", cursor.month0() + 1)),
+        "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month0() + 1)),
         "year" => cursor.year()
     );
     let block = pane_block(
@@ -35,7 +35,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         return;
     }
     let mut days: Vec<String> = (0..7)
-        .map(|i| grit_core::i18n::t(&format!("day-{i}")))
+        .map(|i| grit_rs_core::i18n::t(&format!("day-{i}")))
         .collect();
     if !week_monday {
         days.rotate_right(1);

@@ -1,14 +1,14 @@
-//! grit-cli — plugins de commandes CLI de grit-rs (contre grit-core).
+//! grit-rs-cli — plugins de commandes CLI de grit-rs (contre grit-rs-core).
 //!
 //! Le binaire `grit-rs` est la racine de composition : il enregistre les
-//! plugins CLI (ce crate + le plugin TUI de grit-tui) et dispatch.
+//! plugins CLI (ce crate + le plugin TUI de grit-rs-tui) et dispatch.
 
 use std::io::IsTerminal;
 
 pub mod plugins;
 
-use grit_core::app::{App, AppError, Resolved};
-use grit_core::model::NodeId;
+use grit_rs_core::app::{App, AppError, Resolved};
+use grit_rs_core::model::NodeId;
 
 fn color_on() -> bool {
     std::io::stdout().is_terminal()

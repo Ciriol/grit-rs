@@ -96,7 +96,7 @@ pub(crate) fn draw_help(frame: &mut Frame, area: Rect) {
         let mut lines: Vec<Line> = Vec::new();
         for (title_key, rows) in &sections[range] {
             lines.push(Line::from(Span::styled(
-                format!(" {}", grit_core::i18n::t(title_key)),
+                format!(" {}", grit_rs_core::i18n::t(title_key)),
                 Style::default()
                     .fg(theme::MAUVE())
                     .add_modifier(Modifier::BOLD),
@@ -109,7 +109,7 @@ pub(crate) fn draw_help(frame: &mut Frame, area: Rect) {
                             .fg(theme::BLUE())
                             .add_modifier(Modifier::BOLD),
                     ),
-                    Span::raw(grit_core::i18n::t(desc_key)),
+                    Span::raw(grit_rs_core::i18n::t(desc_key)),
                 ]));
             }
             lines.push(Line::from(""));

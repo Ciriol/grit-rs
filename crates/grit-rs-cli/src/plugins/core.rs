@@ -1,15 +1,15 @@
 //! Plugin CLI « core » : les commandes historique de grit-rs (add, tree, ls,
-//! check, link, move, import, backup, graph, …), implémentées contre grit-core.
+//! check, link, move, import, backup, graph, …), implémentées contre grit-rs-core.
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
-use grit_core::app::App;
-use grit_core::model::{NodeId, today};
-use grit_core::plugin::CliPlugin;
-use grit_core::t;
-use grit_core::text;
+use grit_rs_core::app::App;
+use grit_rs_core::model::{NodeId, today};
+use grit_rs_core::plugin::CliPlugin;
+use grit_rs_core::t;
+use grit_rs_core::text;
 
 use super::super::{color_on, err_msg, view_root_id};
 
@@ -298,7 +298,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
-            print!("{}", grit_core::graphviz::layout(&g, root).render());
+            print!("{}", grit_rs_core::graphviz::layout(&g, root).render());
         }
         CoreCommands::Dot { node } => {
             let sel = node.unwrap_or_else(|| today.clone());
@@ -307,7 +307,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                 .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
-            print!("{}", grit_core::graphviz::to_dot(&g, root));
+            print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
         }
         CoreCommands::Move {
             node,

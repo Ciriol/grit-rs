@@ -9,7 +9,7 @@ cargo +1.89.0 test --locked     # MSRV gate
 
 ```
 crates/
-├── grit-core/    — domain & persistence (internal, publish = false)
+├── grit-rs-core/    — domain & persistence (published as `grit-rs-core`)
 │   ├── model.rs     — in-memory multitree: nodes, links, validation (cycles/diamonds), statuses, backprop
 │   ├── store.rs     — SQLite (v2 schema: upstream v1 + node_uid/meta, auto-migration), transactions, BFS graph, calendar stats
 │   ├── app.rs       — business logic: selectors (id/date/alias), commands, import
@@ -18,23 +18,25 @@ crates/
 │   ├── graphviz.rs  — fig2-style graph view (ASCII layout) + DOT export
 │   ├── i18n.rs      — Fluent localization (locales/en.ftl, locales/fr.ftl)
 │   └── plugin.rs    — CliPlugin / UiPlugin traits (plugin boundary)
-├── grit-tui/     — ratatui TUI
+├── grit-rs-tui/     — ratatui TUI
 │   ├── lib.rs       — TUI entry point (run)
 │   ├── state.rs     — TUI state machine
 │   ├── theme.rs     — color themes
 │   ├── plugin.rs    — TuiUiPlugin + TuiCliPlugin (tui / theme / dump-frame commands)
 │   └── render/      — one file per panel: tree, graph, stat, dashboard, calendar,
 │                      agenda, footer, overlays, settings, help (+ mod.rs: draw, header, shared widgets)
-└── grit-cli/     — CLI plugins against grit-core
+└── grit-rs-cli/     — CLI plugins against grit-rs-core
     ├── plugins/core.rs — historical commands (add, tree, move, check, ...)
     └── plugins/ical.rs — iCal interop command
 src/
 ├── main.rs       — composition root: builds the clap CLI from the plugin registry, dispatches
-└── lib.rs        — compatibility shim re-exporting grit_core / grit_tui / grit_cli
+└── lib.rs        — compatibility shim re-exporting grit_rs_core / grit_rs_tui / grit_rs_cli
 tests/cli.rs      — end-to-end CLI tests (assert_cmd)
 ```
 
-The published binary stays `grit-rs` (single binary). New CLI commands are added
+Published crates: the `grit-rs` binary plus the libraries `grit-rs-core` /
+`grit-rs-tui` / `grit-rs-cli` (publish order: core → plugins → binary; every path
+dependency must declare a `version`). New CLI commands are added
 by implementing `CliPlugin` and registering the plugin in `src/main.rs`; new UI
 modes by implementing `UiPlugin`.
 
@@ -45,29 +47,29 @@ modes by implementing `UiPlugin`.
 flowchart TD
 
 subgraph group_interface["User interfaces"]
-  node_cli["CLI commands<br/>[grit-cli]"]
-  node_tui["Interactive TUI<br/>[grit-tui]"]
+  node_cli["CLI commands<br/>[grit-rs-cli]"]
+  node_tui["Interactive TUI<br/>[grit-rs-tui]"]
   node_tui_state["TUI state<br/>[state.rs]"]
   node_tui_render["TUI rendering<br/>[render/]"]
 end
 
 subgraph group_domain["Task domain"]
-  node_app["Task operations<br/>[grit-core/app.rs]"]
-  node_model["Multitree model<br/>[grit-core/model.rs]"]
+  node_app["Task operations<br/>[grit-rs-core/app.rs]"]
+  node_model["Multitree model<br/>[grit-rs-core/model.rs]"]
 end
 
 subgraph group_data["Persistence and import"]
-  node_store[("SQLite store<br/>[grit-core/store.rs]")]
-  node_ical["iCal import<br/>[grit-core/ical.rs]"]
+  node_store[("SQLite store<br/>[grit-rs-core/store.rs]")]
+  node_ical["iCal import<br/>[grit-rs-core/ical.rs]"]
 end
 
 subgraph group_views["Views and output"]
-  node_text["Text output<br/>[grit-core/text.rs]"]
-  node_graphviz["Graph views<br/>[grit-core/graphviz.rs]"]
+  node_text["Text output<br/>[grit-rs-core/text.rs]"]
+  node_graphviz["Graph views<br/>[grit-rs-core/graphviz.rs]"]
 end
 
 subgraph group_locale["Localization"]
-  node_i18n["Message localization<br/>[grit-core/i18n.rs]"]
+  node_i18n["Message localization<br/>[grit-rs-core/i18n.rs]"]
   node_locale_files["Fluent translations<br/>[en.ftl]"]
 end
 
@@ -95,18 +97,18 @@ node_i18n -->|"loads translations"| node_locale_files
 node_text -->|"localizes messages"| node_i18n
 node_ical -->|"localizes import messages"| node_i18n
 
-click node_cli "https://github.com/ciriol/grit-rs/blob/master/crates/grit-cli/src/plugins/core.rs"
-click node_tui "https://github.com/ciriol/grit-rs/blob/master/crates/grit-tui/src/lib.rs"
-click node_tui_state "https://github.com/ciriol/grit-rs/blob/master/crates/grit-tui/src/state.rs"
-click node_tui_render "https://github.com/ciriol/grit-rs/blob/master/crates/grit-tui/src/render/mod.rs"
-click node_app "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/app.rs"
-click node_model "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/model.rs"
-click node_store "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/store.rs"
-click node_ical "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/ical.rs"
-click node_text "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/text.rs"
-click node_graphviz "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/graphviz.rs"
-click node_i18n "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/src/i18n.rs"
-click node_locale_files "https://github.com/ciriol/grit-rs/blob/master/crates/grit-core/locales/en.ftl"
+click node_cli "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-cli/src/plugins/core.rs"
+click node_tui "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-tui/src/lib.rs"
+click node_tui_state "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-tui/src/state.rs"
+click node_tui_render "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-tui/src/render/mod.rs"
+click node_app "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/app.rs"
+click node_model "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/model.rs"
+click node_store "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/store.rs"
+click node_ical "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/ical.rs"
+click node_text "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/text.rs"
+click node_graphviz "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/graphviz.rs"
+click node_i18n "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/src/i18n.rs"
+click node_locale_files "https://github.com/ciriol/grit-rs/blob/master/crates/grit-rs-core/locales/en.ftl"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -122,7 +124,7 @@ class node_text,node_graphviz toneRose
 class node_i18n,node_locale_files toneIndigo
 ```
 
-Regenerate the README screenshot: `cargo run -p grit-tui --example screenshot` then
+Regenerate the README screenshot: `cargo run -p grit-rs-tui --example screenshot` then
 `rsvg-convert -w 1320 -o assets/tui-dashboard.png assets/tui-dashboard.svg`
 (or dump a live frame as ANSI text: `grit-rs dump-frame`).
 

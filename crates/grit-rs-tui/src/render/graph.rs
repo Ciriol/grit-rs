@@ -4,10 +4,10 @@ use super::*;
 
 pub(crate) fn cell_style(
     tui: &Tui,
-    c: &grit_core::graphviz::Cell,
-    sel: Option<grit_core::model::NodeId>,
+    c: &grit_rs_core::graphviz::Cell,
+    sel: Option<grit_rs_core::model::NodeId>,
 ) -> Style {
-    use grit_core::model::Status;
+    use grit_rs_core::model::Status;
     let mut st = if c.border || c.text != ' ' {
         let fg = match c.node.map(|id| tui.graph.status(id)) {
             Some(Status::Completed) => theme::GREEN(),
@@ -83,7 +83,7 @@ pub(crate) fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 } else if c.arrow {
                     '▶'
                 } else {
-                    grit_core::graphviz::mask_char(c.mask)
+                    grit_rs_core::graphviz::mask_char(c.mask)
                 };
                 cur_text.push(ch);
             }

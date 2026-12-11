@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 
-use grit_core::app::App;
-use grit_core::plugin::{CliPlugin, UiPlugin};
-use grit_core::t;
+use grit_rs_core::app::App;
+use grit_rs_core::plugin::{CliPlugin, UiPlugin};
+use grit_rs_core::t;
 
 use crate::theme;
 

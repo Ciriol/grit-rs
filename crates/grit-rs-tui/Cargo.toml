@@ -1,14 +1,15 @@
 [package]
-name = "grit-tui"
+name = "grit-rs-tui"
 version = "2.6.1"
 edition = "2024"
 rust-version = "1.89"
-publish = false
-description = "Interactive TUI of grit-rs, as a UI plugin of grit-core. Internal crate."
+description = "Interactive TUI of grit-rs, as a UI plugin of grit-rs-core."
 license = "MIT"
+repository = "https://github.com/Ciriol/grit-rs"
+homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-grit-core = { path = "../grit-core" }
+grit-rs-core = { path = "../grit-rs-core", version = "2.6.1" }
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
