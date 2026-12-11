@@ -1,11 +1,12 @@
 [package]
-name = "grit-core"
+name = "grit-rs-core"
 version = "2.6.1"
 edition = "2024"
 rust-version = "1.89"
-publish = false
-description = "Core domain of grit-rs: multitree model, SQLite store, app logic, i18n, text/graph output, iCal. Internal crate."
+description = "Core domain of grit-rs: multitree model, SQLite store, app logic, i18n, text/graph output, iCal."
 license = "MIT"
+repository = "https://github.com/Ciriol/grit-rs"
+homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
 anyhow = "1"

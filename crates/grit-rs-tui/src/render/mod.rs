@@ -24,10 +24,10 @@ use ratatui::widgets::{
 
 use crate::state::{AgendaItem, Focus, Mode, PalCmd, Tui};
 use crate::theme;
-use grit_core::model::{DAY_START_OFFSET_HOURS, Status, today};
-use grit_core::store::DateStat;
-use grit_core::t;
-use grit_core::text;
+use grit_rs_core::model::{DAY_START_OFFSET_HOURS, Status, today};
+use grit_rs_core::store::DateStat;
+use grit_rs_core::t;
+use grit_rs_core::text;
 
 pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     let area = frame.area();

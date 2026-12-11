@@ -53,13 +53,19 @@ No tag per merge. A release is published only when you decide to:
    build for x86_64/aarch64 Linux + x86_64 Windows + macOS, GitHub release
    with the archives (README + LICENSE), system packages — `.deb`/`.rpm`
    (amd64 + arm64, via `nfpm` and `packaging/nfpm.yaml`) and `.msi` (x86_64, via WiX v3 + `packaging/grit-rs.wxs`,
-   unsigned) — and `cargo publish` to crates.io when the
+   unsigned) — and `cargo publish` to crates.io (workspace, dependency order:
+   `grit-rs-core` → `grit-rs-cli` / `grit-rs-tui` → `grit-rs`) when the
    `CRATES_IO_TOKEN` secret is set.
 
 ## Rules of thumb
 
 - One tag = one release = one version bump. Never reuse or move a tag.
 - crates.io rejects an already-published version: always bump before tagging.
+- crates.io names: libraries are published as `grit-rs-core` / `grit-rs-tui` /
+  `grit-rs-cli` — the bare names `grit-core` / `grit-cli` are taken by other
+  crates. Path dependencies must always carry a `version` (`cargo publish`
+  fails manifest verification otherwise) and are published before their
+  dependents.
 - If a release turns out broken: publish a PATCH fix as a new release
   (`cargo yank --vers X.Y.Z` on crates.io if needed), don't retag.
 

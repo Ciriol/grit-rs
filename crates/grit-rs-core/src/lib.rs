@@ -1,4 +1,4 @@
-//! grit-core — domaine + persistance + services de grit-rs.
+//! grit-rs-core — domaine + persistance + services de grit-rs.
 //!
 //! Ce crate ne dépend d'aucune interface : il expose le modèle multitree
 //! ([`model`]), le stockage SQLite ([`store`]), la logique métier ([`app`]),

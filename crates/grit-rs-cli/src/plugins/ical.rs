@@ -1,11 +1,11 @@
-//! Plugin CLI « ical » : interop iCalendar (RFC 5545), contre grit-core.
+//! Plugin CLI « ical » : interop iCalendar (RFC 5545), contre grit-rs-core.
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
-use grit_core::app::App;
-use grit_core::t;
+use grit_rs_core::app::App;
+use grit_rs_core::t;
 
 use super::super::err_msg;
-use grit_core::plugin::CliPlugin;
+use grit_rs_core::plugin::CliPlugin;
 
 #[derive(Subcommand)]
 pub enum IcalCmd {
@@ -47,11 +47,11 @@ impl CliPlugin for IcalCliPlugin {
                 let summary = if path == "-" {
                     let mut buf = String::new();
                     std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf)?;
-                    let mut s = grit_core::ical::ImportSummary::default();
-                    grit_core::ical::import_str(app, &buf, "<stdin>", &mut s);
+                    let mut s = grit_rs_core::ical::ImportSummary::default();
+                    grit_rs_core::ical::import_str(app, &buf, "<stdin>", &mut s);
                     s
                 } else {
-                    grit_core::ical::import_path(app, std::path::Path::new(&path))
+                    grit_rs_core::ical::import_path(app, std::path::Path::new(&path))
                         .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
                 };
                 for w in &summary.warnings {

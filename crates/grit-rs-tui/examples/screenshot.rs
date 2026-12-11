@@ -1,15 +1,15 @@
 //! Generate a screenshot of the TUI dashboard as SVG (convert to PNG with
 //! `rsvg-convert -w 1100 -o assets/tui-dashboard.png assets/tui-dashboard.svg`).
 //!
-//! Usage: cargo run -p grit-tui --example screenshot -- [output.svg]
+//! Usage: cargo run -p grit-rs-tui --example screenshot -- [output.svg]
 
 use std::fmt::Write as _;
 
 use chrono::Duration;
-use grit_core::app::App;
-use grit_core::model::today;
-use grit_tui::render;
-use grit_tui::state::Tui;
+use grit_rs_core::app::App;
+use grit_rs_core::model::today;
+use grit_rs_tui::render;
+use grit_rs_tui::state::Tui;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::style::Color;
