@@ -1,0 +1,32 @@
+# Auto-suivi : rattache les nouvelles issues/PR au jalon ouvert le plus récent
+# (équivalent GitLab « board/milestone automatique »). Les labels restent manuels
+# ou via la PR (conventional commits -> label type:*).
+name: project-tracking
+
+on:
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  add-to-milestone:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rattache au dernier jalon ouvert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ITEM: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: |
+          MILESTONE=$(gh api repos/${{ github.repository }}/milestones?state=open --jq '[.[] | select(.due_on != null)] | sort_by(.due_on) | last | .number // empty' 2>/dev/null \
+            || gh api repos/${{ github.repository }}/milestones?state=open --jq 'sort_by(.number) | last | .number')
+          if [ -n "$MILESTONE" ]; then
+            gh api -X PATCH repos/${{ github.repository }}/issues/$ITEM -f milestone="$MILESTONE"
+            echo "Issue/PR #$ITEM rattaché au jalon #$MILESTONE"
+          else
+            echo "Aucun jalon ouvert : rien à faire"
+          fi
