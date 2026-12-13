@@ -33,9 +33,9 @@ categories = ["command-line-utilities", "text-editors"]
 # Binaire fin = racine de composition : enregistre les plugins (CLI + TUI)
 # fournis par les crates internes du workspace.
 [dependencies]
-grit-rs-core = { path = "crates/grit-rs-core", version = "2.7.0" }
-grit-rs-cli = { path = "crates/grit-rs-cli", version = "2.7.0" }
-grit-rs-tui = { path = "crates/grit-rs-tui", version = "2.7.0" }
+grit-rs-core = { path = "crates/grit-rs-core", version = "2.7.1" }
+grit-rs-cli = { path = "crates/grit-rs-cli", version = "2.7.1" }
+grit-rs-tui = { path = "crates/grit-rs-tui", version = "2.7.1" }
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 

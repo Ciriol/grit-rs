@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "grit-rs-cli"
-version = "2.7.0"
+version = "2.7.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "grit-rs-core"
-version = "2.7.0"
+version = "2.7.1"
 dependencies = [
  "chrono",
  "clap",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "grit-rs-tui"
-version = "2.7.0"
+version = "2.7.1"
 dependencies = [
  "anyhow",
  "chrono",
