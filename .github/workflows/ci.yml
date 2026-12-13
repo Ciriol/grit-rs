@@ -48,3 +48,15 @@ jobs:
           tool: cargo-audit
       - name: audit
         run: cargo audit
+
+  # licences / bans / advisories des dépendances (cargo-deny, deny.toml)
+  deny:
+    name: deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: deny
+        run: cargo deny check
