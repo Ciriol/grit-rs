@@ -111,9 +111,9 @@ tui-dates-title =  dates (Enter: pick, Esc: back)
 tui-palette-title =  palette 
 
 ## ----- TUI: footer hints -----
-tui-hint-tree =  Tab: pane  click: pick date/task  j/k: nav  h/l: fold/unfold  space: check  a/A: add  r: rename  e: alias  L/u/m: links  w: graph  c: calendar  g: agenda  C: checked  O: sort  d/D: delete  i: import  t/T: dates  ,/.: day  s: stat  v: view  /: filter  :: palette  ?: help  q: quit 
-tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: today  W: mon/sun  Enter or click: load the day (target if a link is armed)  a: add  Tab/Esc: tree pane 
-tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day (target if a link is armed)  Tab/Esc: tree pane 
+tui-hint-tree =  Tab: mod  BackTab: pane  click: pick date/task  j/k: nav  h/l: fold/unfold  space: check  a/A: add  r: rename  e: alias  L/u/m: links  g/w: graph  S: settings  c: calendar  C: checked  O: sort  d/D: delete  i: import  t/T: dates  ,/.: day  s: stat  v: view  /: filter  :: palette  ?: help  q: quit 
+tui-hint-calendar =  calendar :  arrows/hjkl: ±1d/±7d  [/]: ±1 month  t: today  W: mon/sun  Enter or click: load the day (target if a link is armed)  a: add  Esc: tree pane 
+tui-hint-agenda =  agenda :  j/k/arrows: selection  Enter or click: load the day (target if a link is armed)  Esc: tree pane 
 
 ## ----- TUI: help body -----
 tui-help-sec-nav = Navigation
@@ -127,6 +127,7 @@ tui-help-nav-move = move
 tui-help-nav-top = top / bottom
 tui-help-nav-page = page down / up
 tui-help-nav-pane = switch pane (tree → calendar → agenda)
+tui-help-nav-mod = cycle mod: dashboard → graph → settings
 tui-help-task-check = check / uncheck (auto propagation)
 tui-help-task-hide = hide / show checked tasks
 tui-help-task-sort = sort: name → id → status
@@ -166,6 +167,9 @@ tui-help-note-armed = when a link/unlink/move is armed (L/u/m), Enter on a date 
 focus-tree = tree
 focus-calendar = calendar
 focus-agenda = agenda
+tui-mod-dashboard = dashboard
+tui-mod-graph = graph
+tui-mod-settings = settings
 pal-add-child = add child (a)
 pal-add-root = add root (A)
 pal-rename = rename (r)

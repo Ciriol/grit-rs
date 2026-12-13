@@ -9,6 +9,7 @@ pub mod plugins;
 
 use grit_rs_core::app::{App, AppError, Resolved};
 use grit_rs_core::model::NodeId;
+use grit_rs_core::plugin::PluginError;
 
 fn color_on() -> bool {
     std::io::stdout().is_terminal()
@@ -26,7 +27,7 @@ fn err_msg(e: &AppError) -> String {
     capitalize(&e.to_string())
 }
 
-fn view_root_id(app: &App, sel: &str) -> anyhow::Result<NodeId> {
+fn view_root_id(app: &App, sel: &str) -> Result<NodeId, PluginError> {
     match app.resolve(sel)? {
         Resolved::Id(id) => Ok(id),
         Resolved::MockDate(_) => Ok(0),

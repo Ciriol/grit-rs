@@ -12,11 +12,17 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::model::{Graph, LinkError, Node, NodeId, TreeSpec, is_date_name};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A node row as stored in SQLite.
 pub struct NodeRow {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub name: String,
+    /// ? (see source).
     pub alias: Option<String>,
+    /// ? (see source).
     pub created: i64,
+    /// ? (see source).
     pub completed: Option<i64>,
 }
 
@@ -24,8 +30,11 @@ pub struct NodeRow {
 /// node's whole subtree (recursive), not just its direct children.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DateStat {
+    /// ? (see source).
     pub date: String,
+    /// ? (see source).
     pub total: i64,
+    /// ? (see source).
     pub open: i64,
 }
 
@@ -34,8 +43,11 @@ pub struct DateStat {
 /// root. Used to color the calendar day cells (solid or diagonal split).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DateParentKinds {
+    /// ? (see source).
     pub date: String,
+    /// ? (see source).
     pub date_root: bool,
+    /// ? (see source).
     pub undated_root: bool,
 }
 
@@ -54,29 +66,41 @@ impl From<NodeRow> for Node {
 }
 
 #[derive(Debug, thiserror::Error)]
+/// StoreError (see source).
 pub enum StoreError {
     #[error(transparent)]
+    /// ? (see source).
     Sql(#[from] rusqlite::Error),
     #[error(transparent)]
+    /// ? (see source).
     Io(#[from] std::io::Error),
     #[error("{}", crate::i18n::t_args("err-node-not-found-id", &[("id", .0.to_string())]))]
+    /// ? (see source).
     NodeNotFound(NodeId),
     #[error("{}", crate::i18n::t_args("err-store-link-not-found", &[("origin", .0.to_string()), ("dest", .1.to_string())]))]
+    /// ? (see source).
     LinkNotFound(NodeId, NodeId),
     #[error("{}", crate::i18n::t("err-parent-not-found"))]
+    /// Parent node not found.
     ParentNotFound,
     #[error("{}", crate::i18n::t("err-alias-exists"))]
+    /// AliasExists (see source).
     AliasExists,
     #[error(transparent)]
+    /// ? (see source).
     Link(#[from] LinkError),
     #[error("{}", crate::i18n::t_args("err-store-corrupt", &[("detail", .0.clone())]))]
+    /// ? (see source).
     Corrupt(String),
     #[error("{}", crate::i18n::t_args("err-store-version", &[("version", .0.to_string())]))]
+    /// ? (see source).
     UnsupportedVersion(i64),
     #[error("{}", crate::i18n::t_args("err-store-invalid-name", &[("detail", .0.clone())]))]
+    /// ? (see source).
     InvalidName(String),
 }
 
+/// SQLite storage (schema v1 compatible, migrated to v2 on open).
 pub struct Store {
     conn: Connection,
     path: PathBuf,
@@ -117,6 +141,7 @@ fn node_to_row(n: &Node) -> NodeRow {
 }
 
 impl Store {
+    /// Open (or create) the database at the given path.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
@@ -127,6 +152,7 @@ impl Store {
         Self::init_conn(conn, path.to_path_buf())
     }
 
+    /// Open a temporary in-memory database.
     pub fn open_in_memory() -> Result<Self, StoreError> {
         Self::init_conn(Connection::open_in_memory()?, PathBuf::from(":memory:"))
     }
@@ -202,10 +228,12 @@ impl Store {
             .optional()?)
     }
 
+    /// Fetch a node row by id.
     pub fn get_node(&self, id: NodeId) -> Result<Option<NodeRow>, StoreError> {
         Self::node_row_c(&self.conn, id)
     }
 
+    /// Fetch a node row by name.
     pub fn get_node_by_name(&self, name: &str) -> Result<Option<NodeRow>, StoreError> {
         Ok(self
             .conn
@@ -217,6 +245,7 @@ impl Store {
             .optional()?)
     }
 
+    /// Fetch a node row by alias.
     pub fn get_node_by_alias(&self, alias: &str) -> Result<Option<NodeRow>, StoreError> {
         Ok(self
             .conn
@@ -228,6 +257,7 @@ impl Store {
             .optional()?)
     }
 
+    /// All root nodes (no parents).
     pub fn get_roots(&self) -> Result<Vec<NodeRow>, StoreError> {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT {NODE_COLS} FROM nodes
@@ -297,6 +327,7 @@ impl Store {
         Ok(Some(graph))
     }
 
+    /// get_graph (see source).
     pub fn get_graph(&self, id: NodeId) -> Result<Option<Graph>, StoreError> {
         Self::graph_c(&self.conn, id)
     }
@@ -385,6 +416,7 @@ impl Store {
         Ok(id)
     }
 
+    /// Create a link between existing nodes.
     pub fn create_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         Self::create_link_c(&tx, origin, dest)?;
@@ -392,6 +424,7 @@ impl Store {
         Ok(())
     }
 
+    /// Create a link from a date node (created if needed).
     pub fn create_link_from_date_node(&self, date: &str, dest: NodeId) -> Result<(), StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let date_id = Self::date_node_id_c(&tx, date)?;
@@ -412,6 +445,7 @@ impl Store {
         Ok(id)
     }
 
+    /// Import a tree under a date node (created if needed).
     pub fn create_tree_as_child_of_date_node(
         &self,
         date: &str,
@@ -451,6 +485,7 @@ impl Store {
         Ok(())
     }
 
+    /// Rename a node.
     pub fn rename_node(&self, id: NodeId, name: &str) -> Result<(), StoreError> {
         let n = self.conn.execute(
             "UPDATE nodes SET node_name = ?1 WHERE node_id = ?2",
@@ -462,6 +497,7 @@ impl Store {
         Ok(())
     }
 
+    /// Set or clear a node alias.
     pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), StoreError> {
         let r = self.conn.execute(
             "UPDATE nodes SET node_alias = ?1 WHERE node_id = ?2",
@@ -486,7 +522,7 @@ impl Store {
     pub fn delete_node(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
-        let node = g.get(id).unwrap().clone();
+        let node = g.get(id).expect("graph built from this id").clone();
         tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
         // Auto-delete any empty date nodes among the parents.
         for &p in &node.parents {
@@ -514,17 +550,17 @@ impl Store {
     pub fn delete_node_recursive(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
-        let mut deleted = vec![g.get(id).unwrap().clone()];
+        let mut deleted = vec![g.get(id).expect("graph built from this id").clone()];
         tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
         for d in g.descendant_ids(id) {
-            let dn = g.get(d).unwrap();
+            let dn = g.get(d).expect("descendant in graph");
             if dn.parents.len() == 1 {
                 tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![d])?;
                 deleted.push(dn.clone());
             }
         }
         // Auto-delete emptied date-node parents of the removed root.
-        for &p in &g.get(id).unwrap().parents {
+        for &p in &g.get(id).expect("graph built from this id").parents {
             if let Some(pn) = g.get(p)
                 && is_date_name(&pn.name)
                 && pn.children.len() == 1
@@ -551,6 +587,26 @@ impl Store {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// The whole database as a single graph (every node and every link).
+    pub fn full_graph(&self) -> Result<Graph, StoreError> {
+        let mut g = Graph::new();
+        for row in self.all_nodes()? {
+            g.add_node(row.into());
+        }
+        let mut stmt = self.conn.prepare("SELECT origin_id, dest_id FROM links")?;
+        let links = stmt.query_map([], |r| Ok((r.get::<_, NodeId>(0)?, r.get::<_, NodeId>(1)?)))?;
+        for link in links {
+            let (o, d) = link?;
+            g.link(o, d)
+                .map_err(|e| StoreError::Corrupt(format!("invalid link {o}->{d}: {e}")))?;
+        }
+        for n in g.nodes.values_mut() {
+            n.children.sort_unstable();
+            n.parents.sort_unstable();
+        }
+        Ok(g)
+    }
+
     /// Case-insensitive substring search on node names.
     pub fn find_nodes(&self, pattern: &str) -> Result<Vec<NodeRow>, StoreError> {
         let pat = format!("%{}%", pattern.to_lowercase());
@@ -563,6 +619,7 @@ impl Store {
 
     // ----- schema v2: iCal UID + metadata -----
 
+    /// Read the iCal UID of a node.
     pub fn get_node_uid(&self, id: NodeId) -> Result<Option<String>, StoreError> {
         Ok(self
             .conn
@@ -575,6 +632,7 @@ impl Store {
             .flatten())
     }
 
+    /// Set the iCal UID of a node.
     pub fn set_node_uid(&self, id: NodeId, uid: Option<&str>) -> Result<(), StoreError> {
         self.conn.execute(
             "UPDATE nodes SET node_uid = ?2 WHERE node_id = ?1",
@@ -583,6 +641,7 @@ impl Store {
         Ok(())
     }
 
+    /// Fetch a node row by its iCal UID (schema v2).
     pub fn get_node_by_uid(&self, uid: &str) -> Result<Option<NodeRow>, StoreError> {
         Ok(self
             .conn
@@ -594,6 +653,7 @@ impl Store {
             .optional()?)
     }
 
+    /// Read a UI metadata key (schema v2 `meta` table).
     pub fn meta_get(&self, key: &str) -> Result<Option<String>, StoreError> {
         Ok(self
             .conn
@@ -604,6 +664,7 @@ impl Store {
             .flatten())
     }
 
+    /// Write a UI metadata key.
     pub fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError> {
         self.conn.execute(
             "INSERT INTO meta(key, value) VALUES (?1, ?2)
@@ -868,6 +929,7 @@ impl Store {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::model::is_date_name;

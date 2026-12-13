@@ -2,9 +2,24 @@
 members = ["crates/*"]
 resolver = "3"
 
+# Lints centralisés (norme 2026) : hérités par chaque crate via
+# `[lints] workspace = true`. `unwrap()` interdit hors tests
+# (les `mod tests` ajoutent leur propre `#[allow]`).
+[workspace.lints.clippy]
+# `unwrap()` interdit hors tests ; `expect("...")` accepté pour les invariants
+# documentés (les `mod tests` ont leur propre `#[allow]`).
+unwrap_used = "warn"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "warn"
+
 [package]
 name = "grit-rs"
-version = "2.6.1"
+version = "2.7.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Multitree-based personal task manager with an interactive TUI and CLI (Rust)"
@@ -18,9 +33,9 @@ categories = ["command-line-utilities", "text-editors"]
 # Binaire fin = racine de composition : enregistre les plugins (CLI + TUI)
 # fournis par les crates internes du workspace.
 [dependencies]
-grit-rs-core = { path = "crates/grit-rs-core", version = "2.6.1" }
-grit-rs-cli = { path = "crates/grit-rs-cli", version = "2.6.1" }
-grit-rs-tui = { path = "crates/grit-rs-tui", version = "2.6.1" }
+grit-rs-core = { path = "crates/grit-rs-core", version = "2.7.0" }
+grit-rs-cli = { path = "crates/grit-rs-cli", version = "2.7.0" }
+grit-rs-tui = { path = "crates/grit-rs-tui", version = "2.7.0" }
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 
@@ -28,4 +43,7 @@ clap = { version = "4", features = ["derive", "env"] }
 assert_cmd = "2"
 tempfile = "3"
 rusqlite = { version = "0.43", features = ["bundled"] }
+
+[lints]
+workspace = true
 

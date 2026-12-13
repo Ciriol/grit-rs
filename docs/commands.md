@@ -20,7 +20,8 @@ Full CLI reference of `grit-rs`.
 | `ical import FILE\|DIR\|-` | **import iCal (RFC 5545)**: VTODO/VEVENT → tasks under their `DUE`/`DTSTART` date (created if needed), `STATUS:COMPLETED` → checked, upsert by `UID` (never deletes); directory = recursive, `.ics` only. Summary created/updated/unchanged/skipped + warnings |
 | `export [-i] [NODE]` | export the tree as indented lines (inverse of `import`) |
 | `graph [NODE]` | sub-DAG as an ASCII graph (upstream `fig2.png` style) |
-| `dot [NODE]` | Graphviz DOT export → `grit-rs dot x \| dot -Tpng -o fig.png` |
+| `dot [NODE]` | Graphviz DOT export → `grit-rs dot x \| dot -Tpng -o fig.png` ; `dot all` exporte **toute la base** (toutes racines + nœuds date), ouvrable dans [graph-tui](https://github.com/mixsoulgithub/graph-tui) : `grit-rs dot all > all.dot \|\| graph-tui all.dot` |
+| `gtui [NODE]` | export JSON au format natif **`.gtui` v11** de [graph-tui](https://github.com/mixsoulgithub/graph-tui) (couleurs par statut, nœuds date en jaune) ; `gtui all` exporte **toute la base** → `grit-rs gtui all > all.gtui \|\| graph-tui all.gtui` |
 | `stat NODE` | node info (neighbors, status, progress, dates) |
 | `completions bash\|zsh\|fish\|...` | shell completions |
 | `backup [DEST]` | hot SQLite backup (default `<db>.bak`) |

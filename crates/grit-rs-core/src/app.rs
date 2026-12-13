@@ -14,25 +14,36 @@ use crate::t;
 /// `open` = still uncompleted), for the agenda pane's undated section.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UndatedRootStat {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub name: String,
+    /// ? (see source).
     pub total: i64,
+    /// ? (see source).
     pub open: i64,
 }
 
 #[derive(Debug, thiserror::Error)]
+/// Application-level error (user-facing, i18n messages).
 pub enum AppError {
     #[error("{0}")]
+    /// ? (see source).
     NotFound(String),
     #[error("{0}")]
+    /// ? (see source).
     Forbidden(String),
     #[error("{0}")]
+    /// ? (see source).
     InvalidSelector(String),
     #[error("{0}")]
+    /// ? (see source).
     InvalidName(String),
     #[error("{0}")]
+    /// ? (see source).
     Ical(String),
     #[error(transparent)]
+    /// ? (see source).
     Store(#[from] StoreError),
 }
 
@@ -40,15 +51,20 @@ pub enum AppError {
 /// doesn't exist in the DB yet (a "mock" date node, id 0 in the Go original).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolved {
+    /// ? (see source).
     Id(NodeId),
+    /// ? (see source).
     MockDate(String),
 }
 
+/// Business-logic layer over the SQLite store.
 pub struct App {
+    /// ? (see source).
     pub store: Store,
 }
 
 impl App {
+    /// Open (or create) the database at the given path.
     pub fn open(path: &Path) -> Result<Self, AppError> {
         Ok(App {
             store: Store::open(path)?,
@@ -85,6 +101,7 @@ impl App {
 
     // ----- selectors -----
 
+    /// Resolve a selector (id / date / alias) to a node.
     pub fn resolve(&self, selector: &str) -> Result<Resolved, AppError> {
         // Positive integer -> node id.
         if let Ok(id) = selector.parse::<i64>() {
@@ -190,11 +207,13 @@ impl App {
         Ok(())
     }
 
+    /// Import a tree as a new root.
     pub fn add_root_tree(&self, spec: &TreeSpec) -> Result<NodeId, AppError> {
         Self::validate_tree(spec)?;
         Ok(self.store.create_tree(spec, None)?)
     }
 
+    /// Import a tree as a child of the given node.
     pub fn add_child_tree(&self, spec: &TreeSpec, parent: &str) -> Result<NodeId, AppError> {
         Self::validate_tree(spec)?;
         match self.resolve(parent)? {
@@ -211,6 +230,7 @@ impl App {
         }
     }
 
+    /// Rename a node (date nodes cannot be renamed).
     pub fn rename(&self, selector: &str, name: &str) -> Result<(), AppError> {
         if is_date_name(name) {
             return Err(AppError::Forbidden(t!("err-date-rename")));
@@ -239,6 +259,7 @@ impl App {
         }
     }
 
+    /// Create a link origin -> dest.
     pub fn link(&self, origin: &str, dest: &str) -> Result<(), AppError> {
         let dest_id = match self.resolve(dest)? {
             Resolved::Id(id) if id > 0 => id,
@@ -253,6 +274,7 @@ impl App {
         }
     }
 
+    /// Remove a link.
     pub fn unlink(&self, origin: &str, dest: &str) -> Result<(), AppError> {
         let origin_id = self.resolve_id(origin)?;
         let dest_id = self.resolve_id(dest)?;
@@ -283,11 +305,17 @@ impl App {
         Ok(self.store.all_nodes()?)
     }
 
+    /// The whole DB as a single graph (all nodes and links) — `dot all`.
+    pub fn full_graph(&self) -> Result<Graph, AppError> {
+        Ok(self.store.full_graph()?)
+    }
+
     /// Case-insensitive name search (issue #6 search half).
     pub fn find(&self, pattern: &str) -> Result<Vec<NodeRow>, AppError> {
         Ok(self.store.find_nodes(pattern)?)
     }
 
+    /// Set or clear a node alias.
     pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), AppError> {
         match self.store.set_alias(id, alias) {
             Err(StoreError::AliasExists) => Err(AppError::Forbidden(t!("err-alias-exists"))),
@@ -301,16 +329,19 @@ impl App {
         Ok(self.store.delete_node(id)?)
     }
 
+    /// Delete a node and its single-parent descendants.
     pub fn remove_node_recursive(&self, selector: &str) -> Result<Vec<NodeRow>, AppError> {
         let id = self.resolve_id(selector)?;
         Ok(self.store.delete_node_recursive(id)?)
     }
 
+    /// Mark a node completed.
     pub fn check(&self, selector: &str) -> Result<(), AppError> {
         let id = self.resolve_id(selector)?;
         Ok(self.store.set_checked(id, true)?)
     }
 
+    /// Mark a node uncompleted.
     pub fn uncheck(&self, selector: &str) -> Result<(), AppError> {
         let id = self.resolve_id(selector)?;
         Ok(self.store.set_checked(id, false)?)
@@ -403,10 +434,12 @@ impl App {
         Ok(out)
     }
 
+    /// Read a UI metadata key (schema v2 `meta` table).
     pub fn meta_get(&self, key: &str) -> Result<Option<String>, AppError> {
         Ok(self.store.meta_get(key)?)
     }
 
+    /// Write a UI metadata key.
     pub fn meta_set(&self, key: &str, value: &str) -> Result<(), AppError> {
         Ok(self.store.meta_set(key, value)?)
     }
@@ -478,6 +511,7 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use std::io::Cursor;

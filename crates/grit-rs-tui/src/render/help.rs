@@ -22,9 +22,10 @@ pub(crate) fn draw_help(frame: &mut Frame, area: Rect) {
             "tui-help-sec-nav",
             &[
                 ("j/k, ↑/↓", "tui-help-nav-move"),
-                ("g/G", "tui-help-nav-top"),
+                ("Home / G", "tui-help-nav-top"),
                 ("Ctrl-d/Ctrl-u", "tui-help-nav-page"),
-                ("Tab / c", "tui-help-nav-pane"),
+                ("Tab", "tui-help-nav-mod"),
+                ("BackTab / c", "tui-help-nav-pane"),
             ],
         ),
         (
@@ -58,7 +59,7 @@ pub(crate) fn draw_help(frame: &mut Frame, area: Rect) {
             "tui-help-sec-views",
             &[
                 ("h/←, l/→/Enter", "tui-help-view-fold"),
-                ("w", "tui-help-view-graph"),
+                ("g / w", "tui-help-view-graph"),
                 ("w puis c/f/L/u/m", "tui-help-graph-keys"),
                 ("t / T / ,/.", "tui-help-view-dates"),
                 ("v", "tui-help-view-node"),

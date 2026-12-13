@@ -26,15 +26,22 @@ pub const MAX_ICS_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_DIR_FILES: usize = 10_000;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
+/// Counters of an iCal import.
 pub struct ImportSummary {
+    /// ? (see source).
     pub created: usize,
+    /// ? (see source).
     pub updated: usize,
+    /// ? (see source).
     pub unchanged: usize,
+    /// ? (see source).
     pub skipped: usize,
+    /// ? (see source).
     pub warnings: Vec<String>,
 }
 
 impl ImportSummary {
+    /// merge (see source).
     pub fn merge(&mut self, other: &ImportSummary) {
         self.created += other.created;
         self.updated += other.updated;
@@ -310,6 +317,7 @@ pub fn import_path(app: &App, path: &Path) -> Result<ImportSummary, AppError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

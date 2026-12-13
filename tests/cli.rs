@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! End-to-end tests of the CLI against a temporary database.
 
 use assert_cmd::Command;
@@ -395,6 +396,62 @@ fn graph_and_dot_commands() {
     assert!(dot.contains("digraph grit {"), "dot:\n{dot}");
     assert!(dot.contains("rankdir=LR"), "dot:\n{dot}");
     assert!(dot.contains("\"1\" -> \"2\";"), "dot:\n{dot}");
+    // DOT export of the whole database (`dot all`): another root + a date
+    // node with its own subtree must appear too
+    grit(&db)
+        .args(["add", "-r", "-a", "work", "Work"])
+        .assert()
+        .success();
+    grit(&db)
+        .args(["add", "-p", "2024-06-01", "Task under date"])
+        .assert()
+        .success();
+    let out = grit(&db).args(["dot", "all"]).assert().success();
+    let dot_all = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(dot_all.contains("digraph grit {"), "dot all:\n{dot_all}");
+    assert!(dot_all.contains("Book (1:book)"), "dot all:\n{dot_all}");
+    assert!(dot_all.contains("Work (4:work)"), "dot all:\n{dot_all}");
+    assert!(
+        dot_all.contains("shape=box, style=\"rounded,filled\", fillcolor=\"lightyellow\""),
+        "dot all (date node):\n{dot_all}"
+    );
+    assert!(dot_all.contains("2024-06-01 (5)"), "dot all:\n{dot_all}");
+    assert!(dot_all.contains("\"5\" -> \"6\";"), "dot all:\n{dot_all}");
+    // `dot book` still exports only the subtree of `book`
+    let out = grit(&db).args(["dot", "book"]).assert().success();
+    let dot_sub = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(dot_sub.contains("\"1\" -> \"2\";"), "dot book:\n{dot_sub}");
+    assert!(!dot_sub.contains("2024-06-01"), "dot book:\n{dot_sub}");
+    assert!(!dot_sub.contains("Work (4:work)"), "dot book:\n{dot_sub}");
+    // `.gtui` export (format natif graph-tui) : toute la base avec `all`
+    let out = grit(&db).args(["gtui", "all"]).assert().success();
+    let gtui = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        gtui.contains("\"type\": \"graph-tui\""),
+        "gtui all:\n{gtui}"
+    );
+    assert!(gtui.contains("\"version\": 11"), "gtui all:\n{gtui}");
+    assert!(gtui.contains("\"id\": \"b1\""), "gtui all:\n{gtui}");
+    assert!(
+        gtui.contains("\"id\": \"b5\""),
+        "gtui all (nœud date):\n{gtui}"
+    );
+    assert!(
+        gtui.contains("\"from\": \"b5\", \"to\": \"b6\""),
+        "gtui all (arête date):\n{gtui}"
+    );
+    assert!(gtui.contains("\"fill\": \"#ffffe0\""), "gtui all:\n{gtui}");
+    // `gtui book` reste limité à la sous-arborescence
+    let out = grit(&db).args(["gtui", "book"]).assert().success();
+    let gtui_sub = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(
+        gtui_sub.contains("\"id\": \"b1\""),
+        "gtui book:\n{gtui_sub}"
+    );
+    assert!(
+        !gtui_sub.contains("\"id\": \"b5\""),
+        "gtui book:\n{gtui_sub}"
+    );
 }
 
 #[test]

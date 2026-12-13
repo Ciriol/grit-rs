@@ -76,7 +76,8 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     .unwrap_or(0);
                 let dow = grit_rs_core::i18n::t(&format!("day-{wd}"));
                 // étiquette relative vs aujourd'hui
-                let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+                let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d")
+                    .expect("today() is a valid date");
                 let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
                     Ok(d) if d == today_d => t!("tui-agenda-today"),
                     Ok(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),

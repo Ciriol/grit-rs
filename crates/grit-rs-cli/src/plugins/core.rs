@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 use grit_rs_core::app::App;
 use grit_rs_core::model::{NodeId, today};
-use grit_rs_core::plugin::CliPlugin;
+use grit_rs_core::plugin::{CliPlugin, PluginError};
 use grit_rs_core::t;
 use grit_rs_core::text;
 
 use super::super::{color_on, err_msg, view_root_id};
 
 #[derive(Subcommand)]
+/// Historical grit CLI commands.
 pub enum CoreCommands {
     /// Add a new node
     Add {
@@ -43,33 +44,61 @@ pub enum CoreCommands {
         /// Print completed nodes but prune their children
         #[arg(long = "progress")]
         progress: bool,
+        /// Target node selector (default: today).
         node: Option<String>,
     },
     /// List children of the selected node (default: roots); `all` lists every node
     #[command(alias = "list")]
-    Ls { node: Option<String> },
+    Ls {
+        /// Target node selector (default: roots).
+        node: Option<String>,
+    },
     /// Search nodes by name (case-insensitive substring)
     #[command(alias = "search")]
-    Find { text: String },
+    Find {
+        /// Search text.
+        text: String,
+    },
     /// Export the tree rooted at node (default: today) as indented lines
     Export {
         #[arg(short = 'i', long = "id-sort")]
+        /// Sort children by id instead of name.
         id_sort: bool,
+        /// Target node selector (default: today).
         node: Option<String>,
     },
     /// Print the sub-DAG rooted at node (default: today) as an ASCII layered graph
-    Graph { node: Option<String> },
-    /// Print Graphviz DOT for the sub-DAG rooted at node (pipe to `dot -Tpng`)
-    Dot { node: Option<String> },
+    Graph {
+        /// Target node selector (default: today).
+        node: Option<String>,
+    },
+    /// Print Graphviz DOT for the sub-DAG rooted at node (default: today);
+    /// `all` exports the whole database (e.g. to open it in graph-tui)
+    Dot {
+        /// Target node selector (default: today); `all` = whole database.
+        node: Option<String>,
+    },
+    /// Export the graph in graph-tui's native `.gtui` JSON format (default:
+    /// today); `all` exports the whole database → `grit-rs gtui all > g.gtui`
+    Gtui {
+        /// Target node selector (default: today); `all` = whole database.
+        node: Option<String>,
+    },
     /// Move a node from one parent to another
     #[command(alias = "mv")]
     Move {
+        /// Node to move.
         node: String,
+        /// Link origin.
         origin: String,
+        /// Link target.
         target: String,
     },
     /// Generate shell completions
-    Completions { shell: clap_complete::Shell },
+    Completions {
+        /// Target shell.
+        shell: clap_complete::Shell,
+    },
     /// Hot-backup the database with SQLite's online backup API
     Backup {
         /// Destination file (default: <db>.bak)
@@ -79,44 +108,79 @@ pub enum CoreCommands {
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
     /// Mark node(s) as completed
-    Check { nodes: Vec<String> },
+    Check {
+        /// Node selectors to check.
+        nodes: Vec<String>,
+    },
     /// Revert node status to inactive
-    Uncheck { nodes: Vec<String> },
+    Uncheck {
+        /// Node selectors to uncheck.
+        nodes: Vec<String>,
+    },
     /// Create links from ORIGIN to TARGETS
     Link {
+        /// Link origin.
         origin: String,
+        /// Link targets.
         targets: Vec<String>,
     },
     /// Remove an existing link between two nodes
-    Unlink { origin: String, target: String },
+    Unlink {
+        /// Link origin.
+        origin: String,
+        /// Link target.
+        target: String,
+    },
     /// Rename a node
-    Rename { node: String, name: Vec<String> },
+    Rename {
+        /// Node selector.
+        node: String,
+        /// New name (words joined).
+        name: Vec<String>,
+    },
     /// Create an alias
-    Alias { node_id: String, alias: String },
+    Alias {
+        /// Node id.
+        node_id: String,
+        /// Alias to set.
+        alias: String,
+    },
     /// Remove an alias
-    Unalias { node_id: String },
+    Unalias {
+        /// Node id.
+        node_id: String,
+    },
     /// Remove node(s)
     #[command(alias = "rm")]
     Remove {
         #[arg(short = 'r', long = "recursive")]
+        /// Delete recursively.
         recursive: bool,
         #[arg(short = 'v', long = "verbose")]
+        /// Print each removed node.
         verbose: bool,
+        /// Node selectors.
         nodes: Vec<String>,
     },
     /// Import trees from indented lines
     Import {
         #[arg(short = 'p', long = "predecessor", conflicts_with = "root")]
+        /// Predecessor to attach the node to (default: today).
         predecessor: Option<String>,
         #[arg(short = 'r', long = "root")]
+        /// Create a root node.
         root: bool,
         /// File containing tab-indented lines (default: stdin)
         filename: Option<String>,
     },
     /// Display node information
-    Stat { node: String },
+    Stat {
+        /// Node selector.
+        node: String,
+    },
 }
 
+/// Plugin exposing the core CLI commands.
 pub struct CoreCliPlugin;
 
 impl CliPlugin for CoreCliPlugin {
@@ -129,12 +193,16 @@ impl CliPlugin for CoreCliPlugin {
             .cloned()
             .collect()
     }
-    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> anyhow::Result<()> {
+    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> Result<(), PluginError> {
         run_core(app, root, matches)
     }
 }
 
-fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyhow::Result<()> {
+fn run_core(
+    app: &App,
+    root: &clap::Command,
+    matches: &clap::ArgMatches,
+) -> Result<(), PluginError> {
     let color = color_on();
     let cmd = CoreCommands::from_arg_matches(matches)?;
     let today = today();
@@ -157,7 +225,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                     Some(a) => app.add_root_with_alias(&name, a),
                     None => app.add_root(&name),
                 }
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 let label = alias_label(id);
                 println!(
                     "{}",
@@ -173,7 +241,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                     Some(a) => app.add_child_with_alias(&name, &parent, a),
                     None => app.add_child(&name, &parent),
                 }
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 let child = alias_label(id);
                 let child = if color {
                     format!("\x1b[36m{child}\x1b[0m")
@@ -193,8 +261,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -230,13 +298,13 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                         text::natural_cmp(&an, &bn)
                     });
                     for g in graphs {
-                        let id = *g.all_ids().first().unwrap();
+                        let id = *g.all_ids().first().expect("date node has a root id");
                         println!("{}", text::node_line(&g, id, color, &today));
                     }
                 }
                 Some("all") => {
                     // list every node, roots marked with '*'
-                    let rows = app.all_nodes().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                    let rows = app.all_nodes().map_err(|e| PluginError::Msg(err_msg(&e)))?;
                     let root_ids: std::collections::HashSet<i64> = app
                         .roots()?
                         .iter()
@@ -252,8 +320,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                 Some(sel) => {
                     let g = app
                         .get_graph(sel)
-                        .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                        .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                        .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                        .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
                     let id = view_root_id(app, sel)?;
                     let mut children: Vec<NodeId> =
                         g.get(id).map(|n| n.children.clone()).unwrap_or_default();
@@ -270,7 +338,9 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             }
         }
         CoreCommands::Find { text: query } => {
-            let rows = app.find(&query).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            let rows = app
+                .find(&query)
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
             for row in rows {
                 if let Ok(Some(g)) = app.get_graph(&row.id.to_string()) {
                     println!("{}", text::node_line(&g, row.id, color, &today));
@@ -281,8 +351,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -295,19 +365,42 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             print!("{}", grit_rs_core::graphviz::layout(&g, root).render());
         }
         CoreCommands::Dot { node } => {
-            let sel = node.unwrap_or_else(|| today.clone());
-            let g = app
-                .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(app, &sel)?;
-            print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
+            if node.as_deref() == Some("all") {
+                let g = app
+                    .full_graph()
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+                print!("{}", grit_rs_core::graphviz::to_dot_full(&g));
+            } else {
+                let sel = node.unwrap_or_else(|| today.clone());
+                let g = app
+                    .get_graph(&sel)
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                    .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
+                let root = view_root_id(app, &sel)?;
+                print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
+            }
+        }
+        CoreCommands::Gtui { node } => {
+            if node.as_deref() == Some("all") {
+                let g = app
+                    .full_graph()
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+                print!("{}", grit_rs_core::gtui::to_gtui_full(&g));
+            } else {
+                let sel = node.unwrap_or_else(|| today.clone());
+                let g = app
+                    .get_graph(&sel)
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                    .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
+                let root = view_root_id(app, &sel)?;
+                print!("{}", grit_rs_core::gtui::to_gtui(&g, root));
+            }
         }
         CoreCommands::Move {
             node,
@@ -315,7 +408,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             target,
         } => {
             app.move_node(&node, &origin, &target)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Completions { shell } => {
             let mut cmd = root.clone();
@@ -332,7 +425,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             });
             app.store
                 .backup_to(&dest)
-                .map_err(|e| anyhow::anyhow!("{e}"))?;
+                .map_err(|e| PluginError::Msg(e.to_string()))?;
             println!(
                 "{}",
                 t!("cli-backed-up", "dest" => dest.display().to_string())
@@ -340,15 +433,15 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         }
         CoreCommands::Lsd => {
             for g in app.date_nodes()? {
-                let id = *g.all_ids().first().unwrap();
+                let id = *g.all_ids().first().expect("date node has a root id");
                 println!("{}", text::node_line(&g, id, color, &today));
             }
         }
         CoreCommands::Check { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.check(sel) {
-                    return Err(anyhow::anyhow!(
-                        t!("cli-couldnt-check", "err" => err_msg(&e))
+                    return Err(PluginError::Msg(
+                        t!("cli-couldnt-check", "err" => err_msg(&e)),
                     ));
                 }
             }
@@ -356,8 +449,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         CoreCommands::Uncheck { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.uncheck(sel) {
-                    return Err(anyhow::anyhow!(
-                        t!("cli-couldnt-uncheck", "err" => err_msg(&e))
+                    return Err(PluginError::Msg(
+                        t!("cli-couldnt-uncheck", "err" => err_msg(&e)),
                     ));
                 }
             }
@@ -374,26 +467,26 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         }
         CoreCommands::Unlink { origin, target } => {
             app.unlink(&origin, &target)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Rename { node, name } => {
             let name = name.join(" ");
             app.rename(&node, &name)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Alias { node_id, alias } => {
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
+                .map_err(|_| PluginError::Msg(t!("cli-selector-integer")))?;
             app.set_alias(id, Some(&alias))
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Unalias { node_id } => {
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
+                .map_err(|_| PluginError::Msg(t!("cli-selector-integer")))?;
             app.set_alias(id, None)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Remove {
             recursive,
@@ -455,10 +548,10 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let reader: Box<dyn BufRead> = match &filename {
                 None => Box::new(std::io::stdin().lock()),
                 Some(f) => Box::new(BufReader::new(
-                    std::fs::File::open(f).map_err(|e| anyhow::anyhow!("{e}"))?,
+                    std::fs::File::open(f).map_err(|e| PluginError::Msg(e.to_string()))?,
                 )),
             };
-            let trees = App::import_trees(reader).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            let trees = App::import_trees(reader).map_err(|e| PluginError::Msg(err_msg(&e)))?;
             let mut errs: Vec<String> = Vec::new();
             let mut trees_total = 0usize;
             let mut nodes_total = 0usize;
@@ -492,8 +585,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         CoreCommands::Stat { node } => {
             let g = app
                 .get_graph(&node)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let id = view_root_id(app, &node)?;
             let parents = g.get(id).map(|n| n.parents.len()).unwrap_or(0);
             let children = g.get(id).map(|n| n.children.len()).unwrap_or(0);

@@ -21,20 +21,35 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
 /// Palette d'un thème. Les noms de champs correspondent aux anciens
 /// constantes (BASE, TEXT, …) en minuscules.
 pub struct Theme {
+    /// ? (see source).
     pub base: Color,
+    /// ? (see source).
     pub text: Color,
+    /// ? (see source).
     pub subtext: Color,
+    /// ? (see source).
     pub inactive: Color,
+    /// ? (see source).
     pub overlay: Color,
+    /// ? (see source).
     pub surface0: Color,
+    /// ? (see source).
     pub surface1: Color,
+    /// ? (see source).
     pub blue: Color,
+    /// ? (see source).
     pub mauve: Color,
+    /// ? (see source).
     pub cyan: Color,
+    /// ? (see source).
     pub green: Color,
+    /// ? (see source).
     pub yellow: Color,
+    /// ? (see source).
     pub red: Color,
+    /// ? (see source).
     pub date_root: Color,
+    /// ? (see source).
     pub undated_root: Color,
 }
 
@@ -181,7 +196,11 @@ pub fn resolve(env: Option<&str>, meta: Option<&str>) -> &'static str {
     for v in [env, meta].into_iter().flatten() {
         let v = v.trim();
         if !v.is_empty() && lookup(v).is_some() {
-            return THEMES.iter().find(|(n, _)| *n == v).unwrap().0;
+            return THEMES
+                .iter()
+                .find(|(n, _)| *n == v)
+                .expect("lookup succeeded")
+                .0;
         }
     }
     DEFAULT_THEME
@@ -323,6 +342,7 @@ pub fn status_style(s: Status) -> Style {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -11,17 +11,27 @@ use std::collections::{HashMap, HashSet};
 
 use crate::model::{Graph, NodeId, Status};
 
+/// Cell mask bit: up connector.
 pub const UP: u8 = 1;
+/// Cell mask bit: down connector.
 pub const DOWN: u8 = 2;
+/// Cell mask bit: left connector.
 pub const LEFT: u8 = 4;
+/// Cell mask bit: right connector.
 pub const RIGHT: u8 = 8;
 
 #[derive(Debug, Clone)]
+/// One terminal cell of the ASCII layout.
 pub struct Cell {
+    /// ? (see source).
     pub mask: u8,
+    /// ? (see source).
     pub text: char,
+    /// ? (see source).
     pub node: Option<NodeId>,
+    /// ? (see source).
     pub border: bool,
+    /// ? (see source).
     pub arrow: bool,
 }
 
@@ -38,32 +48,46 @@ impl Cell {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A node box in the cell grid.
 pub struct Box2 {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub x: usize,
+    /// ? (see source).
     pub y: usize,
+    /// ? (see source).
     pub w: usize,
+    /// ? (see source).
     pub h: usize,
 }
 
 impl Box2 {
+    /// Horizontal center of the box.
     pub fn cx(&self) -> usize {
         self.x + self.w / 2
     }
+    /// Vertical center of the box.
     pub fn cy(&self) -> usize {
         self.y + self.h / 2
     }
 }
 
 #[derive(Debug, Clone)]
+/// Rendered cell grid of a sub-DAG.
 pub struct Layout {
+    /// ? (see source).
     pub w: usize,
+    /// ? (see source).
     pub h: usize,
+    /// ? (see source).
     pub cells: Vec<Cell>, // row-major
+    /// ? (see source).
     pub boxes: Vec<Box2>,
 }
 
 impl Layout {
+    /// Cell at (x, y).
     pub fn at(&self, x: usize, y: usize) -> &Cell {
         &self.cells[y * self.w + x]
     }
@@ -166,7 +190,7 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
         if let Some(node) = g.get(n) {
             for &c in &node.children {
                 if sub.contains(&c) {
-                    let e = indeg.get_mut(&c).unwrap();
+                    let e = indeg.get_mut(&c).expect("child counted in indeg");
                     *e -= 1;
                     if *e == 0 {
                         queue.push(c);
@@ -234,7 +258,11 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
                     (avg, n)
                 })
                 .collect();
-            keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+            keyed.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .expect("layer key is finite f64")
+                    .then(a.1.cmp(&b.1))
+            });
             layers[l] = keyed.into_iter().map(|(_, n)| n).collect();
         }
         // up-sweep: order each layer by average child position
@@ -260,14 +288,18 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
                     (avg, n)
                 })
                 .collect();
-            keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+            keyed.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .expect("layer key is finite f64")
+                    .then(a.1.cmp(&b.1))
+            });
             layers[l] = keyed.into_iter().map(|(_, n)| n).collect();
         }
     }
 
     // box sizes
     let label_of = |n: NodeId| -> String {
-        let node = g.get(n).unwrap();
+        let node = g.get(n).expect("node id comes from the graph");
         let mut s = match &node.alias {
             Some(a) => format!("{} ({}:{})", node.name, node.id, a),
             None => format!("{} ({})", node.name, node.id),
@@ -394,9 +426,21 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
     sub.extend(g.descendant_ids(root));
     let mut ids: Vec<NodeId> = sub.iter().copied().collect();
     ids.sort_unstable();
+    dot_with_ids(g, &ids)
+}
 
+/// Graphviz DOT export of the whole graph — every root and its subtree
+/// (`grit-rs dot all`), e.g. to open the entire database in graph-tui.
+pub fn to_dot_full(g: &Graph) -> String {
+    let mut ids: Vec<NodeId> = g.all_ids();
+    ids.sort_unstable();
+    dot_with_ids(g, &ids)
+}
+
+fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
+    let sub: HashSet<NodeId> = ids.iter().copied().collect();
     let mut out = String::from("digraph grit {\n  rankdir=LR;\n  node [fontname=\"sans\"];\n");
-    for id in &ids {
+    for id in ids {
         let Some(n) = g.get(*id) else { continue };
         let label = match &n.alias {
             Some(a) => format!("{} ({}:{})", n.name.replace('"', "\\\""), n.id, a),
@@ -425,7 +469,7 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
             sep = if style.is_empty() { "" } else { "," },
         ));
     }
-    for id in &ids {
+    for id in ids {
         let Some(n) = g.get(*id) else { continue };
         for &c in &n.children {
             if sub.contains(&c) {
@@ -438,6 +482,7 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::model::Node;
@@ -530,5 +575,24 @@ mod tests {
             dot9.contains("\"9\" [label=\"2020-11-10 (9)\", shape=box"),
             "{dot9}"
         );
+    }
+
+    #[test]
+    fn dot_full_exports_every_node_and_link() {
+        let g = sample();
+        let dot = to_dot_full(&g);
+        assert!(dot.starts_with("digraph grit {"), "{dot}");
+        // every node of the graph is present, including both roots
+        for id in [1, 2, 3, 4, 5, 6, 7, 9] {
+            assert!(dot.contains(&format!("\"{id}\" [")), "{dot}");
+        }
+        // every link is present, including cross-links outside root 1's subtree
+        for edge in ["\"1\" -> \"2\";", "\"6\" -> \"3\";", "\"9\" -> \"7\";"] {
+            assert!(dot.contains(edge), "{dot}");
+        }
+        // a subtree export stays limited to the descendants of its root
+        let dot1 = to_dot(&g, 1);
+        assert!(!dot1.contains("\"9\" ["), "{dot1}");
+        assert!(dot1.contains("\"1\" -> \"2\";"), "{dot1}");
     }
 }

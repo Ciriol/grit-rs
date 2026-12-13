@@ -49,12 +49,12 @@ fn main() -> anyhow::Result<()> {
 
     match m.subcommand() {
         // pas de sous-commande -> plugin d'interface interactive
-        None => ui.run(&path, lang.as_deref()),
+        None => Ok(ui.run(&path, lang.as_deref())?),
         Some((name, _)) => {
             let app = grit_rs_core::app::App::open(&path)?;
             for p in &cli_plugins {
                 if p.commands().iter().any(|c| c.get_name() == name) {
-                    return p.run(&app, &cmd, &m);
+                    return Ok(p.run(&app, &cmd, &m)?);
                 }
             }
             anyhow::bail!("unknown subcommand: {name}")

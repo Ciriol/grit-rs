@@ -23,6 +23,7 @@ use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
 
+/// Run the plugin.
 pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
     let app = App::open(db)?;
     // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
@@ -56,12 +57,14 @@ pub fn dump_frame_ansi() -> String {
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db).expect("demo db");
     let today = today();
-    let (trash, _) = app.add_child("Take out the trash", &today).unwrap();
-    app.check(&trash.to_string()).unwrap();
-    app.add_child("Do the laundry", &today).unwrap();
-    let (g, _) = app.add_child("Get groceries", &today).unwrap();
-    app.add_child("Bread", &g.to_string()).unwrap();
-    app.add_child("Milk", &g.to_string()).unwrap();
+    let (trash, _) = app
+        .add_child("Take out the trash", &today)
+        .expect("demo db accepts adds");
+    app.check(&trash.to_string()).expect("demo check");
+    app.add_child("Do the laundry", &today).expect("demo add");
+    let (g, _) = app.add_child("Get groceries", &today).expect("demo add");
+    app.add_child("Bread", &g.to_string()).expect("demo add");
+    app.add_child("Milk", &g.to_string()).expect("demo add");
     let mut tui = Tui::new(app, today.clone());
     tui.cal_cursor = Tui::parse_view_date(&today);
     let backend = TestBackend::new(100, 30);
@@ -176,7 +179,7 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
             };
             let n = tui.settings_rows().len().max(1);
             match key.code {
-                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('S') => {
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('S') | KeyCode::Tab => {
                     tui.mode = Mode::Normal;
                 }
                 KeyCode::Char('j') | KeyCode::Down => sel = (sel + 1).min(n - 1),
@@ -297,6 +300,11 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
             match key.code {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('w') => {
                     tui.mode = Mode::Normal;
+                }
+                KeyCode::Tab => {
+                    // cycle vers le mod Settings
+                    tui.last_mod = crate::state::Mod::Settings;
+                    tui.mode = Mode::Settings { sel: 0 };
                 }
                 KeyCode::Char('j') | KeyCode::Down => {
                     if n_boxes > 0 {
@@ -552,7 +560,10 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
             tui.info(t!("tui-reloaded"));
         }
         PalCmd::Help => tui.mode = Mode::Help,
-        PalCmd::Settings => tui.mode = Mode::Settings { sel: 0 },
+        PalCmd::Settings => {
+            tui.last_mod = crate::state::Mod::Settings;
+            tui.mode = Mode::Settings { sel: 0 };
+        }
         PalCmd::Quit => return true,
     }
     false
@@ -578,7 +589,13 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
                 action: InputAction::Filter,
             })
         }
-        KeyCode::Tab => tui.focus_next(),
+        KeyCode::Tab => tui.cycle_mod(),
+        KeyCode::BackTab => tui.focus_next(),
+        KeyCode::Char('g') => tui.enter_graph(),
+        KeyCode::Char('S') => {
+            tui.last_mod = crate::state::Mod::Settings;
+            tui.mode = Mode::Settings { sel: 0 };
+        }
         KeyCode::Char('c') => tui.focus = Focus::Calendar,
         KeyCode::Esc => {
             tui.focus = Focus::Tree;
@@ -607,7 +624,7 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
     match key.code {
         KeyCode::Char('j') | KeyCode::Down => tui.move_sel(1),
         KeyCode::Char('k') | KeyCode::Up => tui.move_sel(-1),
-        KeyCode::Char('g') | KeyCode::Home => tui.selected = 0,
+        KeyCode::Home => tui.selected = 0,
         KeyCode::Char('G') | KeyCode::End => {
             if !tui.rows.is_empty() {
                 tui.selected = tui.rows.len() - 1;
@@ -714,7 +731,6 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
             })
         }
         KeyCode::Char('s') => tui.show_stat = !tui.show_stat,
-        KeyCode::Char('S') => tui.mode = Mode::Settings { sel: 0 },
         KeyCode::Char('t') => {
             let items = tui.date_list();
             let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);
@@ -762,6 +778,7 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use grit_rs_core::app::App;
@@ -774,8 +791,8 @@ mod tests {
         app.add_child("Take out the trash", "2020-11-10").unwrap();
         app.add_child("Do the laundry", "2020-11-10").unwrap();
         let (g, _) = app.add_child("Get groceries", "2020-11-10").unwrap();
-        app.add_child("Bread", &g.to_string()).unwrap();
-        app.add_child("Milk", &g.to_string()).unwrap();
+        app.add_child("Bread", &g.to_string()).expect("demo add");
+        app.add_child("Milk", &g.to_string()).expect("demo add");
         Tui::new(app, "2020-11-10".to_string())
     }
 
@@ -801,7 +818,7 @@ mod tests {
         assert_eq!(tui.selected, 0);
         handle_key(&mut tui, key('G'));
         assert_eq!(tui.selected, tui.rows.len() - 1);
-        handle_key(&mut tui, key('g'));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
         assert_eq!(tui.selected, 0);
         // collapse the groceries node (find its row by name)
         let pos = tui
@@ -822,6 +839,67 @@ mod tests {
         handle_key(&mut tui, key('l'));
         assert!(!tui.collapsed.contains(&id));
         assert!(tui.rows.len() > n);
+    }
+
+    #[test]
+    fn mod_tabs_in_header_and_tab_cycle() {
+        fn header_line(tui: &mut Tui) -> String {
+            let backend = TestBackend::new(100, 30);
+            let mut terminal = ratatui::Terminal::new(backend).unwrap();
+            terminal.draw(|f| render::draw(tui, f)).unwrap();
+            let buf = terminal.backend().buffer();
+            let mut s = String::new();
+            for x in 0..buf.area.width {
+                s.push_str(buf[(x, 0)].symbol());
+            }
+            s
+        }
+        let mut tui = tui_with_data(); // vue = 2020-11-10
+        // header : logo + 3 onglets de mods + date de la vue au centre
+        let header = header_line(&mut tui);
+        let names = [
+            state::Mod::Dashboard.name(),
+            state::Mod::Graph.name(),
+            state::Mod::Settings.name(),
+        ];
+        for tab in &names {
+            assert!(header.contains(tab), "header:\n{header}");
+        }
+        let pos_date = header.find("2020-11-10").unwrap();
+        let pos_tabs = header.find(&names[2]).unwrap();
+        assert!(pos_date > pos_tabs, "date après les onglets:\n{header}");
+        assert_eq!(tui.active_mod(), state::Mod::Dashboard);
+        // Tab cycle : dashboard -> graph -> settings -> dashboard
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        assert_eq!(tui.active_mod(), state::Mod::Graph);
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Settings { .. }));
+        assert_eq!(tui.active_mod(), state::Mod::Settings);
+        // en mod settings, le header reste visible (overlay sur main seulement)
+        let header = header_line(&mut tui);
+        assert!(
+            header.contains(&state::Mod::Settings.name()) && header.contains("2020-11-10"),
+            "header visible en mod settings:\n{header}"
+        );
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // g ouvre le mod graph, Esc retourne au dashboard
+        handle_key(&mut tui, key('g'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // S ouvre settings, Esc retourne au dashboard
+        handle_key(&mut tui, key('S'));
+        assert!(matches!(tui.mode, Mode::Settings { .. }));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+        // BackTab cycle encore le focus des panneaux (tree -> calendar -> agenda)
+        handle_key(
+            &mut tui,
+            KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE),
+        );
+        assert_eq!(tui.focus, Focus::Calendar);
     }
 
     #[test]
@@ -1454,8 +1532,11 @@ mod tests {
         let stats = tui.cal_month_stats();
         let s = stats.iter().find(|s| s.date == "2020-11-10").unwrap();
         assert_eq!((s.total, s.open), (5, 5));
-        // Tab cycles the focus Tree -> Calendar -> Agenda
-        handle_key(&mut tui, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+        // BackTab cycles the focus Tree -> Calendar -> Agenda
+        handle_key(
+            &mut tui,
+            KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE),
+        );
         assert_eq!(tui.focus, Focus::Calendar);
         handle_key(&mut tui, key('l')); // +1 day
         assert_eq!(

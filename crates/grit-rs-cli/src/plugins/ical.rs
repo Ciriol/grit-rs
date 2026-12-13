@@ -5,9 +5,10 @@ use grit_rs_core::app::App;
 use grit_rs_core::t;
 
 use super::super::err_msg;
-use grit_rs_core::plugin::CliPlugin;
+use grit_rs_core::plugin::{CliPlugin, PluginError};
 
 #[derive(Subcommand)]
+/// iCal subcommands.
 pub enum IcalCmd {
     /// Import VTODO/VEVENT from an .ics file, a directory of .ics files
     /// (recursive), or stdin (-). Items are matched by UID: known UIDs are
@@ -18,6 +19,7 @@ pub enum IcalCmd {
     },
 }
 
+/// Plugin exposing the `ical` commands.
 pub struct IcalCliPlugin;
 
 impl CliPlugin for IcalCliPlugin {
@@ -37,9 +39,9 @@ impl CliPlugin for IcalCliPlugin {
                 ),
         ]
     }
-    fn run(&self, app: &App, _root: &Command, matches: &ArgMatches) -> anyhow::Result<()> {
+    fn run(&self, app: &App, _root: &Command, matches: &ArgMatches) -> Result<(), PluginError> {
         let Some((_, sub)) = matches.subcommand() else {
-            anyhow::bail!("ical: sous-commande requise")
+            return Err(PluginError::Msg("ical: sous-commande requise".to_string()));
         };
         let cmd = IcalCmd::from_arg_matches(sub)?;
         match cmd {
@@ -52,7 +54,7 @@ impl CliPlugin for IcalCliPlugin {
                     s
                 } else {
                     grit_rs_core::ical::import_path(app, std::path::Path::new(&path))
-                        .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                        .map_err(|e| PluginError::Msg(err_msg(&e)))?
                 };
                 for w in &summary.warnings {
                     eprintln!("{}", t!("cli-warning", "msg" => w));

@@ -8,8 +8,30 @@
 use std::path::Path;
 
 use clap::{ArgMatches, Command};
+use thiserror::Error;
 
 use crate::app::App;
+
+/// Erreur renvoyée par un plugin. Le binaire la convertit en `anyhow::Error`
+/// à la frontière ; les libs restent en `thiserror`.
+#[derive(Debug, Error)]
+pub enum PluginError {
+    /// Erreur de la couche application.
+    #[error(transparent)]
+    App(#[from] crate::app::AppError),
+    /// Erreur de la couche stockage.
+    #[error(transparent)]
+    Store(#[from] crate::store::StoreError),
+    /// Message ad hoc (i18n).
+    #[error("{0}")]
+    Msg(String),
+    /// Erreur clap (parse des arguments).
+    #[error(transparent)]
+    Clap(#[from] clap::Error),
+    /// Erreur I/O (lecture fichier/stdin).
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
 
 /// Un plugin de commandes CLI : fournit des sous-commandes clap et les exécute
 /// contre le core.
@@ -21,13 +43,14 @@ pub trait CliPlugin {
     /// Exécute la sous-commande demandée ; `matches` est le `ArgMatches`
     /// top-level (qui contient le sous-command), `root` la commande clap
     /// complète (utile pour `completions`).
-    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> anyhow::Result<()>;
+    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> Result<(), PluginError>;
 }
 
 /// Un plugin d'interface interactive (la TUI). Lancé quand aucun sous-command
 /// n'est donné.
 pub trait UiPlugin {
+    /// Node name.
     fn name(&self) -> &'static str;
     /// Lance l'interface sur la base `db` (langue explicite éventuelle).
-    fn run(&self, db: &Path, lang: Option<&str>) -> anyhow::Result<()>;
+    fn run(&self, db: &Path, lang: Option<&str>) -> Result<(), PluginError>;
 }
