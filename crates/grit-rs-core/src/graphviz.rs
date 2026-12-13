@@ -394,9 +394,21 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
     sub.extend(g.descendant_ids(root));
     let mut ids: Vec<NodeId> = sub.iter().copied().collect();
     ids.sort_unstable();
+    dot_with_ids(g, &ids)
+}
 
+/// Graphviz DOT export of the whole graph — every root and its subtree
+/// (`grit-rs dot all`), e.g. to open the entire database in graph-tui.
+pub fn to_dot_full(g: &Graph) -> String {
+    let mut ids: Vec<NodeId> = g.all_ids();
+    ids.sort_unstable();
+    dot_with_ids(g, &ids)
+}
+
+fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
+    let sub: HashSet<NodeId> = ids.iter().copied().collect();
     let mut out = String::from("digraph grit {\n  rankdir=LR;\n  node [fontname=\"sans\"];\n");
-    for id in &ids {
+    for id in ids {
         let Some(n) = g.get(*id) else { continue };
         let label = match &n.alias {
             Some(a) => format!("{} ({}:{})", n.name.replace('"', "\\\""), n.id, a),
@@ -425,7 +437,7 @@ pub fn to_dot(g: &Graph, root: NodeId) -> String {
             sep = if style.is_empty() { "" } else { "," },
         ));
     }
-    for id in &ids {
+    for id in ids {
         let Some(n) = g.get(*id) else { continue };
         for &c in &n.children {
             if sub.contains(&c) {
@@ -530,5 +542,24 @@ mod tests {
             dot9.contains("\"9\" [label=\"2020-11-10 (9)\", shape=box"),
             "{dot9}"
         );
+    }
+
+    #[test]
+    fn dot_full_exports_every_node_and_link() {
+        let g = sample();
+        let dot = to_dot_full(&g);
+        assert!(dot.starts_with("digraph grit {"), "{dot}");
+        // every node of the graph is present, including both roots
+        for id in [1, 2, 3, 4, 5, 6, 7, 9] {
+            assert!(dot.contains(&format!("\"{id}\" [")), "{dot}");
+        }
+        // every link is present, including cross-links outside root 1's subtree
+        for edge in ["\"1\" -> \"2\";", "\"6\" -> \"3\";", "\"9\" -> \"7\";"] {
+            assert!(dot.contains(edge), "{dot}");
+        }
+        // a subtree export stays limited to the descendants of its root
+        let dot1 = to_dot(&g, 1);
+        assert!(!dot1.contains("\"9\" ["), "{dot1}");
+        assert!(dot1.contains("\"1\" -> \"2\";"), "{dot1}");
     }
 }

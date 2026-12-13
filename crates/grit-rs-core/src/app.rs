@@ -283,6 +283,11 @@ impl App {
         Ok(self.store.all_nodes()?)
     }
 
+    /// The whole DB as a single graph (all nodes and links) — `dot all`.
+    pub fn full_graph(&self) -> Result<Graph, AppError> {
+        Ok(self.store.full_graph()?)
+    }
+
     /// Case-insensitive name search (issue #6 search half).
     pub fn find(&self, pattern: &str) -> Result<Vec<NodeRow>, AppError> {
         Ok(self.store.find_nodes(pattern)?)

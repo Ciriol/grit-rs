@@ -551,6 +551,26 @@ impl Store {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// The whole database as a single graph (every node and every link).
+    pub fn full_graph(&self) -> Result<Graph, StoreError> {
+        let mut g = Graph::new();
+        for row in self.all_nodes()? {
+            g.add_node(row.into());
+        }
+        let mut stmt = self.conn.prepare("SELECT origin_id, dest_id FROM links")?;
+        let links = stmt.query_map([], |r| Ok((r.get::<_, NodeId>(0)?, r.get::<_, NodeId>(1)?)))?;
+        for link in links {
+            let (o, d) = link?;
+            g.link(o, d)
+                .map_err(|e| StoreError::Corrupt(format!("invalid link {o}->{d}: {e}")))?;
+        }
+        for n in g.nodes.values_mut() {
+            n.children.sort_unstable();
+            n.parents.sort_unstable();
+        }
+        Ok(g)
+    }
+
     /// Case-insensitive substring search on node names.
     pub fn find_nodes(&self, pattern: &str) -> Result<Vec<NodeRow>, StoreError> {
         let pat = format!("%{}%", pattern.to_lowercase());

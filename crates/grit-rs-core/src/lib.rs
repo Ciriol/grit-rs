@@ -9,6 +9,7 @@
 
 pub mod app;
 pub mod graphviz;
+pub mod gtui;
 pub mod i18n;
 pub mod ical;
 pub mod model;
