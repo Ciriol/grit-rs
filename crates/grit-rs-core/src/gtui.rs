@@ -4,10 +4,21 @@
 //! [`crate::graphviz::layout`] ; les arêtes sont laissées en routage auto
 //! (`via` vide), comme après un import `.dot`.
 
-use crate::graphviz::{Box2, Layout, layout};
+use crate::graphviz::{Box2, layout_capped};
 use crate::model::{Graph, NodeId, Status};
 use std::collections::HashSet;
 use std::fmt::Write as _;
+
+/// Label cap for the `.gtui` layout: boxes are sized on the label truncated to
+/// this many chars, then long labels are wrapped on several lines (see
+/// [`wrap_label`]). Wider than the ASCII view's 42-char cap so long todos stay
+/// readable; graph-tui scrolls/zooms anyway.
+const GTUI_LABEL_CAP: usize = 60;
+/// Max chars per wrapped line (box inner width is `GTUI_LABEL_CAP - 2`).
+const GTUI_WRAP_W: usize = 58;
+/// Max wrapped lines per box; box height = lines + 2 borders. Rows are spaced
+/// by BOX_H + ROW_GAP = 5 cells in the layout, so 3 lines (h = 5) never overlap.
+const GTUI_MAX_LINES: usize = 3;
 
 /// Échappement JSON d'une chaîne.
 fn esc(s: &str) -> String {
@@ -28,13 +39,71 @@ fn esc(s: &str) -> String {
     out
 }
 
-/// Label identique à l'export DOT : `nom (id)` ou `nom (id:alias)`.
+/// Label identique à l'export DOT : `nom (id)` ou `nom (id:alias)` (texte complet,
+/// sans troncature : la largeur des boîtes s'adapte via [`layout_capped`]).
 fn node_label(g: &Graph, id: NodeId) -> String {
     let n = g.get(id).expect("node présent");
     match &n.alias {
         Some(a) => format!("{} ({}:{})", n.name, n.id, a),
         None => format!("{} ({})", n.name, n.id),
     }
+}
+
+/// Word-wrap `s` on lines of at most `GTUI_WRAP_W` chars, at most
+/// `GTUI_MAX_LINES` lines; the last line gets a `…` if the label was cut.
+fn wrap_label(s: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for word in s.split(' ') {
+        if lines.len() >= GTUI_MAX_LINES {
+            break;
+        }
+        let mut rest: Vec<char> = word.chars().collect();
+        while !rest.is_empty() {
+            let cur_len = cur.chars().count();
+            let sep = usize::from(cur_len > 0);
+            let room = GTUI_WRAP_W.saturating_sub(cur_len + sep);
+            if room == 0 {
+                lines.push(std::mem::take(&mut cur));
+                if lines.len() >= GTUI_MAX_LINES {
+                    break;
+                }
+                continue;
+            }
+            let take = rest.len().min(room);
+            if cur_len > 0 {
+                cur.push(' ');
+            }
+            cur.extend(rest.drain(..take));
+            if rest.is_empty() {
+                break;
+            }
+            lines.push(std::mem::take(&mut cur));
+            if lines.len() >= GTUI_MAX_LINES {
+                break;
+            }
+        }
+    }
+    if !cur.is_empty() && lines.len() < GTUI_MAX_LINES {
+        lines.push(cur);
+    }
+    finish_truncated(lines, s)
+}
+
+/// Append `…` to the last line when the wrapped text does not cover all of `s`.
+fn finish_truncated(mut lines: Vec<String>, s: &str) -> Vec<String> {
+    let covered: usize = lines.iter().map(|l| l.chars().count() + 1).sum::<usize>();
+    if covered <= s.chars().count() && lines.last().is_some_and(|l| !l.ends_with('…')) {
+        let last = lines.last_mut().expect("non-empty");
+        if last.chars().count() < GTUI_WRAP_W {
+            last.push('…');
+        } else {
+            let mut l: String = last.chars().take(GTUI_WRAP_W - 1).collect();
+            l.push('…');
+            *last = l;
+        }
+    }
+    lines
 }
 
 /// Couleur de remplissage : nœuds date en jaune clair, sinon selon le statut
@@ -54,7 +123,7 @@ fn node_fill(g: &Graph, id: NodeId) -> Option<&'static str> {
 
 /// Export `.gtui` de la sous-arborescence enracinée en `root`.
 pub fn to_gtui(g: &Graph, root: NodeId) -> String {
-    let lay = layout(g, root);
+    let lay = layout_capped(g, root, GTUI_LABEL_CAP);
     let boxes: Vec<(Box2, usize)> = lay.boxes.iter().map(|b| (*b, 0)).collect();
     emit(g, &boxes)
 }
@@ -73,7 +142,7 @@ pub fn to_gtui_full(g: &Graph) -> String {
     roots.sort_unstable();
     let mut y_off = 0usize;
     for r in roots {
-        let lay: Layout = layout(g, r);
+        let lay = layout_capped(g, r, GTUI_LABEL_CAP);
         let h = lay.boxes.iter().map(|b| b.y + b.h).max().unwrap_or(0);
         for b in &lay.boxes {
             if placed.insert(b.id) {
@@ -86,6 +155,16 @@ pub fn to_gtui_full(g: &Graph) -> String {
 }
 
 fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
+    // Par boîte : label complet wrappé, largeur/hauteur ajustées au texte
+    // (graph-tui exige widest + 2 <= w et lines + 2 <= h pour une box rounded).
+    let texts: Vec<(String, usize, usize)> = boxes
+        .iter()
+        .map(|(b, _)| {
+            let lines = wrap_label(&node_label(g, b.id));
+            let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+            (lines.join("\n"), widest, lines.len())
+        })
+        .collect();
     let mut out = String::new();
     out.push_str("{\n");
     out.push_str("  \"type\": \"graph-tui\",\n  \"version\": 11,\n");
@@ -107,27 +186,29 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
             Some(c) => format!("\"{c}\""),
             None => "null".to_string(),
         };
+        let (_, widest, nlines) = &texts[i];
+        let w = b.w.max(widest + 2);
+        let h = b.h.max(nlines + 2);
         let _ = writeln!(
             out,
             "    {{\"id\": \"b{id}\", \"at\": [{x}, {y}], \"size\": [{w}, {h}], \"style\": \"rounded\", \"color\": null, \"fill\": {fill_json}, \"layer\": \"\", \"edge\": null, \"terms\": []}}{comma}\n",
             id = b.id,
             x = b.x,
             y = b.y + y_off,
-            w = b.w,
-            h = b.h,
             comma = if i + 1 < boxes.len() { "," } else { "" },
         );
     }
     out.push_str("  ],\n");
     out.push_str("  \"texts\": [\n");
     for (i, (b, y_off)) in boxes.iter().enumerate() {
-        let label = esc(&node_label(g, b.id));
+        let (label, _, _) = &texts[i];
+        let label = esc(label);
         let _ = writeln!(
             out,
             "    {{\"id\": \"t{id}\", \"text\": \"{label}\", \"at\": [{x}, {y}], \"box\": \"b{id}\", \"color\": null, \"bg\": null, \"align\": \"left\", \"layer\": \"\"}}{comma}\n",
             id = b.id,
             x = b.x + 1,
-            y = b.y + y_off + b.h / 2,
+            y = b.y + y_off + 1,
             comma = if i + 1 < boxes.len() { "," } else { "" },
         );
     }
@@ -156,15 +237,17 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
     }
     out.push_str("  ],\n");
 
-    // view : centré sur la bounding box
-    let (x0, y0, x1, y1) = boxes.iter().fold(
+    // view : centré sur la bounding box (avec tailles ajustées au texte)
+    let (x0, y0, x1, y1) = boxes.iter().zip(texts.iter()).fold(
         (usize::MAX, usize::MAX, 0usize, 0usize),
-        |(x0, y0, x1, y1), (b, y_off)| {
+        |(x0, y0, x1, y1), ((b, y_off), (_, widest, nlines))| {
+            let w = b.w.max(widest + 2);
+            let h = b.h.max(nlines + 2);
             (
                 x0.min(b.x),
                 y0.min(b.y + y_off),
-                x1.max(b.x + b.w),
-                y1.max(b.y + y_off + b.h),
+                x1.max(b.x + w),
+                y1.max(b.y + y_off + h),
             )
         },
     );
@@ -236,5 +319,39 @@ mod tests {
         assert!(doc.contains("\"id\": \"b1\""), "{doc}");
         assert!(!doc.contains("\"id\": \"b9\""), "{doc}");
         assert!(doc.contains("\"from\": \"b1\", \"to\": \"b2\""), "{doc}");
+    }
+
+    #[test]
+    fn wrap_label_fits_box_constraints() {
+        // label long : 3 lignes max, chaque ligne <= GTUI_WRAP_W
+        let long = format!("{} (1)", "mot long ".repeat(20));
+        let lines = wrap_label(&long);
+        assert!(lines.len() <= GTUI_MAX_LINES, "{lines:?}");
+        assert!(lines.iter().all(|l| l.chars().count() <= GTUI_WRAP_W));
+        assert!(lines.last().is_some_and(|l| l.ends_with('…')), "{lines:?}");
+        // label court : une seule ligne, non tronquée
+        assert_eq!(wrap_label("Call Dad (7)"), vec!["Call Dad (7)".to_string()]);
+    }
+
+    #[test]
+    fn gtui_long_label_wraps_and_fits() {
+        let mut g = Graph::new();
+        let long = "acheter du pain de mie et du fromage pour la semaine prochaine".to_string()
+            + &" et plein d'autres choses encore à rajouter dans cette tâche très longue";
+        g.add_node(Node::new(1, long));
+        g.add_node(Node::new(2, "child"));
+        g.link(1, 2).unwrap();
+        let doc = to_gtui_full(&g);
+        // le texte du nœud long est wrappé sur plusieurs lignes (\n échappé en JSON)
+        assert!(doc.contains("\\n"), "{doc}");
+        // contrainte graph-tui (box rounded) : widest + 2 <= w et lines + 2 <= h
+        // label = long + " (1)" tronqué à GTUI_LABEL_CAP pour la largeur de boîte
+        assert!(
+            doc.contains(&format!(
+                "\"id\": \"b1\", \"at\": [0, 0], \"size\": [{}, 5]",
+                GTUI_LABEL_CAP + 2
+            )),
+            "{doc}"
+        );
     }
 }

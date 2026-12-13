@@ -161,6 +161,13 @@ const MAX_LABEL: usize = 42;
 /// Layers = longest-path depth from the root; order inside a layer is refined
 /// with a few barycenter sweeps to reduce edge crossings.
 pub fn layout(g: &Graph, root: NodeId) -> Layout {
+    layout_capped(g, root, MAX_LABEL)
+}
+
+/// Same as [`layout`], but labels are truncated to `max_label` chars (the box
+/// width follows the truncated label). Used by the `.gtui` export, which wraps
+/// long labels on several lines and needs wider boxes than the ASCII view.
+pub fn layout_capped(g: &Graph, root: NodeId, max_label: usize) -> Layout {
     // subgraph = root + descendants
     let mut sub: HashSet<NodeId> = HashSet::from([root]);
     sub.extend(g.descendant_ids(root));
@@ -304,8 +311,8 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
             Some(a) => format!("{} ({}:{})", node.name, node.id, a),
             None => format!("{} ({})", node.name, node.id),
         };
-        if s.chars().count() > MAX_LABEL {
-            s = s.chars().take(MAX_LABEL - 1).collect::<String>() + "…";
+        if s.chars().count() > max_label {
+            s = s.chars().take(max_label - 1).collect::<String>() + "…";
         }
         s
     };
