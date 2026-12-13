@@ -225,6 +225,34 @@ pub enum Mode {
     },
 }
 
+/// The three top-level mods shown as tabs in the header. `Graph` and `Settings`
+/// are overlay mods on top of the dashboard (`Normal`); transient overlays
+/// (Help, Palette, …) keep the underlying mod highlighted via `last_mod`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mod {
+    Dashboard,
+    Graph,
+    Settings,
+}
+
+impl Mod {
+    pub fn name(&self) -> String {
+        match self {
+            Mod::Dashboard => t!("tui-mod-dashboard"),
+            Mod::Graph => t!("tui-mod-graph"),
+            Mod::Settings => t!("tui-mod-settings"),
+        }
+    }
+
+    pub fn next(&self) -> Mod {
+        match self {
+            Mod::Dashboard => Mod::Graph,
+            Mod::Graph => Mod::Settings,
+            Mod::Settings => Mod::Dashboard,
+        }
+    }
+}
+
 /// One row of the settings view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingKind {
@@ -263,6 +291,9 @@ pub struct Tui {
     pub collapsed: HashSet<NodeId>,
     pub filter: Option<String>,
     pub mode: Mode,
+    /// Last mod entered (Graph/Settings); lets transient overlays keep the
+    /// right tab highlighted in the header.
+    pub last_mod: Mod,
     pub message: Option<Message>,
     pub show_stat: bool,
     pub armed: Option<Armed>,
@@ -324,6 +355,7 @@ impl Tui {
             collapsed: HashSet::new(),
             filter: None,
             mode: Mode::Normal,
+            last_mod: Mod::Dashboard,
             message: None,
             show_stat,
             armed: None,
@@ -867,12 +899,36 @@ impl Tui {
         self.graph_root = root;
         let g = self.graph_view_graph();
         self.graph_layout = Some(grit_rs_core::graphviz::layout(&g, root));
+        self.last_mod = Mod::Graph;
         self.mode = Mode::Graph {
             sel: 0,
             scroll_x: 0,
             scroll_y: 0,
         };
         self.info(t!("tui-graph-view-info", "root" => root));
+    }
+
+    /// The mod currently shown as active in the header tabs.
+    pub fn active_mod(&self) -> Mod {
+        match &self.mode {
+            Mode::Graph { .. } => Mod::Graph,
+            Mode::Settings { .. } => Mod::Settings,
+            Mode::Normal => Mod::Dashboard,
+            // transient overlay on top of a mod: keep that mod highlighted
+            _ => self.last_mod,
+        }
+    }
+
+    /// Tab: cycle Dashboard -> Graph -> Settings -> Dashboard.
+    pub fn cycle_mod(&mut self) {
+        match self.active_mod() {
+            Mod::Dashboard => self.enter_graph(),
+            Mod::Graph => {
+                self.last_mod = Mod::Settings;
+                self.mode = Mode::Settings { sel: 0 };
+            }
+            Mod::Settings => self.mode = Mode::Normal,
+        }
     }
 
     pub fn graph_selected_id(&self) -> Option<NodeId> {

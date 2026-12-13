@@ -22,7 +22,7 @@ use ratatui::widgets::{
     Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap,
 };
 
-use crate::state::{AgendaItem, Focus, Mode, PalCmd, Tui};
+use crate::state::{AgendaItem, Focus, Mod, Mode, PalCmd, Tui};
 use crate::theme;
 use grit_rs_core::model::{DAY_START_OFFSET_HOURS, Status, today};
 use grit_rs_core::store::DateStat;
@@ -53,7 +53,9 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
         Mode::Input(st) => overlays::draw_input(tui, frame, st.prompt.clone(), &st.buf),
         Mode::Confirm(st) => overlays::draw_confirm(frame, &st.prompt),
         Mode::Help => help::draw_help(frame, area),
-        Mode::Settings { .. } => settings::draw_settings(tui, frame, area),
+        // settings is a mod: drawn over the main area so the header (with the
+        // active mod tab) stays visible
+        Mode::Settings { .. } => settings::draw_settings(tui, frame, main),
         Mode::Dates { items, selected } => overlays::draw_dates(frame, area, items, *selected),
         Mode::Palette { query, selected } => overlays::draw_palette(frame, area, query, *selected),
         Mode::Normal | Mode::Graph { .. } => {}
@@ -61,8 +63,9 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
 }
 
 pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
-    let h = Layout::horizontal([Constraint::Min(10), Constraint::Length(46)]).split(area);
-    let view_node = tui.graph.get(tui.view_id);
+    // left: app name + mod tabs; center: current view node (today's date);
+    // right: filter / armed link / focus / sort
+    let active = tui.active_mod();
     let mut left = vec![Span::styled(
         format!("{} grit-rs ", theme::ICON_LOGO),
         Style::default()
@@ -70,24 +73,39 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
             .bg(theme::MAUVE())
             .add_modifier(Modifier::BOLD),
     )];
+    for m in [Mod::Dashboard, Mod::Graph, Mod::Settings] {
+        let on = m == active;
+        left.push(Span::styled(
+            format!(" {} ", m.name()),
+            if on {
+                Style::default()
+                    .fg(theme::BASE())
+                    .bg(theme::MAUVE())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                theme::dim()
+            },
+        ));
+    }
+    let view_node = tui.graph.get(tui.view_id);
+    let mut center = Vec::new();
     if let Some(n) = view_node {
         let st = tui.graph.status(n.id);
-        left.push(Span::styled(
+        center.push(Span::styled(
             format!("{} ", st.checkbox()),
             theme::status_style(st),
         ));
-        left.push(Span::styled(
+        center.push(Span::styled(
             n.name.clone(),
             Style::default().add_modifier(Modifier::BOLD),
         ));
-        left.push(Span::styled(
+        center.push(Span::styled(
             format!(" {}", text::id_label(n)),
             theme::dim(),
         ));
     } else {
-        left.push(Span::styled(format!(" {}", tui.view), Style::default()));
+        center.push(Span::styled(format!(" {}", tui.view), Style::default()));
     }
-    frame.render_widget(Paragraph::new(Line::from(left)), h[0]);
 
     let mut right_spans = Vec::new();
     if let Some(f) = &tui.filter {
@@ -119,10 +137,20 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
         theme::dim(),
     ));
     right_spans.push(Span::styled(t!("tui-hint-help-quit"), theme::dim()));
+    let left_line = Line::from(left);
+    let right_line = Line::from(right_spans);
+    let h = Layout::horizontal([
+        Constraint::Length(left_line.width() as u16),
+        Constraint::Min(0),
+        Constraint::Length(right_line.width() as u16),
+    ])
+    .split(area);
+    frame.render_widget(Paragraph::new(left_line), h[0]);
     frame.render_widget(
-        Paragraph::new(Line::from(right_spans)).alignment(Alignment::Right),
+        Paragraph::new(Line::from(center)).alignment(Alignment::Center),
         h[1],
     );
+    frame.render_widget(Paragraph::new(right_line).alignment(Alignment::Right), h[2]);
 }
 
 pub(crate) fn icon_chip(icon: &str, accent: ratatui::style::Color) -> ratatui::text::Span<'static> {

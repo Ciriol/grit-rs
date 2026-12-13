@@ -1,12 +1,14 @@
 # TUI
 
-With no argument, `grit-rs` opens the interactive TUI (ratatui): a **3-pane dashboard** — tree top-left (undated root nodes below a separator), agenda bottom-left, calendar on the right over the full height — with vim navigation, one-key check, cross-links, click on a calendar date to load that day's tree, and a fig2-style graph view (`w`).
+With no argument, `grit-rs` opens the interactive TUI (ratatui): a **3-pane dashboard** — tree top-left (undated root nodes below a separator), agenda bottom-left, calendar on the right over the full height — with vim navigation, one-key check, cross-links, click on a calendar date to load that day's tree, and two overlay **mods** on top of the dashboard: graph (`g`/`w`) and settings (`S`).
+
+The **header** shows, left to right: the app name with the mod tabs (`dashboard` · `graph` · `settings`, active one highlighted), the current view node (today's date) centered, and on the right the filter / armed link / focused pane / sort indicators. `Tab` cycles the mods (dashboard → graph → settings), `BackTab`/`c` cycle the dashboard panes, `Esc`/`q` leaves a mod for the dashboard.
 
 ## Key bindings
 
 | Key | Action |
 |---|---|
-| `j`/`k`, `↑`/`↓`, `g`/`G`, `Ctrl-d`/`Ctrl-u` | navigation |
+| `j`/`k`, `↑`/`↓`, `Home`/`G`, `Ctrl-d`/`Ctrl-u` | navigation |
 | `h`/`←`, `l`/`→`, `Enter` | fold / unfold |
 | `space` or `x` | check / uncheck |
 | `a` / `A` | add a child / a root |
@@ -14,8 +16,9 @@ With no argument, `grit-rs` opens the interactive TUI (ratatui): a **3-pane dash
 | `L` then `Enter` on the target | create a link from the selection |
 | `u` then `Enter` on the target | remove a link |
 | `m` then `Enter` on the new parent | move the selection |
-| `w` | **graph view** full screen of the sub-DAG (fig2 style): `j/k` node, `←/→/PgUp/PgDn` pan, **mouse click** selects a node, **drag** pans, `c` fold/unfold the selected subtree, `f` open-tasks-only filter, `L`/`u`/`m` arm a link/unlink/move (Enter or click on the target node applies it), `space` check, `Enter` view in the tree, `w`/Esc back |
-| `Tab` / `c` | switch pane (tree → calendar → agenda); `c` = calendar pane directly |
+| `g` or `w` | **graph mod** (overlay full screen) of the sub-DAG (fig2 style): `j/k` node, `←/→/PgUp/PgDn` pan, **mouse click** selects a node, **drag** pans, `c` fold/unfold the selected subtree, `f` open-tasks-only filter, `L`/`u`/`m` arm a link/unlink/move (Enter or click on the target node applies it), `space` check, `Enter` view in the tree, `w`/Esc back |
+| `Tab` | cycle mod: dashboard → graph → settings (back with `Esc`/`q`/`Tab`) |
+| `BackTab` / `c` | switch pane (tree → calendar → agenda); `c` = calendar pane directly |
 | *mouse click* | click a calendar date = load that day's tree; click an agenda row = same; click in the tree = select the task |
 | calendar pane | day cell = **remaining** (open) count of the day's **subtree**, and the cell (border + fill) is colored by the root of the day's tasks' parents — date root vs undated root, split diagonally when both (cross-link): `←/→/h/l` ±1 d, `↑/↓/j/k` ±7 d, `[`/`]` ±1 month, `t` today, `W` Mon/Sun week start (persisted), `Enter` loads the day, `a` adds under that day |
 | agenda pane | `j/k`/arrows = selection, `Enter` loads the day or the undated root (window: 30 days from the displayed date); date rows in the `date_root` theme color, undated roots listed below a separator in the `undated_root` color |

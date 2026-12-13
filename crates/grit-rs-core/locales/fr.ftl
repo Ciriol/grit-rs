@@ -111,9 +111,9 @@ tui-dates-title =  dates (Entrée: choisir, Échap: retour)
 tui-palette-title =  palette 
 
 ## ----- TUI : hints de pied de page -----
-tui-hint-tree =  Tab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  w: graphe  c: calendrier  g: agenda  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter 
-tui-hint-calendar =  calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour (cible si lien armé)  a: ajouter  Tab/Échap: panneau arbre 
-tui-hint-agenda =  agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour (cible si lien armé)  Tab/Échap: panneau arbre 
+tui-hint-tree =  Tab: mod  MajTab: panneau  clic: choisir date/tâche  j/k: nav  h/l:plier/déplier  espace: check  a/A: ajout  r: renommer  e: alias  L/u/m: liens  g/w: graphe  S: réglages  c: calendrier  C: cochés  O: tri  d/D: supprimer  i: import  t/T: dates  ,/.: jour  s: stat  v: voir  /: filtre  :: palette  ?: aide  q: quitter 
+tui-hint-calendar =  calendrier :  flèches/hjkl: ±1j/±7j  [/]: ±1 mois  t: aujourd'hui  W: lun/dim  Entrée ou clic: charger le jour (cible si lien armé)  a: ajouter  Échap: panneau arbre 
+tui-hint-agenda =  agenda :  j/k/flèches: sélection  Entrée ou clic: charger le jour (cible si lien armé)  Échap: panneau arbre 
 
 ## ----- TUI : corps de l'aide -----
 tui-help-sec-nav = Navigation
@@ -127,6 +127,7 @@ tui-help-nav-move = déplacer
 tui-help-nav-top = début / fin
 tui-help-nav-page = page suivante / précédente
 tui-help-nav-pane = changer de panneau (arbre → calendrier → agenda)
+tui-help-nav-mod = cycle les mods : dashboard → graphe → réglages
 tui-help-task-check = cocher / décocher (propagation auto)
 tui-help-task-hide = masquer / afficher les cochés
 tui-help-task-sort = tri : nom → id → statut
@@ -166,6 +167,9 @@ tui-help-note-armed = si un lien/unlink/déplacement est armé (L/u/m), Entrée 
 focus-tree = arbre
 focus-calendar = calendrier
 focus-agenda = agenda
+tui-mod-dashboard = dashboard
+tui-mod-graph = graphe
+tui-mod-settings = réglages
 pal-add-child = ajouter enfant (a)
 pal-add-root = ajouter racine (A)
 pal-rename = renommer (r)
