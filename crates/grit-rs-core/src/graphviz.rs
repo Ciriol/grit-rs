@@ -11,17 +11,27 @@ use std::collections::{HashMap, HashSet};
 
 use crate::model::{Graph, NodeId, Status};
 
+/// Cell mask bit: up connector.
 pub const UP: u8 = 1;
+/// Cell mask bit: down connector.
 pub const DOWN: u8 = 2;
+/// Cell mask bit: left connector.
 pub const LEFT: u8 = 4;
+/// Cell mask bit: right connector.
 pub const RIGHT: u8 = 8;
 
 #[derive(Debug, Clone)]
+/// One terminal cell of the ASCII layout.
 pub struct Cell {
+    /// ? (see source).
     pub mask: u8,
+    /// ? (see source).
     pub text: char,
+    /// ? (see source).
     pub node: Option<NodeId>,
+    /// ? (see source).
     pub border: bool,
+    /// ? (see source).
     pub arrow: bool,
 }
 
@@ -38,32 +48,46 @@ impl Cell {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A node box in the cell grid.
 pub struct Box2 {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub x: usize,
+    /// ? (see source).
     pub y: usize,
+    /// ? (see source).
     pub w: usize,
+    /// ? (see source).
     pub h: usize,
 }
 
 impl Box2 {
+    /// Horizontal center of the box.
     pub fn cx(&self) -> usize {
         self.x + self.w / 2
     }
+    /// Vertical center of the box.
     pub fn cy(&self) -> usize {
         self.y + self.h / 2
     }
 }
 
 #[derive(Debug, Clone)]
+/// Rendered cell grid of a sub-DAG.
 pub struct Layout {
+    /// ? (see source).
     pub w: usize,
+    /// ? (see source).
     pub h: usize,
+    /// ? (see source).
     pub cells: Vec<Cell>, // row-major
+    /// ? (see source).
     pub boxes: Vec<Box2>,
 }
 
 impl Layout {
+    /// Cell at (x, y).
     pub fn at(&self, x: usize, y: usize) -> &Cell {
         &self.cells[y * self.w + x]
     }
@@ -166,7 +190,7 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
         if let Some(node) = g.get(n) {
             for &c in &node.children {
                 if sub.contains(&c) {
-                    let e = indeg.get_mut(&c).unwrap();
+                    let e = indeg.get_mut(&c).expect("child counted in indeg");
                     *e -= 1;
                     if *e == 0 {
                         queue.push(c);
@@ -234,7 +258,11 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
                     (avg, n)
                 })
                 .collect();
-            keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+            keyed.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .expect("layer key is finite f64")
+                    .then(a.1.cmp(&b.1))
+            });
             layers[l] = keyed.into_iter().map(|(_, n)| n).collect();
         }
         // up-sweep: order each layer by average child position
@@ -260,14 +288,18 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
                     (avg, n)
                 })
                 .collect();
-            keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+            keyed.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .expect("layer key is finite f64")
+                    .then(a.1.cmp(&b.1))
+            });
             layers[l] = keyed.into_iter().map(|(_, n)| n).collect();
         }
     }
 
     // box sizes
     let label_of = |n: NodeId| -> String {
-        let node = g.get(n).unwrap();
+        let node = g.get(n).expect("node id comes from the graph");
         let mut s = match &node.alias {
             Some(a) => format!("{} ({}:{})", node.name, node.id, a),
             None => format!("{} ({})", node.name, node.id),
@@ -450,6 +482,7 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::model::Node;

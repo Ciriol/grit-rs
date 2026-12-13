@@ -8,6 +8,7 @@ use super::super::err_msg;
 use grit_rs_core::plugin::CliPlugin;
 
 #[derive(Subcommand)]
+/// iCal subcommands.
 pub enum IcalCmd {
     /// Import VTODO/VEVENT from an .ics file, a directory of .ics files
     /// (recursive), or stdin (-). Items are matched by UID: known UIDs are
@@ -18,6 +19,7 @@ pub enum IcalCmd {
     },
 }
 
+/// Plugin exposing the `ical` commands.
 pub struct IcalCliPlugin;
 
 impl CliPlugin for IcalCliPlugin {

@@ -182,6 +182,7 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::model::Node;

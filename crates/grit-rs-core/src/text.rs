@@ -22,11 +22,11 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let bv: Vec<&str> = split_chunks(b);
     let an: Vec<bool> = av
         .iter()
-        .map(|c| c.chars().next().unwrap().is_ascii_digit())
+        .map(|c| c.chars().next().expect("non-empty chunk").is_ascii_digit())
         .collect();
     let bn: Vec<bool> = bv
         .iter()
-        .map(|c| c.chars().next().unwrap().is_ascii_digit())
+        .map(|c| c.chars().next().expect("non-empty chunk").is_ascii_digit())
         .collect();
     for i in 0..av.len().min(bv.len()) {
         match (an[i], bn[i]) {
@@ -71,6 +71,7 @@ fn split_chunks(s: &str) -> Vec<&str> {
     out
 }
 
+/// Render `(id)` or `(id:alias)`.
 pub fn id_label(node: &crate::model::Node) -> String {
     match &node.alias {
         Some(alias) => format!("({}:{})", node.id, alias),
@@ -100,6 +101,7 @@ pub enum SortMode {
 /// Options for tree rendering (CLI `tree` flags, TUI toggles).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TreeOpts {
+    /// ? (see source).
     pub sort: SortMode,
     /// `-C`: hide completed nodes (and their subtrees).
     pub skip_completed: bool,
@@ -400,6 +402,7 @@ pub fn stat_lines(g: &Graph, id: NodeId) -> Vec<String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::model::Node;

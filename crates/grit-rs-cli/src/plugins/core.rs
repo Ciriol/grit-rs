@@ -14,6 +14,7 @@ use grit_rs_core::text;
 use super::super::{color_on, err_msg, view_root_id};
 
 #[derive(Subcommand)]
+/// Historical grit CLI commands.
 pub enum CoreCommands {
     /// Add a new node
     Add {
@@ -43,37 +44,61 @@ pub enum CoreCommands {
         /// Print completed nodes but prune their children
         #[arg(long = "progress")]
         progress: bool,
+        /// Target node selector (default: today).
         node: Option<String>,
     },
     /// List children of the selected node (default: roots); `all` lists every node
     #[command(alias = "list")]
-    Ls { node: Option<String> },
+    Ls {
+        /// Target node selector (default: roots).
+        node: Option<String>,
+    },
     /// Search nodes by name (case-insensitive substring)
     #[command(alias = "search")]
-    Find { text: String },
+    Find {
+        /// Search text.
+        text: String,
+    },
     /// Export the tree rooted at node (default: today) as indented lines
     Export {
         #[arg(short = 'i', long = "id-sort")]
+        /// Sort children by id instead of name.
         id_sort: bool,
+        /// Target node selector (default: today).
         node: Option<String>,
     },
     /// Print the sub-DAG rooted at node (default: today) as an ASCII layered graph
-    Graph { node: Option<String> },
+    Graph {
+        /// Target node selector (default: today).
+        node: Option<String>,
+    },
     /// Print Graphviz DOT for the sub-DAG rooted at node (default: today);
     /// `all` exports the whole database (e.g. to open it in graph-tui)
-    Dot { node: Option<String> },
+    Dot {
+        /// Target node selector (default: today); `all` = whole database.
+        node: Option<String>,
+    },
     /// Export the graph in graph-tui's native `.gtui` JSON format (default:
     /// today); `all` exports the whole database → `grit-rs gtui all > g.gtui`
-    Gtui { node: Option<String> },
+    Gtui {
+        /// Target node selector (default: today); `all` = whole database.
+        node: Option<String>,
+    },
     /// Move a node from one parent to another
     #[command(alias = "mv")]
     Move {
+        /// Node to move.
         node: String,
+        /// Link origin.
         origin: String,
+        /// Link target.
         target: String,
     },
     /// Generate shell completions
-    Completions { shell: clap_complete::Shell },
+    Completions {
+        /// Target shell.
+        shell: clap_complete::Shell,
+    },
     /// Hot-backup the database with SQLite's online backup API
     Backup {
         /// Destination file (default: <db>.bak)
@@ -83,44 +108,79 @@ pub enum CoreCommands {
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
     /// Mark node(s) as completed
-    Check { nodes: Vec<String> },
+    Check {
+        /// Node selectors to check.
+        nodes: Vec<String>,
+    },
     /// Revert node status to inactive
-    Uncheck { nodes: Vec<String> },
+    Uncheck {
+        /// Node selectors to uncheck.
+        nodes: Vec<String>,
+    },
     /// Create links from ORIGIN to TARGETS
     Link {
+        /// Link origin.
         origin: String,
+        /// Link targets.
         targets: Vec<String>,
     },
     /// Remove an existing link between two nodes
-    Unlink { origin: String, target: String },
+    Unlink {
+        /// Link origin.
+        origin: String,
+        /// Link target.
+        target: String,
+    },
     /// Rename a node
-    Rename { node: String, name: Vec<String> },
+    Rename {
+        /// Node selector.
+        node: String,
+        /// New name (words joined).
+        name: Vec<String>,
+    },
     /// Create an alias
-    Alias { node_id: String, alias: String },
+    Alias {
+        /// Node id.
+        node_id: String,
+        /// Alias to set.
+        alias: String,
+    },
     /// Remove an alias
-    Unalias { node_id: String },
+    Unalias {
+        /// Node id.
+        node_id: String,
+    },
     /// Remove node(s)
     #[command(alias = "rm")]
     Remove {
         #[arg(short = 'r', long = "recursive")]
+        /// Delete recursively.
         recursive: bool,
         #[arg(short = 'v', long = "verbose")]
+        /// Print each removed node.
         verbose: bool,
+        /// Node selectors.
         nodes: Vec<String>,
     },
     /// Import trees from indented lines
     Import {
         #[arg(short = 'p', long = "predecessor", conflicts_with = "root")]
+        /// Predecessor to attach the node to (default: today).
         predecessor: Option<String>,
         #[arg(short = 'r', long = "root")]
+        /// Create a root node.
         root: bool,
         /// File containing tab-indented lines (default: stdin)
         filename: Option<String>,
     },
     /// Display node information
-    Stat { node: String },
+    Stat {
+        /// Node selector.
+        node: String,
+    },
 }
 
+/// Plugin exposing the core CLI commands.
 pub struct CoreCliPlugin;
 
 impl CliPlugin for CoreCliPlugin {
@@ -234,7 +294,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                         text::natural_cmp(&an, &bn)
                     });
                     for g in graphs {
-                        let id = *g.all_ids().first().unwrap();
+                        let id = *g.all_ids().first().expect("date node has a root id");
                         println!("{}", text::node_line(&g, id, color, &today));
                     }
                 }
@@ -363,7 +423,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         }
         CoreCommands::Lsd => {
             for g in app.date_nodes()? {
-                let id = *g.all_ids().first().unwrap();
+                let id = *g.all_ids().first().expect("date node has a root id");
                 println!("{}", text::node_line(&g, id, color, &today));
             }
         }

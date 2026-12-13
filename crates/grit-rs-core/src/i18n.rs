@@ -76,7 +76,9 @@ fn requested_from(vars: [(&str, Option<String>); 3]) -> Vec<LanguageIdentifier> 
 
 fn build_bundle(requested: &[LanguageIdentifier]) -> FluentBundle<FluentResource> {
     let available = available_langids();
-    let default: LanguageIdentifier = DEFAULT_LOCALE.parse().unwrap();
+    let default: LanguageIdentifier = DEFAULT_LOCALE
+        .parse()
+        .expect("DEFAULT_LOCALE is a valid langid");
     let negotiated = negotiate_languages(
         requested,
         &available,
@@ -104,10 +106,11 @@ fn build_bundle(requested: &[LanguageIdentifier]) -> FluentBundle<FluentResource
 /// (`--lang` / `GRIT_LANG`); when `None`, the environment is used.
 pub fn init(lang: Option<&str>) {
     let requested: Vec<LanguageIdentifier> = match lang.map(str::trim) {
-        Some(l) if !l.is_empty() => vec![
-            l.parse()
-                .unwrap_or_else(|_| DEFAULT_LOCALE.parse().unwrap()),
-        ],
+        Some(l) if !l.is_empty() => vec![l.parse().unwrap_or_else(|_| {
+            DEFAULT_LOCALE
+                .parse()
+                .expect("DEFAULT_LOCALE is a valid langid")
+        })],
         _ => requested_from_env(),
     };
     let bundle = build_bundle(&requested);
@@ -130,7 +133,7 @@ fn with_bundle<R>(f: impl FnOnce(&FluentBundle<FluentResource>) -> R) -> R {
         if b.is_none() {
             *b = Some(build_bundle(&requested_from_env()));
         }
-        f(b.as_ref().unwrap())
+        f(b.as_ref().expect("fluent bundle is Some after load"))
     })
 }
 
@@ -188,6 +191,7 @@ macro_rules! t {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

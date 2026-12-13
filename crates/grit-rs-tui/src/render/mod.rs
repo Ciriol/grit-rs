@@ -29,6 +29,7 @@ use grit_rs_core::store::DateStat;
 use grit_rs_core::t;
 use grit_rs_core::text;
 
+/// draw (see source).
 pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     let area = frame.area();
     let chunks = Layout::vertical([

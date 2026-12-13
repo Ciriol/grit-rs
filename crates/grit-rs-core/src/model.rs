@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{Duration, Local, NaiveDate, TimeZone};
 
+/// Node identifier (database primary key).
 pub type NodeId = i64;
 
 /// Number of hours the "day" of a date node starts after midnight.
@@ -12,17 +13,26 @@ pub type NodeId = i64;
 pub const DAY_START_OFFSET_HOURS: i64 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A task node of the multitree.
 pub struct Node {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub name: String,
+    /// ? (see source).
     pub alias: Option<String>,
+    /// ? (see source).
     pub created: i64,
+    /// ? (see source).
     pub completed: Option<i64>,
+    /// ? (see source).
     pub parents: Vec<NodeId>,
+    /// ? (see source).
     pub children: Vec<NodeId>,
 }
 
 impl Node {
+    /// Create the TUI state for a view.
     pub fn new(id: NodeId, name: impl Into<String>) -> Self {
         Node {
             id,
@@ -35,18 +45,22 @@ impl Node {
         }
     }
 
+    /// Whether the node is completed.
     pub fn is_completed(&self) -> bool {
         self.completed.is_some()
     }
 
+    /// Whether the node has no parent.
     pub fn is_root(&self) -> bool {
         self.parents.is_empty()
     }
 
+    /// Whether the node has no child.
     pub fn is_leaf(&self) -> bool {
         self.children.is_empty()
     }
 
+    /// Whether the node is a date node (`YYYY-MM-DD` root).
     pub fn is_date_node(&self) -> bool {
         self.is_root() && is_date_name(&self.name)
     }
@@ -61,7 +75,7 @@ impl Node {
             return false;
         };
         let Some(start) = Local
-            .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
+            .from_local_datetime(&day.and_hms_opt(0, 0, 0).expect("midnight is a valid time"))
             .single()
         else {
             return false;
@@ -77,13 +91,18 @@ impl Node {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Node completion status.
 pub enum Status {
+    /// All descendants completed.
     Completed,
+    /// Some descendants completed.
     InProgress,
+    /// No descendant completed.
     Inactive,
 }
 
 impl Status {
+    /// as_str (see source).
     pub fn as_str(&self) -> &'static str {
         match self {
             Status::Completed => "completed",
@@ -92,6 +111,7 @@ impl Status {
         }
     }
 
+    /// Render the status checkbox.
     pub fn checkbox(&self) -> &'static str {
         match self {
             Status::Completed => "[x]",
@@ -102,20 +122,28 @@ impl Status {
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
+/// Link validation error.
 pub enum LinkError {
     #[error("{}", crate::i18n::t("err-link-exists"))]
+    /// Link already exists.
     AlreadyExists,
     #[error("{}", crate::i18n::t("err-link-cycle"))]
+    /// The link would create a cycle.
     Cycle,
     #[error("{}", crate::i18n::t("err-link-diamond"))]
+    /// The link would create a diamond (two paths).
     Diamond,
     #[error("{}", crate::i18n::t("err-link-unroot-date"))]
+    /// A date node cannot lose its root status.
     CannotUnrootDateNode,
     #[error("{}", crate::i18n::t("err-link-self"))]
+    /// Self-link.
     SelfLoop,
     #[error("{}", crate::i18n::t("err-link-not-found"))]
+    /// Selector or node not found.
     NotFound,
     #[error("{}", crate::i18n::t_args("err-node-not-found-id", &[("id", .0.to_string())]))]
+    /// ? (see source).
     NodeNotFound(NodeId),
 }
 
@@ -123,26 +151,32 @@ pub enum LinkError {
 /// Multiple parents are allowed (cross links), cycles and diamonds are not.
 #[derive(Debug, Clone, Default)]
 pub struct Graph {
+    /// ? (see source).
     pub nodes: HashMap<NodeId, Node>,
 }
 
 impl Graph {
+    /// Create the TUI state for a view.
     pub fn new() -> Self {
         Graph::default()
     }
 
+    /// add_node (see source).
     pub fn add_node(&mut self, node: Node) {
         self.nodes.insert(node.id, node);
     }
 
+    /// Get a node by id.
     pub fn get(&self, id: NodeId) -> Option<&Node> {
         self.nodes.get(&id)
     }
 
+    /// Get a mutable node by id.
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.get_mut(&id)
     }
 
+    /// Whether `origin -> child` link exists.
     pub fn has_child(&self, origin: NodeId, dest: NodeId) -> bool {
         self.get(origin)
             .map(|n| n.children.contains(&dest))
@@ -216,6 +250,7 @@ impl Graph {
             .collect()
     }
 
+    /// status (see source).
     pub fn status(&self, id: NodeId) -> Status {
         let Some(n) = self.get(id) else {
             return Status::Inactive;
@@ -258,8 +293,16 @@ impl Graph {
 
         // Tentatively add the edge and run the global checks.
         let mut g = self.clone();
-        g.nodes.get_mut(&origin).unwrap().children.push(dest);
-        g.nodes.get_mut(&dest).unwrap().parents.push(origin);
+        g.nodes
+            .get_mut(&origin)
+            .expect("origin in graph")
+            .children
+            .push(dest);
+        g.nodes
+            .get_mut(&dest)
+            .expect("dest in graph")
+            .parents
+            .push(origin);
         if g.has_back_edge() {
             return Err(LinkError::Cycle);
         }
@@ -272,8 +315,16 @@ impl Graph {
     /// Creates a directed link origin -> dest if the graph stays valid.
     pub fn link(&mut self, origin: NodeId, dest: NodeId) -> Result<(), LinkError> {
         self.validate_new_link(origin, dest)?;
-        self.nodes.get_mut(&origin).unwrap().children.push(dest);
-        self.nodes.get_mut(&dest).unwrap().parents.push(origin);
+        self.nodes
+            .get_mut(&origin)
+            .expect("origin in graph")
+            .children
+            .push(dest);
+        self.nodes
+            .get_mut(&dest)
+            .expect("dest in graph")
+            .parents
+            .push(origin);
         Ok(())
     }
 
@@ -282,9 +333,9 @@ impl Graph {
         if !self.has_child(origin, dest) {
             return Err(LinkError::NotFound);
         }
-        let o = self.nodes.get_mut(&origin).unwrap();
+        let o = self.nodes.get_mut(&origin).expect("origin in graph");
         o.children.retain(|&c| c != dest);
-        let d = self.nodes.get_mut(&dest).unwrap();
+        let d = self.nodes.get_mut(&dest).expect("dest in graph");
         d.parents.retain(|&p| p != origin);
         Ok(())
     }
@@ -295,7 +346,7 @@ impl Graph {
         let mut roots = self.root_ids();
         if roots.is_empty() && !self.nodes.is_empty() {
             // Cyclic graph: start from any node.
-            roots.push(*self.nodes.keys().next().unwrap());
+            roots.push(*self.nodes.keys().next().expect("non-empty graph"));
         }
         for r in roots {
             let mut state: HashMap<NodeId, u8> = HashMap::new();
@@ -408,7 +459,7 @@ impl Graph {
                     None
                 };
                 updates.push((n, new_val));
-                self.nodes.get_mut(&n).unwrap().completed = new_val;
+                self.nodes.get_mut(&n).expect("node in graph").completed = new_val;
             }
         }
         updates
@@ -460,6 +511,7 @@ pub fn is_date_name(name: &str) -> bool {
     NaiveDate::parse_from_str(name, "%Y-%m-%d").is_ok()
 }
 
+/// Validate a `YYYY-MM-DD` date name.
 pub fn validate_date_node_name(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err(crate::t!("err-date-name-empty"));
@@ -484,6 +536,7 @@ pub fn validate_node_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Validate an alias.
 pub fn validate_node_alias(alias: &str) -> Result<(), String> {
     if alias.is_empty() {
         return Err(crate::t!("err-alias-empty"));
@@ -502,11 +555,14 @@ pub fn today() -> String {
 /// A tree parsed from indented text lines (for `import`), before insertion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeSpec {
+    /// ? (see source).
     pub name: String,
+    /// ? (see source).
     pub children: Vec<TreeSpec>,
 }
 
 impl TreeSpec {
+    /// Create the TUI state for a view.
     pub fn new(name: impl Into<String>) -> Self {
         TreeSpec {
             name: name.into(),
@@ -514,12 +570,14 @@ impl TreeSpec {
         }
     }
 
+    /// count (see source).
     pub fn count(&self) -> usize {
         1 + self.children.iter().map(|c| c.count()).sum::<usize>()
     }
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

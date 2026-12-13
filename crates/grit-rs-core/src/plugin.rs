@@ -27,6 +27,7 @@ pub trait CliPlugin {
 /// Un plugin d'interface interactive (la TUI). Lancé quand aucun sous-command
 /// n'est donné.
 pub trait UiPlugin {
+    /// Node name.
     fn name(&self) -> &'static str;
     /// Lance l'interface sur la base `db` (langue explicite éventuelle).
     fn run(&self, db: &Path, lang: Option<&str>) -> anyhow::Result<()>;

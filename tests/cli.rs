@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! End-to-end tests of the CLI against a temporary database.
 
 use assert_cmd::Command;

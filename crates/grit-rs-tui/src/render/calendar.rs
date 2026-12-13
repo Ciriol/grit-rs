@@ -16,7 +16,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         kinds_by_date.insert(k.date.clone(), k);
     }
     let anchor = Tui::month_anchor(cursor, week_monday);
-    let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
+    let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").expect("today() is a valid date");
     let title = t!(
         "tui-calendar-title",
         "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month0() + 1)),

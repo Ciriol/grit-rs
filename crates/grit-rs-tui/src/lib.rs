@@ -23,6 +23,7 @@ use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
 
+/// Run the plugin.
 pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
     let app = App::open(db)?;
     // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
@@ -56,12 +57,14 @@ pub fn dump_frame_ansi() -> String {
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db).expect("demo db");
     let today = today();
-    let (trash, _) = app.add_child("Take out the trash", &today).unwrap();
-    app.check(&trash.to_string()).unwrap();
-    app.add_child("Do the laundry", &today).unwrap();
-    let (g, _) = app.add_child("Get groceries", &today).unwrap();
-    app.add_child("Bread", &g.to_string()).unwrap();
-    app.add_child("Milk", &g.to_string()).unwrap();
+    let (trash, _) = app
+        .add_child("Take out the trash", &today)
+        .expect("demo db accepts adds");
+    app.check(&trash.to_string()).expect("demo check");
+    app.add_child("Do the laundry", &today).expect("demo add");
+    let (g, _) = app.add_child("Get groceries", &today).expect("demo add");
+    app.add_child("Bread", &g.to_string()).expect("demo add");
+    app.add_child("Milk", &g.to_string()).expect("demo add");
     let mut tui = Tui::new(app, today.clone());
     tui.cal_cursor = Tui::parse_view_date(&today);
     let backend = TestBackend::new(100, 30);
@@ -775,6 +778,7 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use grit_rs_core::app::App;
@@ -787,8 +791,8 @@ mod tests {
         app.add_child("Take out the trash", "2020-11-10").unwrap();
         app.add_child("Do the laundry", "2020-11-10").unwrap();
         let (g, _) = app.add_child("Get groceries", "2020-11-10").unwrap();
-        app.add_child("Bread", &g.to_string()).unwrap();
-        app.add_child("Milk", &g.to_string()).unwrap();
+        app.add_child("Bread", &g.to_string()).expect("demo add");
+        app.add_child("Milk", &g.to_string()).expect("demo add");
         Tui::new(app, "2020-11-10".to_string())
     }
 

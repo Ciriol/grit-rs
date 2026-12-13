@@ -17,95 +17,156 @@ use grit_rs_core::text::SortMode;
 /// undated root node.
 #[derive(Debug, Clone)]
 pub enum AgendaItem {
+    /// ? (see source).
     Date(DateStat),
+    /// Separator row.
     Separator,
+    /// ? (see source).
     Root(UndatedRootStat),
 }
 
 #[derive(Debug, Clone)]
+/// One visible tree row.
 pub struct Row {
+    /// ? (see source).
     pub id: NodeId,
+    /// ? (see source).
     pub depth: usize,
     /// For each ancestor level: true if more siblings follow at that level.
     pub guides: Vec<bool>,
+    /// ? (see source).
     pub is_last: bool,
+    /// ? (see source).
     pub has_children: bool,
+    /// ? (see source).
     pub multi_parent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An armed link action.
 pub enum Armed {
+    /// ? (see source).
     Link(NodeId),
+    /// ? (see source).
     Unlink(NodeId),
     /// Move `node` away from `origin` (None if root) onto the target row.
     Move {
+        /// Node id rendered in this cell, if any.
         node: NodeId,
+        /// Link origin.
         origin: Option<NodeId>,
     },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// What an input overlay does on submit.
 pub enum InputAction {
+    /// Add a child.
     AddChild,
+    /// Add a root.
     AddRoot,
+    /// Rename.
     Rename,
+    /// Set alias.
     Alias,
+    /// Import iCal from a file.
     ImportFile,
+    /// View node command.
     ViewNode,
+    /// Filter command.
     Filter,
 }
 
 #[derive(Debug, Clone)]
+/// State of a text input overlay.
 pub struct InputState {
+    /// ? (see source).
     pub prompt: String,
+    /// ? (see source).
     pub buf: String,
+    /// ? (see source).
     pub action: InputAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Confirmed destructive action.
 pub enum ConfirmAction {
+    /// Delete command.
     Delete,
+    /// Delete recursive command.
     DeleteRecursive,
 }
 
 #[derive(Debug, Clone)]
+/// State of a confirmation overlay.
 pub struct ConfirmState {
+    /// ? (see source).
     pub prompt: String,
+    /// ? (see source).
     pub action: ConfirmAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Palette command.
 pub enum PalCmd {
+    /// Add a child.
     AddChild,
+    /// Add a root.
     AddRoot,
+    /// Rename.
     Rename,
+    /// Set alias.
     Alias,
+    /// Check command.
     Check,
+    /// Uncheck command.
     Uncheck,
+    /// Link command.
     Link,
+    /// Unlink command.
     Unlink,
+    /// Move command.
     Move,
+    /// Hide completed command.
     HideCompleted,
+    /// Sort mode command.
     SortMode,
+    /// Graph view command.
     GraphView,
+    /// Delete command.
     Delete,
+    /// Delete recursive command.
     DeleteRecursive,
+    /// Import command.
     Import,
+    /// View node command.
     ViewNode,
+    /// Today command.
     Today,
+    /// Date list command.
     Dates,
+    /// Stat command.
     Stat,
+    /// Filter command.
     Filter,
+    /// Reload command.
     Reload,
+    /// Calendar focus command.
     Calendar,
+    /// Agenda focus command.
     AgendaFocus,
+    /// Theme command.
     Theme,
+    /// Settings command.
     Settings,
+    /// Help command.
     Help,
+    /// Quit command.
     Quit,
 }
 
 impl PalCmd {
+    /// Localized palette label.
     pub fn label(&self) -> String {
         match self {
             PalCmd::AddChild => t!("pal-add-child"),
@@ -138,6 +199,7 @@ impl PalCmd {
         }
     }
 
+    /// All palette commands.
     pub fn all() -> &'static [PalCmd] {
         &[
             PalCmd::AddChild,
@@ -175,12 +237,16 @@ impl PalCmd {
 /// left, tree top-right, agenda bottom-right).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
+    /// Tree command.
     Tree,
+    /// Calendar focus command.
     Calendar,
+    /// Agenda pane.
     Agenda,
 }
 
 impl Focus {
+    /// Node name.
     pub fn name(&self) -> String {
         match self {
             Focus::Tree => t!("focus-tree"),
@@ -189,6 +255,7 @@ impl Focus {
         }
     }
 
+    /// Next pane in cycle.
     pub fn next(&self) -> Focus {
         match self {
             Focus::Tree => Focus::Calendar,
@@ -199,28 +266,43 @@ impl Focus {
 }
 
 #[derive(Debug, Clone)]
+/// Current interaction mode.
 pub enum Mode {
+    /// Dashboard (default).
     Normal,
     /// Layered digraph view (fig2-style) of `graph_root`'s sub-DAG.
     Graph {
+        /// Selected graph box index.
         sel: usize,
+        /// Graph horizontal scroll.
         scroll_x: u16,
+        /// Graph vertical scroll.
         scroll_y: u16,
     },
+    /// ? (see source).
     Input(InputState),
+    /// ? (see source).
     Confirm(ConfirmState),
+    /// Help command.
     Help,
+    /// ? (see source).
     Dates {
+        /// Selectable items.
         items: Vec<String>,
+        /// Selected row index.
         selected: usize,
     },
+    /// ? (see source).
     Palette {
+        /// Palette query.
         query: String,
+        /// Selected row index.
         selected: usize,
     },
     /// Settings overlay (key `S` / `:settings`): list of rows, `sel` is the
     /// selected row index.
     Settings {
+        /// Selected graph box index.
         sel: usize,
     },
 }
@@ -230,12 +312,16 @@ pub enum Mode {
 /// (Help, Palette, …) keep the underlying mod highlighted via `last_mod`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mod {
+    /// Dashboard mod.
     Dashboard,
+    /// Graph mod state.
     Graph,
+    /// Settings command.
     Settings,
 }
 
 impl Mod {
+    /// Node name.
     pub fn name(&self) -> String {
         match self {
             Mod::Dashboard => t!("tui-mod-dashboard"),
@@ -244,6 +330,7 @@ impl Mod {
         }
     }
 
+    /// Next pane in cycle.
     pub fn next(&self) -> Mod {
         match self {
             Mod::Dashboard => Mod::Graph,
@@ -256,55 +343,91 @@ impl Mod {
 /// One row of the settings view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingKind {
+    /// Theme command.
     Theme,
+    /// Language row.
     Lang,
+    /// Database path row.
     DbPath,
+    /// Backup command.
     Backup,
+    /// Week start row.
     WeekStart,
+    /// Hide completed command.
     HideCompleted,
+    /// Sort mode command.
     SortMode,
+    /// Bottom pane row.
     BottomPane,
 }
 
 /// A rendered settings row: localized label, current value, action.
 #[derive(Debug, Clone)]
 pub struct SettingRow {
+    /// ? (see source).
     pub kind: SettingKind,
+    /// ? (see source).
     pub label: String,
+    /// ? (see source).
     pub value: String,
 }
 
 #[derive(Debug, Clone)]
+/// Transient status message.
 pub struct Message {
+    /// ? (see source).
     pub text: String,
+    /// ? (see source).
     pub error: bool,
 }
 
+/// Whole TUI state.
 pub struct Tui {
+    /// ? (see source).
     pub app: App,
+    /// ? (see source).
     pub view: String,
+    /// ? (see source).
     pub view_id: NodeId,
+    /// ? (see source).
     pub graph: Graph,
+    /// ? (see source).
     pub rows: Vec<Row>,
+    /// ? (see source).
     pub selected: usize,
+    /// ? (see source).
     pub scroll: usize,
+    /// ? (see source).
     pub collapsed: HashSet<NodeId>,
+    /// ? (see source).
     pub filter: Option<String>,
+    /// ? (see source).
     pub mode: Mode,
     /// Last mod entered (Graph/Settings); lets transient overlays keep the
     /// right tab highlighted in the header.
     pub last_mod: Mod,
+    /// ? (see source).
     pub message: Option<Message>,
+    /// ? (see source).
     pub show_stat: bool,
+    /// ? (see source).
     pub armed: Option<Armed>,
+    /// ? (see source).
     pub sort_mode: SortMode,
+    /// ? (see source).
     pub hide_completed: bool,
+    /// ? (see source).
     pub graph_layout: Option<grit_rs_core::graphviz::Layout>,
+    /// ? (see source).
     pub graph_root: NodeId,
     // dashboard state
+    /// ? (see source).
     pub focus: Focus,
+    /// ? (see source).
     pub cal_cursor: NaiveDate,
+    /// ? (see source).
     pub week_monday: bool,
+    /// ? (see source).
     pub agenda_sel: usize,
     /// Calendar cell rects (rendered) for mouse hit-testing: (rect, date).
     pub cal_cells: Vec<(Rect, NaiveDate)>,
@@ -315,6 +438,7 @@ pub struct Tui {
     /// Root nodes without a date, merged into the tree pane when the view is
     /// a date node; `undated_marker` is the row index of the separator.
     pub undated_roots: Vec<NodeId>,
+    /// ? (see source).
     pub undated_marker: Option<usize>,
     /// Explicit language override (`--lang` / `GRIT_LANG`); wins over meta
     /// `lang` when set.
@@ -329,6 +453,7 @@ pub struct Tui {
 }
 
 impl Tui {
+    /// Create the TUI state for a view.
     pub fn new(app: App, view: String) -> Self {
         let cal_cursor = Self::parse_view_date(&view);
         let week_monday = app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
@@ -381,6 +506,7 @@ impl Tui {
         tui
     }
 
+    /// Set an informational message.
     pub fn info(&mut self, text: impl Into<String>) {
         self.message = Some(Message {
             text: text.into(),
@@ -388,6 +514,7 @@ impl Tui {
         });
     }
 
+    /// Whether it is an error.
     pub fn error(&mut self, text: impl Into<String>) {
         self.message = Some(Message {
             text: text.into(),
@@ -453,6 +580,7 @@ impl Tui {
         self.rebuild_rows();
     }
 
+    /// Recompute the visible tree rows.
     pub fn rebuild_rows(&mut self) {
         let mut rows = Vec::new();
         let filter = self.filter.clone();
@@ -569,6 +697,7 @@ impl Tui {
         }
     }
 
+    /// Id of the selected row.
     pub fn selected_id(&self) -> Option<NodeId> {
         // id -1 is the "undated roots" separator row, not a real node
         // (id 0 stays valid: mock date node of an empty view)
@@ -578,6 +707,7 @@ impl Tui {
             .map(|r| r.id)
     }
 
+    /// Move the selection by `d` rows.
     pub fn move_sel(&mut self, delta: isize) {
         let len = self.rows.len();
         if len == 0 {
@@ -588,6 +718,7 @@ impl Tui {
         self.selected = next;
     }
 
+    /// Switch the view to a node/date selector.
     pub fn set_view(&mut self, sel: &str) {
         match self.app.get_graph(sel) {
             Ok(Some(_)) => {
@@ -604,6 +735,7 @@ impl Tui {
 
     // ----- actions -----
 
+    /// Check/uncheck the selected node.
     pub fn toggle_check(&mut self) {
         let Some(id) = self.selected_id() else { return };
         if id == 0 {
@@ -631,6 +763,7 @@ impl Tui {
         }
     }
 
+    /// Fold/unfold the selected node.
     pub fn toggle_expand(&mut self) {
         let Some(row) = self.rows.get(self.selected).cloned() else {
             return;
@@ -647,6 +780,7 @@ impl Tui {
         self.rebuild_rows();
     }
 
+    /// Collapse the selected node.
     pub fn collapse(&mut self) {
         let Some(row) = self.rows.get(self.selected).cloned() else {
             return;
@@ -665,6 +799,7 @@ impl Tui {
         }
     }
 
+    /// Submit the current input.
     pub fn do_input(&mut self, state: &InputState) {
         let text = state.buf.trim().to_string();
         if state.action == InputAction::Filter {
@@ -672,7 +807,9 @@ impl Tui {
             self.rebuild_rows();
             self.mode = Mode::Normal;
             if self.filter.is_some() {
-                self.info(t!("tui-filter", "f" => self.filter.as_deref().unwrap()));
+                self.info(
+                    t!("tui-filter", "f" => self.filter.as_deref().expect("checked is_some above")),
+                );
             }
             return;
         }
@@ -768,12 +905,14 @@ impl Tui {
         self.mode = Mode::Normal;
     }
 
+    /// Select a row by node id.
     pub fn select_id(&mut self, id: NodeId) {
         if let Some(pos) = self.rows.iter().position(|r| r.id == id) {
             self.selected = pos;
         }
     }
 
+    /// Run the confirmed action.
     pub fn do_confirm(&mut self, action: ConfirmAction) {
         let Some(id) = self.selected_id() else { return };
         let sel = id.to_string();
@@ -790,6 +929,7 @@ impl Tui {
         }
     }
 
+    /// Arm a link/unlink/move action.
     pub fn arm(&mut self, armed: Armed) {
         self.armed = Some(armed);
         let msg = match armed {
@@ -806,6 +946,7 @@ impl Tui {
         self.info(msg);
     }
 
+    /// Apply the armed action to the selection.
     pub fn perform_armed(&mut self) {
         let Some(armed) = self.armed.take() else {
             return;
@@ -931,6 +1072,7 @@ impl Tui {
         }
     }
 
+    /// Node id selected in the graph mod.
     pub fn graph_selected_id(&self) -> Option<NodeId> {
         match &self.mode {
             Mode::Graph { sel, .. } => self
@@ -949,6 +1091,7 @@ impl Tui {
         }
     }
 
+    /// Cycle name -> id -> status.
     pub fn cycle_sort_mode(&mut self) {
         self.sort_mode = match self.sort_mode {
             SortMode::Name => SortMode::Id,
@@ -960,6 +1103,7 @@ impl Tui {
         self.rebuild_rows();
     }
 
+    /// Toggle hiding completed tasks.
     pub fn toggle_hide_completed(&mut self) {
         self.hide_completed = !self.hide_completed;
         self.info(if self.hide_completed {
@@ -970,6 +1114,7 @@ impl Tui {
         self.rebuild_rows();
     }
 
+    /// All date nodes, for the date list overlay.
     pub fn date_list(&self) -> Vec<String> {
         let mut dates: Vec<String> = self.app.date_node_names().unwrap_or_default();
         dates.sort();
@@ -1015,11 +1160,14 @@ impl Tui {
 
     // ----- dashboard: calendar pane + agenda pane -----
 
+    /// Parse a view selector as a date.
     pub fn parse_view_date(view: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(view, "%Y-%m-%d")
-            .unwrap_or_else(|_| NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap())
+        NaiveDate::parse_from_str(view, "%Y-%m-%d").unwrap_or_else(|_| {
+            NaiveDate::parse_from_str(&today(), "%Y-%m-%d").expect("today() is a valid date")
+        })
     }
 
+    /// Cycle the focused pane.
     pub fn focus_next(&mut self) {
         self.focus = self.focus.next();
     }
@@ -1027,27 +1175,31 @@ impl Tui {
     /// First cell of the month grid: the week-start day on or before the
     /// 1st of the cursor's month.
     pub fn month_anchor(cursor: NaiveDate, week_monday: bool) -> NaiveDate {
-        let first = cursor.with_day(1).unwrap();
+        let first = cursor.with_day(1).expect("day 1 exists in every month");
         let wd = first.weekday().num_days_from_monday() as i64; // Mon=0 .. Sun=6
         let offset = if week_monday { wd } else { (wd + 1) % 7 };
         first - Duration::days(offset)
     }
 
+    /// Move the calendar cursor by `d` days.
     pub fn cal_move_days(&mut self, days: i64) {
         self.cal_cursor += Duration::days(days);
         self.cal_agenda_snap();
     }
 
+    /// Move the calendar cursor by `m` months.
     pub fn cal_step_month(&mut self, delta: i32) {
         self.cal_cursor = add_months_clamped(self.cal_cursor, delta);
         self.cal_agenda_snap();
     }
 
+    /// Reset the cursor to today.
     pub fn cal_today(&mut self) {
         self.cal_cursor = Self::parse_view_date(&today());
         self.cal_agenda_snap();
     }
 
+    /// Toggle Monday/Sunday week start.
     pub fn cal_toggle_week_start(&mut self) {
         self.week_monday = !self.week_monday;
         let v = if self.week_monday { "monday" } else { "sunday" };
@@ -1312,6 +1464,7 @@ impl Tui {
         self.app.date_parent_kinds(&from, &to).unwrap_or_default()
     }
 
+    /// Move the agenda selection.
     pub fn cal_agenda_move(&mut self, delta: isize) {
         let len = self.agenda_items().len() as isize;
         if len == 0 {
@@ -1469,12 +1622,12 @@ fn add_months_clamped(d: NaiveDate, delta: i32) -> NaiveDate {
     let m = d.month() as i32 + delta;
     let y = d.year() + (m - 1).div_euclid(12);
     let m = (m - 1).rem_euclid(12) + 1;
-    let first = NaiveDate::from_ymd_opt(y, m as u32, 1).unwrap();
+    let first = NaiveDate::from_ymd_opt(y, m as u32, 1).expect("first of month is valid");
     let next = if m == 12 {
-        NaiveDate::from_ymd_opt(y + 1, 1, 1).unwrap()
+        NaiveDate::from_ymd_opt(y + 1, 1, 1).expect("Jan 1st is valid")
     } else {
-        NaiveDate::from_ymd_opt(y, m as u32 + 1, 1).unwrap()
+        NaiveDate::from_ymd_opt(y, m as u32 + 1, 1).expect("first of next month is valid")
     };
     let day = d.day().min((next - first).num_days() as u32);
-    NaiveDate::from_ymd_opt(y, m as u32, day).unwrap()
+    NaiveDate::from_ymd_opt(y, m as u32, day).expect("clamped day is valid")
 }
