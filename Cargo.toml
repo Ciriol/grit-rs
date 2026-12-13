@@ -19,7 +19,7 @@ broken_intra_doc_links = "warn"
 
 [package]
 name = "grit-rs"
-version = "2.7.0"
+version = "2.7.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Multitree-based personal task manager with an interactive TUI and CLI (Rust)"
