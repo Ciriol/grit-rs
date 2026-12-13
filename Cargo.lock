@@ -723,7 +723,6 @@ dependencies = [
 name = "grit-rs-core"
 version = "2.6.1"
 dependencies = [
- "anyhow",
  "chrono",
  "clap",
  "dirs",

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 use grit_rs_core::app::App;
 use grit_rs_core::model::{NodeId, today};
-use grit_rs_core::plugin::CliPlugin;
+use grit_rs_core::plugin::{CliPlugin, PluginError};
 use grit_rs_core::t;
 use grit_rs_core::text;
 
@@ -193,12 +193,16 @@ impl CliPlugin for CoreCliPlugin {
             .cloned()
             .collect()
     }
-    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> anyhow::Result<()> {
+    fn run(&self, app: &App, root: &Command, matches: &ArgMatches) -> Result<(), PluginError> {
         run_core(app, root, matches)
     }
 }
 
-fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyhow::Result<()> {
+fn run_core(
+    app: &App,
+    root: &clap::Command,
+    matches: &clap::ArgMatches,
+) -> Result<(), PluginError> {
     let color = color_on();
     let cmd = CoreCommands::from_arg_matches(matches)?;
     let today = today();
@@ -221,7 +225,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                     Some(a) => app.add_root_with_alias(&name, a),
                     None => app.add_root(&name),
                 }
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 let label = alias_label(id);
                 println!(
                     "{}",
@@ -237,7 +241,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                     Some(a) => app.add_child_with_alias(&name, &parent, a),
                     None => app.add_child(&name, &parent),
                 }
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 let child = alias_label(id);
                 let child = if color {
                     format!("\x1b[36m{child}\x1b[0m")
@@ -257,8 +261,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -300,7 +304,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                 }
                 Some("all") => {
                     // list every node, roots marked with '*'
-                    let rows = app.all_nodes().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                    let rows = app.all_nodes().map_err(|e| PluginError::Msg(err_msg(&e)))?;
                     let root_ids: std::collections::HashSet<i64> = app
                         .roots()?
                         .iter()
@@ -316,8 +320,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
                 Some(sel) => {
                     let g = app
                         .get_graph(sel)
-                        .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                        .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                        .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                        .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
                     let id = view_root_id(app, sel)?;
                     let mut children: Vec<NodeId> =
                         g.get(id).map(|n| n.children.clone()).unwrap_or_default();
@@ -334,7 +338,9 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             }
         }
         CoreCommands::Find { text: query } => {
-            let rows = app.find(&query).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            let rows = app
+                .find(&query)
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
             for row in rows {
                 if let Ok(Some(g)) = app.get_graph(&row.id.to_string()) {
                     println!("{}", text::node_line(&g, row.id, color, &today));
@@ -345,8 +351,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             let sort = if id_sort {
                 text::SortMode::Id
@@ -359,35 +365,39 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let sel = node.unwrap_or_else(|| today.clone());
             let g = app
                 .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let root = view_root_id(app, &sel)?;
             print!("{}", grit_rs_core::graphviz::layout(&g, root).render());
         }
         CoreCommands::Dot { node } => {
             if node.as_deref() == Some("all") {
-                let g = app.full_graph().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                let g = app
+                    .full_graph()
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 print!("{}", grit_rs_core::graphviz::to_dot_full(&g));
             } else {
                 let sel = node.unwrap_or_else(|| today.clone());
                 let g = app
                     .get_graph(&sel)
-                    .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                    .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                    .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
                 let root = view_root_id(app, &sel)?;
                 print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
             }
         }
         CoreCommands::Gtui { node } => {
             if node.as_deref() == Some("all") {
-                let g = app.full_graph().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                let g = app
+                    .full_graph()
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 print!("{}", grit_rs_core::gtui::to_gtui_full(&g));
             } else {
                 let sel = node.unwrap_or_else(|| today.clone());
                 let g = app
                     .get_graph(&sel)
-                    .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                    .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                    .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
                 let root = view_root_id(app, &sel)?;
                 print!("{}", grit_rs_core::gtui::to_gtui(&g, root));
             }
@@ -398,7 +408,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             target,
         } => {
             app.move_node(&node, &origin, &target)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Completions { shell } => {
             let mut cmd = root.clone();
@@ -415,7 +425,7 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             });
             app.store
                 .backup_to(&dest)
-                .map_err(|e| anyhow::anyhow!("{e}"))?;
+                .map_err(|e| PluginError::Msg(e.to_string()))?;
             println!(
                 "{}",
                 t!("cli-backed-up", "dest" => dest.display().to_string())
@@ -430,8 +440,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         CoreCommands::Check { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.check(sel) {
-                    return Err(anyhow::anyhow!(
-                        t!("cli-couldnt-check", "err" => err_msg(&e))
+                    return Err(PluginError::Msg(
+                        t!("cli-couldnt-check", "err" => err_msg(&e)),
                     ));
                 }
             }
@@ -439,8 +449,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         CoreCommands::Uncheck { nodes } => {
             for sel in &nodes {
                 if let Err(e) = app.uncheck(sel) {
-                    return Err(anyhow::anyhow!(
-                        t!("cli-couldnt-uncheck", "err" => err_msg(&e))
+                    return Err(PluginError::Msg(
+                        t!("cli-couldnt-uncheck", "err" => err_msg(&e)),
                     ));
                 }
             }
@@ -457,26 +467,26 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         }
         CoreCommands::Unlink { origin, target } => {
             app.unlink(&origin, &target)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Rename { node, name } => {
             let name = name.join(" ");
             app.rename(&node, &name)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Alias { node_id, alias } => {
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
+                .map_err(|_| PluginError::Msg(t!("cli-selector-integer")))?;
             app.set_alias(id, Some(&alias))
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Unalias { node_id } => {
             let id: i64 = node_id
                 .parse()
-                .map_err(|_| anyhow::anyhow!(t!("cli-selector-integer")))?;
+                .map_err(|_| PluginError::Msg(t!("cli-selector-integer")))?;
             app.set_alias(id, None)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
         }
         CoreCommands::Remove {
             recursive,
@@ -538,10 +548,10 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             let reader: Box<dyn BufRead> = match &filename {
                 None => Box::new(std::io::stdin().lock()),
                 Some(f) => Box::new(BufReader::new(
-                    std::fs::File::open(f).map_err(|e| anyhow::anyhow!("{e}"))?,
+                    std::fs::File::open(f).map_err(|e| PluginError::Msg(e.to_string()))?,
                 )),
             };
-            let trees = App::import_trees(reader).map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+            let trees = App::import_trees(reader).map_err(|e| PluginError::Msg(err_msg(&e)))?;
             let mut errs: Vec<String> = Vec::new();
             let mut trees_total = 0usize;
             let mut nodes_total = 0usize;
@@ -575,8 +585,8 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
         CoreCommands::Stat { node } => {
             let g = app
                 .get_graph(&node)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?
+                .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let id = view_root_id(app, &node)?;
             let parents = g.get(id).map(|n| n.parents.len()).unwrap_or(0);
             let children = g.get(id).map(|n| n.children.len()).unwrap_or(0);

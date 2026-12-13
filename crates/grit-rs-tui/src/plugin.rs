@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 
 use grit_rs_core::app::App;
-use grit_rs_core::plugin::{CliPlugin, UiPlugin};
+use grit_rs_core::plugin::{CliPlugin, PluginError, UiPlugin};
 use grit_rs_core::t;
 
 use crate::theme;
@@ -18,8 +18,8 @@ impl UiPlugin for TuiUiPlugin {
     fn name(&self) -> &'static str {
         "tui"
     }
-    fn run(&self, db: &Path, lang: Option<&str>) -> anyhow::Result<()> {
-        crate::run(db, lang)
+    fn run(&self, db: &Path, lang: Option<&str>) -> Result<(), PluginError> {
+        crate::run(db, lang).map_err(|e| PluginError::Msg(e.to_string()))
     }
 }
 
@@ -47,7 +47,7 @@ impl CliPlugin for TuiCliPlugin {
             .cloned()
             .collect()
     }
-    fn run(&self, app: &App, _root: &Command, matches: &ArgMatches) -> anyhow::Result<()> {
+    fn run(&self, app: &App, _root: &Command, matches: &ArgMatches) -> Result<(), PluginError> {
         match TuiCmd::from_arg_matches(matches)? {
             TuiCmd::Tui => {
                 let path = matches
@@ -79,11 +79,11 @@ impl CliPlugin for TuiCliPlugin {
                     }
                     Some(n) => {
                         if theme::lookup(&n).is_none() {
-                            anyhow::bail!(t!(
+                            return Err(PluginError::Msg(t!(
                                 "cli-theme-unknown",
                                 "name" => n.as_str(),
                                 "list" => names.join(", ")
-                            ));
+                            )));
                         }
                         app.meta_set("theme", &n)?;
                         println!("{}", t!("cli-theme-set", "theme" => n.as_str()));
