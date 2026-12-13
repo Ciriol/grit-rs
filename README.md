@@ -28,7 +28,10 @@ when all its children are (`[~]` otherwise).
   tree top-left (with the **undated root nodes** below a separator), agenda
   bottom-left, calendar on the right over the full height — with vim
   navigation, one-key check, cross-links, **click on a date to load that
-  day's tree**, **fig2-style graph view** (`w`)…
+  day's tree**. The header shows the mod tabs (`dashboard` · `graph` ·
+  `settings`, active one highlighted, `Tab` to cycle) with today's date
+  node centered; **graph** (`g`/`w`) and **settings** (`S`) are full-screen
+  **mods** over the dashboard (`Esc`/`q` back)
 - **iCal import (RFC 5545)**: `grit-rs ical import` (file, directory or stdin)
   imports VTODO/VEVENT from Google/Apple/Thunderbird… as grit tasks, with
   UID-based upsert
@@ -37,7 +40,10 @@ when all its children are (`[~]` otherwise).
 - **SQLite storage**: `nodes`/`links` tables identical to upstream
   (`graph.db` v1 is read and automatically migrated to v2 on open:
   `node_uid` column for iCal, `meta` table for UI state)
-- **Graph view** of the sub-DAG in ASCII (`graph`) or Graphviz (`dot`)
+- **Graph view** of the sub-DAG in ASCII (`graph`) or Graphviz (`dot`);
+  whole-database exports: `grit-rs dot all > all.dot` and
+  `grit-rs gtui all > all.gtui` (native graph-tui format) to navigate the
+  entire task graph in [graph-tui](https://github.com/mixsoulgithub/graph-tui)
 - Zero system dependencies: SQLite compiled from source (`rusqlite/bundled`)
 
 ## Installation
@@ -86,9 +92,11 @@ $ grit-rs tree
  └──[x] Take out the trash (2)
 ```
 
-With no argument, `grit-rs` opens the **TUI**: today's tree / agenda on the
-left, calendar on the right (click a calendar date to load that day's tree).
-The graph view of the same tree (`w` in the TUI, or `grit-rs graph`):
+With no argument, `grit-rs` opens the **TUI**: the dashboard (tree / agenda
+on the left, calendar on the right — click a calendar date to load that day's
+tree), with the **graph** (`g`/`w`) and **settings** (`S`) mods on top
+(`Tab` cycles the mods, see the header tabs). The graph view of the same tree
+(`g` in the TUI, or `grit-rs graph`):
 
 ```
 ╭──────────────╮              ╭──────────────────────╮      ╭─────────╮
@@ -99,6 +107,16 @@ The graph view of the same tree (`w` in the TUI, or `grit-rs graph`):
                       │       ╰──────────────────╯          ╰────────╯
 ```
 
+Export the **whole database** as a graph and open it in
+[graph-tui](https://github.com/mixsoulgithub/graph-tui) (it imports Graphviz
+`.dot` and its native `.gtui`):
+
+```console
+$ grit-rs dot all > graph.dot    # Graphviz DOT, all roots + date nodes
+$ grit-rs gtui all > graph.gtui  # graph-tui native format (status colors)
+$ graph-tui graph.gtui         # pan/zoom navigation in the terminal
+```
+
 ## Docs
 
 - [Commands: full CLI reference](docs/commands.md)
@@ -107,6 +125,21 @@ The graph view of the same tree (`w` in the TUI, or `grit-rs graph`):
 - [Relation to the original Go tool (issues/PRs, storage compatibility)](docs/compatibility.md)
 - [Development: build, tests, architecture](docs/development.md)
 - [Releasing: versioning scheme and release procedure](RELEASING.md)
+
+## Sources
+
+grit-rs builds on two upstream projects:
+
+- **[grit](https://github.com/climech/grit)** — by **climech**
+  (`https://github.com/climech/grit`) — the original multitree-based personal
+  task manager, written in **Go**. grit-rs is a Rust port of it: same data
+  model, same SQLite storage (v1 schema readable), CLI mirroring the
+  original commands.
+- **[graph-tui](https://github.com/mixsoulgithub/graph-tui)** — by
+  **mixsoulgithub** (`https://github.com/mixsoulgithub/graph-tui`) — terminal
+  graph editor/viewer (Rust + ratatui). Used via its import formats:
+  `grit-rs dot all` (Graphviz `.dot`) and `grit-rs gtui all` (native `.gtui`)
+  export the whole grit-rs database for navigation in graph-tui.
 
 ## License
 

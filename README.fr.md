@@ -30,8 +30,11 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
   panneaux** — arbre en haut à gauche (avec les **racines sans date** en
   dessous d'un séparateur), agenda en bas à gauche, calendrier à droite sur
   toute la hauteur — avec navigation vim, check en un appui, liens croisés,
-  **clic sur une date pour charger son arbre**, **vue graphe façon fig2**
-  (`w`)…
+  **clic sur une date pour charger son arbre**. Le header affiche les onglets
+  de mods (`dashboard` · `graph` · `settings`, actif surligné, `Tab` pour
+  cycler) avec le nœud date du jour centré ; **graph** (`g`/`w`) et
+  **settings** (`S`) sont des **mods** plein écran au-dessus du tableau de
+  bord (`Échap`/`q` pour revenir)
 - **Import iCal (RFC 5545)** : `grit-rs ical import` (fichier, dossier ou
   stdin) importe des VTODO/VEVENT de Google/Apple/Thunderbird… en tâches
   grit, avec upsert par UID
@@ -40,7 +43,10 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 - **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
   (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
   colonne `node_uid` pour l'iCal, table `meta` pour l'état UI)
-- **Vue graphe** du sous-DAG en ASCII (`graph`) ou Graphviz (`dot`)
+- **Vue graphe** du sous-DAG en ASCII (`graph`) ou Graphviz (`dot`) ; exports
+  de **toute la base** : `grit-rs dot all > all.dot` et
+  `grit-rs gtui all > all.gtui` (format natif graph-tui) pour naviguer dans tout
+  le graphe de tâches avec [graph-tui](https://github.com/mixsoulgithub/graph-tui)
 - Zéro dépendance système : SQLite compilé depuis la source (`rusqlite/bundled`)
 
 ## Installation
@@ -89,10 +95,11 @@ $ grit-rs tree
  └──[x] Take out the trash (2)
 ```
 
-Sans argument, `grit-rs` ouvre la **TUI** : tableau de bord arbre du jour /
-agenda à gauche, calendrier à droite (clic sur une date du calendrier pour
-charger l'arbre de ce jour). La vue graphe du même arbre (`w` dans la TUI,
-ou `grit-rs graph`) :
+Sans argument, `grit-rs` ouvre la **TUI** : le tableau de bord (arbre du
+jour / agenda à gauche, calendrier à droite — clic sur une date pour charger
+son arbre), avec les mods **graph** (`g`/`w`) et **settings** (`S`) au-dessus
+(`Tab` cycle les mods, voir les onglets du header). La vue graphe du même
+arbre (`g` dans la TUI, ou `grit-rs graph`) :
 
 ```
 ╭──────────────╮              ╭──────────────────────╮      ╭─────────╮
@@ -101,6 +108,16 @@ ou `grit-rs graph`) :
                       │       ╭──────────────────╮    │     ╭────────╮
                       ┼───────▶Do the laundry (3)┼────┼────▶Milk (6)│
                       │       ╰──────────────────╯          ╰────────╯
+```
+
+Exporter **toute la base** en graphe et l'ouvrir dans
+[graph-tui](https://github.com/mixsoulgithub/graph-tui) (qui importe le
+Graphviz `.dot` et son format natif `.gtui`) :
+
+```console
+$ grit-rs dot all > graph.dot    # DOT Graphviz, toutes les racines + nœuds date
+$ grit-rs gtui all > graph.gtui  # format natif graph-tui (couleurs de statut)
+$ graph-tui graph.gtui           # navigation pan/zoom dans le terminal
 ```
 
 ## Documentation
@@ -113,6 +130,22 @@ ou `grit-rs graph`) :
 - [Release : nomenclature de version et procédure de publication](RELEASING.md)
 
 > Les docs détaillées (`docs/`) sont rédigées en anglais.
+
+## Sources
+
+git-rs s'appuie sur deux projets amont :
+
+- **[grit](https://github.com/climech/grit)** — par **climech**
+  (`https://github.com/climech/grit`) — le gestionnaire de tâches personnel
+  original basé sur les multitrees, écrit en **Go**. grit-rs en est le port
+  Rust : même modèle de données, même stockage SQLite (schéma v1 lisible),
+  CLI fidèle aux commandes originales.
+- **[graph-tui](https://github.com/mixsoulgithub/graph-tui)** — par
+  **mixsoulgithub** (`https://github.com/mixsoulgithub/graph-tui`) — éditeur /
+  visualiseur de graphes dans le terminal (Rust + ratatui). Utilisé via ses
+  formats d'import : `grit-rs dot all` (Graphviz `.dot`) et
+  `grit-rs gtui all` (`.gtui` natif) exportent toute la base grit-rs pour
+  la naviguer dans graph-tui.
 
 ## Licence
 
