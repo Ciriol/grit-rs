@@ -27,8 +27,14 @@ multiple-versions = "warn"
 wildcards = "allow"
 
 [advisories]
-vulnerability = "deny"
-unmaintained = "warn"
+# cargo-deny 0.22 (schema v2) : vulnerability est toujours deny ;
+# unmaintained/yanked prennent un scope all|workspace|transitive|none.
+version = 2
+unmaintained = "workspace"
+yanked = "warn"
+# chrono 0.4 est "unmaintained" (RUSTSEC-2026-0543, aucune vuln connue) :
+# ignoré explicitement en attendant la migration vers `time` (issue GitHub).
+ignore = ["RUSTSEC-2026-0543"]
 
 [sources]
 unknown-registry = "deny"
