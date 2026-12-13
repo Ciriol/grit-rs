@@ -59,8 +59,12 @@ pub enum CoreCommands {
     },
     /// Print the sub-DAG rooted at node (default: today) as an ASCII layered graph
     Graph { node: Option<String> },
-    /// Print Graphviz DOT for the sub-DAG rooted at node (pipe to `dot -Tpng`)
+    /// Print Graphviz DOT for the sub-DAG rooted at node (default: today);
+    /// `all` exports the whole database (e.g. to open it in graph-tui)
     Dot { node: Option<String> },
+    /// Export the graph in graph-tui's native `.gtui` JSON format (default:
+    /// today); `all` exports the whole database → `grit-rs gtui all > g.gtui`
+    Gtui { node: Option<String> },
     /// Move a node from one parent to another
     #[command(alias = "mv")]
     Move {
@@ -301,13 +305,32 @@ fn run_core(app: &App, root: &clap::Command, matches: &clap::ArgMatches) -> anyh
             print!("{}", grit_rs_core::graphviz::layout(&g, root).render());
         }
         CoreCommands::Dot { node } => {
-            let sel = node.unwrap_or_else(|| today.clone());
-            let g = app
-                .get_graph(&sel)
-                .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
-                .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
-            let root = view_root_id(app, &sel)?;
-            print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
+            if node.as_deref() == Some("all") {
+                let g = app.full_graph().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                print!("{}", grit_rs_core::graphviz::to_dot_full(&g));
+            } else {
+                let sel = node.unwrap_or_else(|| today.clone());
+                let g = app
+                    .get_graph(&sel)
+                    .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                    .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                let root = view_root_id(app, &sel)?;
+                print!("{}", grit_rs_core::graphviz::to_dot(&g, root));
+            }
+        }
+        CoreCommands::Gtui { node } => {
+            if node.as_deref() == Some("all") {
+                let g = app.full_graph().map_err(|e| anyhow::anyhow!(err_msg(&e)))?;
+                print!("{}", grit_rs_core::gtui::to_gtui_full(&g));
+            } else {
+                let sel = node.unwrap_or_else(|| today.clone());
+                let g = app
+                    .get_graph(&sel)
+                    .map_err(|e| anyhow::anyhow!(err_msg(&e)))?
+                    .ok_or_else(|| anyhow::anyhow!(t!("cli-node-not-found")))?;
+                let root = view_root_id(app, &sel)?;
+                print!("{}", grit_rs_core::gtui::to_gtui(&g, root));
+            }
         }
         CoreCommands::Move {
             node,
