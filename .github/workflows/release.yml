@@ -252,8 +252,10 @@ jobs:
   release:
     name: GitHub release
     needs: [build, build-apple, packages, msi]
-    # uniquement sur un vrai tag v* (protège les re-runs manuels avec une branche)
-    if: ${{ startsWith(github.event.inputs.tag || github.ref_name, 'v') }}
+    # uniquement sur un vrai tag v* (protège les re-runs manuels avec une branche) ;
+    # build-apple est tolérant : les runners macOS peuvent être indisponibles
+    # (job annulé), la release ne doit pas échouer pour autant.
+    if: ${{ always() && startsWith(github.event.inputs.tag || github.ref_name, 'v') && needs.build.result == 'success' && needs.packages.result == 'success' && needs.msi.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
