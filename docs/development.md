@@ -56,6 +56,15 @@ end
 subgraph group_domain["Task domain"]
   node_app["Task operations<br/>[grit-rs-core/app.rs]"]
   node_model["Multitree model<br/>[grit-rs-core/model.rs]"]
+
+The multitree model (`crates/grit-rs-core/src/model.rs`) follows the scientific
+definition of a *multitree*: a DAG in which the subgraph reachable from any
+vertex induces a tree — equivalently, no diamonds and a unique directed path
+between comparable nodes (Furnas & Zacks, CHI'94; Kirsh, CHI'94). The
+query/manipulation algorithms added in v3.1.0 (`is_ancestor`, `paths_between`,
+`lowest_common_ancestor`, `duplicate_subtree`, `check_invariants`, `meld`,
+`canonical_hash`, …) cite their sources in their doc-comments; the full list
+is in [references.md](references.md).
 end
 
 subgraph group_data["Persistence and import"]
