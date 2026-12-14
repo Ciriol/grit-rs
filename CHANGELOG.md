@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chrono` remains only as a *transitive* dependency of `icalendar 0.17` (latest
   published); the cargo-deny RUSTSEC ignores therefore stay in place.
 
+### Fixed
+
+- **RUSTSEC-2023-0071 / CVE-2023-49092 (Dependabot alert #2)**: upgraded `sqlx`
+  0.8 → 0.9 in `grit-rs-core`. sqlx-mysql 0.9 makes `rsa` an *optional*
+  dependency (off by default), so the vulnerable `rsa 0.9.x` no longer appears
+  in `Cargo.lock` at all. The now-obsolete `--ignore RUSTSEC-2023-0071` was
+  removed from the CI `audit` job. Note: sqlx 0.9 requires rustc 1.94, so the
+  optional `postgres`/`mysql` server backends now need Rust ≥ 1.94 (the default
+  SQLite build keeps MSRV 1.89). sqlx 0.9 also requires dynamic SQL strings to
+  be wrapped in `sqlx::AssertSqlSafe` (done in `remote.rs`; queries only contain
+  internal placeholders).
+
 
 ## [4.2.0] - 2026-12-13
 
