@@ -12,10 +12,16 @@ crates/
 ├── grit-rs-core/    — domain & persistence (published as `grit-rs-core`)
 │   ├── model.rs     — in-memory multitree: nodes, links, validation (cycles/diamonds), statuses, backprop
 │   ├── store.rs     — SQLite (v2 schema: upstream v1 + node_uid/meta, auto-migration), transactions, BFS graph, calendar stats
-│   ├── app.rs       — business logic: selectors (id/date/alias), commands, import
+│   ├── flatfile.rs  — flat JSON-file storage backend (`--backend flat`)
+│   ├── remote.rs    — PostgreSQL/MySQL backends (features `postgres`/`mysql`, `--backend postgres|mysql`)
+│   ├── config.rs    — backend/db/readonly resolution (CLI > env > ~/.config/grit/config.toml)
+│   ├── app.rs       — business logic: selectors (id/date/alias), commands, import, backend-agnostic
+│   ├── date.rs      — date helpers on the `time` crate (parse/format/today, day bounds)
 │   ├── ical.rs      — iCal RFC 5545 import (VTODO/VEVENT -> tasks, UID upsert)
 │   ├── text.rs      — text tree rendering (├── └── ├··, [x]/[*]/[~]), natural sort
 │   ├── graphviz.rs  — fig2-style graph view (ASCII layout) + DOT export
+│   ├── gtui.rs      — graph-tui native `.gtui` v11 export (status colors, 2-column `all` layout)
+│   ├── random.rs    — random multitree generator
 │   ├── i18n.rs      — Fluent localization (locales/en.ftl, locales/fr.ftl)
 │   └── plugin.rs    — CliPlugin / UiPlugin traits (plugin boundary)
 ├── grit-rs-tui/     — ratatui TUI
@@ -69,12 +75,15 @@ end
 
 subgraph group_data["Persistence and import"]
   node_store[("SQLite store<br/>[grit-rs-core/store.rs]")]
+  node_flat[("Flat JSON store<br/>[grit-rs-core/flatfile.rs]")]
+  node_remote[("Postgres/MySQL stores<br/>[grit-rs-core/remote.rs]")]
   node_ical["iCal import<br/>[grit-rs-core/ical.rs]"]
 end
 
 subgraph group_views["Views and output"]
   node_text["Text output<br/>[grit-rs-core/text.rs]"]
   node_graphviz["Graph views<br/>[grit-rs-core/graphviz.rs]"]
+  node_gtui["graph-tui .gtui export<br/>[grit-rs-core/gtui.rs]"]
 end
 
 subgraph group_locale["Localization"]
@@ -97,7 +106,10 @@ node_tui_state -->|"performs operations"| node_app
 node_tui_state -->|"builds graph layout"| node_graphviz
 node_tui_render -->|"reads view state"| node_tui_state
 node_app -->|"reads and writes"| node_store
+node_app -->|"reads and writes (flat)"| node_flat
+node_app -->|"mirrors writes (servers)"| node_remote
 node_app -->|"uses graph model"| node_model
+node_app -->|"exports .gtui"| node_gtui
 node_ical -->|"creates and updates tasks"| node_app
 node_store -->|"loads graph data"| node_model
 node_text -->|"formats graph"| node_model
@@ -128,8 +140,8 @@ classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
 classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
 class node_cli,node_tui,node_tui_state,node_tui_render,node_user toneBlue
 class node_app,node_model toneAmber
-class node_store,node_ical toneMint
-class node_text,node_graphviz toneRose
+class node_store,node_flat,node_remote,node_ical toneMint
+class node_text,node_graphviz,node_gtui toneRose
 class node_i18n,node_locale_files toneIndigo
 ```
 
@@ -151,8 +163,9 @@ Regenerate the README screenshot: `cargo run -p grit-rs-tui --example screenshot
 - **CI** : `cargo fmt --check`, `clippy -D warnings`, tests, build release,
   `cargo package --list`, job `msrv` (1.89, `--locked`) et job `audit`
   (`cargo audit`, base RustSec).
-- **Release notes** : générées automatiquement par GitHub à partir des PR
-  mergées (pas de CHANGELOG.md à maintenir).
+- **Release notes** : GitHub génère les notes de release automatiquement à
+  partir des PR mergées ; le [CHANGELOG.md](../CHANGELOG.md) est maintenu à la
+  main (format Keep a Changelog) et alimenté à chaque release.
 
 ## Releasing
 
