@@ -1,6 +1,6 @@
 [package]
 name = "grit-rs-tui"
-version = "4.2.0"
+version = "4.3.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Interactive TUI of grit-rs, as a UI plugin of grit-rs-core."
@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-grit-rs-core = { path = "../grit-rs-core", version = "4.2.0" }
+grit-rs-core = { path = "../grit-rs-core", version = "4.3.0" }
 clap = { version = "4", features = ["derive", "env"] }
 crossterm = "0.29"
 ratatui = "0.30"

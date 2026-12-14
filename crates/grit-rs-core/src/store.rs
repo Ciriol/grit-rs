@@ -86,8 +86,8 @@ pub enum StoreError {
     #[error("{}", crate::i18n::t("err-alias-exists"))]
     /// AliasExists (see source).
     AliasExists,
-    #[error(transparent)]
-    /// ? (see source).
+    #[error("{}", crate::model::link_error_message(.0))]
+    /// Link validation error (localized via `err-link-*` keys).
     Link(#[from] LinkError),
     #[error("{}", crate::i18n::t_args("err-store-corrupt", &[("detail", .0.clone())]))]
     /// ? (see source).
