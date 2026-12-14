@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+time = { version = "0.3", default-features = false, features = ["std", "macros", "parsing", "formatting", "local-offset"] }
 dirs = "7"
 fluent-bundle = "0.16"
 fluent-langneg = "0.13"

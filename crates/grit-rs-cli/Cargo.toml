@@ -10,7 +10,6 @@ homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
 grit-rs-core = { path = "../grit-rs-core", version = "4.2.0" }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
 dirs = "7"

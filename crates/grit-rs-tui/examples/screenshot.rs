@@ -5,8 +5,8 @@
 
 use std::fmt::Write as _;
 
-use chrono::Duration;
 use grit_rs_core::app::App;
+use grit_rs_core::date::{self, Duration};
 use grit_rs_core::model::today;
 use grit_rs_tui::render;
 use grit_rs_tui::state::Tui;
@@ -47,14 +47,10 @@ fn main() -> anyhow::Result<()> {
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db)?;
     let today = today();
-    let yesterday = (chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").unwrap()
-        - Duration::days(1))
-    .format("%Y-%m-%d")
-    .to_string();
-    let tomorrow = (chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").unwrap()
-        + Duration::days(1))
-    .format("%Y-%m-%d")
-    .to_string();
+    let yesterday =
+        date::format_date(&(date::parse_date(&today).unwrap() - Duration::days(1))).to_string();
+    let tomorrow =
+        date::format_date(&(date::parse_date(&today).unwrap() + Duration::days(1))).to_string();
     let (trash, _) = app.add_child("Take out the trash", &today)?;
     app.check(&trash.to_string())?;
     app.add_child("Do the laundry", &today)?;

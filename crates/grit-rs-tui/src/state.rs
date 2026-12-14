@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use chrono::{Datelike, Duration, NaiveDate};
+use grit_rs_core::date::{self, Date, Duration};
 use ratatui::layout::Rect;
 
 use crate::theme;
@@ -430,13 +430,13 @@ pub struct Tui {
     /// ? (see source).
     pub focus: Focus,
     /// ? (see source).
-    pub cal_cursor: NaiveDate,
+    pub cal_cursor: Date,
     /// ? (see source).
     pub week_monday: bool,
     /// ? (see source).
     pub agenda_sel: usize,
     /// Calendar cell rects (rendered) for mouse hit-testing: (rect, date).
-    pub cal_cells: Vec<(Rect, NaiveDate)>,
+    pub cal_cells: Vec<(Rect, Date)>,
     /// Tree pane area (rendered) for mouse hit-testing.
     pub tree_area: Rect,
     /// Agenda row rects (rendered): (rect, row index).
@@ -1175,10 +1175,9 @@ impl Tui {
     // ----- dashboard: calendar pane + agenda pane -----
 
     /// Parse a view selector as a date.
-    pub fn parse_view_date(view: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(view, "%Y-%m-%d").unwrap_or_else(|_| {
-            NaiveDate::parse_from_str(&today(), "%Y-%m-%d").expect("today() is a valid date")
-        })
+    pub fn parse_view_date(view: &str) -> Date {
+        date::parse_date(view)
+            .unwrap_or_else(|| date::parse_date(&today()).expect("today() is a valid date"))
     }
 
     /// Cycle the focused pane.
@@ -1188,9 +1187,10 @@ impl Tui {
 
     /// First cell of the month grid: the week-start day on or before the
     /// 1st of the cursor's month.
-    pub fn month_anchor(cursor: NaiveDate, week_monday: bool) -> NaiveDate {
-        let first = cursor.with_day(1).expect("day 1 exists in every month");
-        let wd = first.weekday().num_days_from_monday() as i64; // Mon=0 .. Sun=6
+    pub fn month_anchor(cursor: Date, week_monday: bool) -> Date {
+        let first = date::ymd_i32(cursor.year(), cursor.month() as u32, 1)
+            .expect("day 1 exists in every month");
+        let wd = first.weekday().number_days_from_monday() as i64; // Mon=0 .. Sun=6
         let offset = if week_monday { wd } else { (wd + 1) % 7 };
         first - Duration::days(offset)
     }
@@ -1453,7 +1453,7 @@ impl Tui {
     /// pane; mouse: click on a day cell). If a link/unlink/move is armed, the
     /// cursor's date is the target instead: the armed action is applied to it.
     pub fn cal_open_day(&mut self) {
-        let d = self.cal_cursor.format("%Y-%m-%d").to_string();
+        let d = date::format_date(&self.cal_cursor).to_string();
         if self.armed.is_some() {
             self.perform_armed_on_date(&d);
             return;
@@ -1464,7 +1464,7 @@ impl Tui {
 
     /// Adds a task under the cursor's date.
     pub fn cal_add(&mut self) {
-        let d = self.cal_cursor.format("%Y-%m-%d").to_string();
+        let d = date::format_date(&self.cal_cursor).to_string();
         self.set_view(&d);
         self.mode = Mode::Input(InputState {
             prompt: t!("tui-new-task-for-date", "date" => d),
@@ -1477,8 +1477,8 @@ impl Tui {
     /// from the grid anchor).
     pub fn cal_month_stats(&self) -> Vec<DateStat> {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
-        let from = anchor.format("%Y-%m-%d").to_string();
-        let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
+        let from = date::format_date(&anchor).to_string();
+        let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
@@ -1487,8 +1487,8 @@ impl Tui {
     /// calendar cursor, so moving the cursor never shifts the rows).
     pub fn cal_agenda_rows(&self) -> Vec<DateStat> {
         let from_d = Self::parse_view_date(&self.view);
-        let from = from_d.format("%Y-%m-%d").to_string();
-        let to = (from_d + Duration::days(30)).format("%Y-%m-%d").to_string();
+        let from = date::format_date(&from_d).to_string();
+        let to = date::format_date(&((from_d) + Duration::days(30))).to_string();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
@@ -1512,8 +1512,8 @@ impl Tui {
     /// the visible month grid, for coloring the day cells.
     pub fn cal_month_kinds(&self) -> Vec<DateParentKinds> {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
-        let from = anchor.format("%Y-%m-%d").to_string();
-        let to = (anchor + Duration::days(41)).format("%Y-%m-%d").to_string();
+        let from = date::format_date(&anchor).to_string();
+        let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
         self.app.date_parent_kinds(&from, &to).unwrap_or_default()
     }
 
@@ -1541,7 +1541,7 @@ impl Tui {
                     self.perform_armed_on_date(&d);
                     return;
                 }
-                if let Ok(cd) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
+                if let Some(cd) = date::parse_date(&d) {
                     self.cal_cursor = cd;
                 }
                 self.focus = Focus::Tree;
@@ -1563,7 +1563,7 @@ impl Tui {
     /// Snaps the agenda selection to the row matching the cursor.
     pub fn cal_agenda_snap(&mut self) {
         let items = self.agenda_items();
-        let cs = self.cal_cursor.format("%Y-%m-%d").to_string();
+        let cs = date::format_date(&self.cal_cursor).to_string();
         self.agenda_sel = items
             .iter()
             .position(|it| matches!(it, AgendaItem::Date(r) if r.date == cs))
@@ -1671,16 +1671,16 @@ impl Tui {
 }
 
 /// Adds `delta` months to `d`, clamping the day to the target month's length.
-fn add_months_clamped(d: NaiveDate, delta: i32) -> NaiveDate {
+fn add_months_clamped(d: Date, delta: i32) -> Date {
     let m = d.month() as i32 + delta;
     let y = d.year() + (m - 1).div_euclid(12);
     let m = (m - 1).rem_euclid(12) + 1;
-    let first = NaiveDate::from_ymd_opt(y, m as u32, 1).expect("first of month is valid");
+    let first = date::ymd_i32(y, m as u32, 1).expect("first of month is valid");
     let next = if m == 12 {
-        NaiveDate::from_ymd_opt(y + 1, 1, 1).expect("Jan 1st is valid")
+        date::ymd_i32(y + 1, 1, 1).expect("Jan 1st is valid")
     } else {
-        NaiveDate::from_ymd_opt(y, m as u32 + 1, 1).expect("first of next month is valid")
+        date::ymd_i32(y, m as u32 + 1, 1).expect("first of next month is valid")
     };
-    let day = d.day().min((next - first).num_days() as u32);
-    NaiveDate::from_ymd_opt(y, m as u32, day).expect("clamped day is valid")
+    let day = (d.day() as i64).min((next - first).whole_days()) as u32;
+    date::ymd_i32(y, m as u32, day).expect("clamped day is valid")
 }

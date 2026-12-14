@@ -1,6 +1,7 @@
 //! Panneau agenda (tâches du jour / de la sélection).
 
 use super::*;
+use grit_rs_core::date;
 
 pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let items = tui.agenda_items();
@@ -11,7 +12,7 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let title = t!(
         "tui-agenda-title",
         "count" => date_count,
-        "date" => tui.cal_cursor.format("%Y-%m-%d").to_string()
+        "date" => date::format_date(&tui.cal_cursor).to_string()
     );
     let block = pane_block(
         theme::ICON_AGENDA,
@@ -71,17 +72,16 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     Style::default().fg(theme::GREEN())
                 };
                 // jour de la semaine (day-0 = lundi .. day-6 = dimanche)
-                let wd = NaiveDate::parse_from_str(&r.date, "%Y-%m-%d")
-                    .map(|d| d.weekday().num_days_from_monday())
+                let wd = date::parse_date(&r.date)
+                    .map(|d| d.weekday().number_days_from_monday())
                     .unwrap_or(0);
                 let dow = grit_rs_core::i18n::t(&format!("day-{wd}"));
                 // étiquette relative vs aujourd'hui
-                let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d")
-                    .expect("today() is a valid date");
-                let rel = match NaiveDate::parse_from_str(&r.date, "%Y-%m-%d") {
-                    Ok(d) if d == today_d => t!("tui-agenda-today"),
-                    Ok(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
-                    Ok(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
+                let today_d = date::parse_date(&today()).expect("today() is a valid date");
+                let rel = match date::parse_date(&r.date) {
+                    Some(d) if d == today_d => t!("tui-agenda-today"),
+                    Some(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
+                    Some(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
                     _ => String::new(),
                 };
                 // barre de progression ▰▱ sur 5 cellules

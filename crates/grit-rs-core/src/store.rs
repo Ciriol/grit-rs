@@ -6,7 +6,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use chrono::Local;
+use crate::date;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::model::{Graph, LinkError, Node, NodeId, TreeSpec, is_date_name};
@@ -531,7 +531,7 @@ impl Store {
         self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
-        let now = check.then(|| Local::now().timestamp());
+        let now = check.then(date::now_timestamp);
         let mut targets = vec![id];
         targets.extend(g.descendant_ids(id));
         for t in targets {

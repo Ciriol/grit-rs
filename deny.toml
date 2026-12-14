@@ -32,7 +32,7 @@ wildcards = "allow"
 version = 2
 unmaintained = "workspace"
 yanked = "warn"
-# chrono 0.4 est "unmaintained" (RUSTSEC-2026-0543, aucune vuln connue) :
+# chrono 0.4 (transitif via icalendar ; usage direct migré vers `time`, issue #31) est "unmaintained" (RUSTSEC-2026-0543, aucune vuln connue) :
 # ignoré explicitement en attendant la migration vers `time` (issue GitHub).
 ignore = ["RUSTSEC-2026-0543"]
 

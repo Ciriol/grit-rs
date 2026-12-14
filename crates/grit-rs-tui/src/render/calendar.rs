@@ -1,6 +1,7 @@
 //! Panneau calendrier (semaine) à droite du dashboard.
 
 use super::*;
+use grit_rs_core::date::{self, Date};
 
 pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let cursor = tui.cal_cursor;
@@ -16,10 +17,10 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         kinds_by_date.insert(k.date.clone(), k);
     }
     let anchor = Tui::month_anchor(cursor, week_monday);
-    let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").expect("today() is a valid date");
+    let today_d = date::parse_date(&today()).expect("today() is a valid date");
     let title = t!(
         "tui-calendar-title",
-        "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month0() + 1)),
+        "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month() as u8)),
         "year" => cursor.year()
     );
     let block = pane_block(
@@ -95,7 +96,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             if d == cursor {
                 num_st = num_st.bg(theme::SURFACE0()).add_modifier(Modifier::BOLD);
             }
-            let key = d.format("%Y-%m-%d").to_string();
+            let key = date::format_date(&d).to_string();
             // Compteur : uniquement les tâches restantes (ouvertes).
             let (counter, counter_st) = match by_date.get(&key) {
                 Some(s) if s.total > 0 => (
@@ -186,7 +187,7 @@ pub(crate) struct DayCellStyle<'a> {
     fill: Option<(Color, Color)>,
 }
 
-pub(crate) fn draw_day_box(frame: &mut Frame, cell: Rect, d: NaiveDate, style: &DayCellStyle) {
+pub(crate) fn draw_day_box(frame: &mut Frame, cell: Rect, d: Date, style: &DayCellStyle) {
     let DayCellStyle {
         counter,
         mut num_st,
