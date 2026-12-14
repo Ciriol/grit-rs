@@ -11,7 +11,7 @@
   <a href="https://github.com/Ciriol/grit-rs/actions/workflows/ci.yml"><img src="https://github.com/Ciriol/grit-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://crates.io/crates/grit-rs"><img src="https://img.shields.io/crates/v/grit-rs?label=crates.io" alt="crates.io"></a>
   <a href="https://github.com/Ciriol/grit-rs/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT"></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.99+-orange?logo=rust" alt="Rust"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.89+-orange?logo=rust" alt="Rust"></a>
 </p>
 
 <p align="center">
@@ -40,6 +40,11 @@ when all its children are (`[~]` otherwise).
 - **SQLite storage**: `nodes`/`links` tables identical to upstream
   (`graph.db` v1 is read and automatically migrated to v2 on open:
   `node_uid` column for iCal, `meta` table for UI state)
+- **Pluggable storage backends**: SQLite by default, plus a flat JSON file
+  (`--backend flat --db tasks.json`) and PostgreSQL/MySQL servers behind the
+  `postgres`/`mysql` cargo features of `grit-rs-core`
+  (`--backend postgres --db postgres://…`); `grit-rs migrate --to-backend
+  flat --to-db tasks.json` moves the whole database between backends
 - **Graph view** of the sub-DAG in ASCII (`graph`) or Graphviz (`dot`);
   whole-database exports: `grit-rs dot all > all.dot` and
   `grit-rs gtui all > all.gtui` (native graph-tui format) to navigate the

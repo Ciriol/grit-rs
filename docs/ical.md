@@ -8,4 +8,20 @@
 - a directory is scanned recursively (`.ics` files only), `-` reads stdin,
 - a summary is printed: created / updated / unchanged / skipped, plus warnings.
 
-Example: `test-2026-12-06.ics` at the repository root.
+Example:
+
+```ics
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTODO
+UID:buy-milk@example.com
+SUMMARY:Buy milk
+DUE;VALUE=DATE:20261220
+END:VTODO
+END:VCALENDAR
+```
+
+```console
+$ grit-rs ical import example.ics
+created: 1, updated: 0, unchanged: 0, skipped: 0
+```
