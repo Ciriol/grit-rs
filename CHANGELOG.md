@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-13
+
+### Added
+
+- Multitree query API in `grit-rs-core` (milestone "core-multitree P1"):
+  `is_ancestor`, `paths_between` (unique path in a multitree — Kirsh, CHI'94;
+  arXiv:2208.04216), `lowest_common_ancestor` (Aho-Hopcroft-Ullman 1973),
+  `common_ancestors`, `depth`, `height`, `subtree_size`.
+- Structure manipulation (P2, Furnas & Zacks CHI'94): `induced_subtree`,
+  `filter`, `duplicate_subtree`, `diff_subtrees`.
+- Validation/ops (P3): `topological_order`, `transitive_reduction`,
+  `check_invariants` (arXiv:1709.05709), `meld` (Demaine, confluent tries),
+  `random::random_multitree` (arXiv:2110.08876), and the `grit-rs doctor` CLI
+  command.
+- `canonical_hash` (P4, 1-WL colour refinement, arXiv:2208.04216).
+- `docs/references.md` lists all cited scientific sources.
+
+
 ## [3.0.0] - 2026-12-13
 
 ### Breaking
@@ -45,7 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/Ciriol/grit-rs/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/Ciriol/grit-rs/compare/v2.8.0...v3.0.0
 [2.8.0]: https://github.com/Ciriol/grit-rs/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Ciriol/grit-rs/compare/v2.7.0...v2.7.1
