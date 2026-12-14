@@ -1,6 +1,6 @@
 [package]
 name = "grit-rs-core"
-version = "4.1.0"
+version = "4.2.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Core domain of grit-rs: multitree model, SQLite store, app logic, i18n, text/graph output, iCal."
