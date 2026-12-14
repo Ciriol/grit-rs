@@ -155,6 +155,19 @@ pub struct Graph {
     pub nodes: HashMap<NodeId, Node>,
 }
 
+/// Difference between two subtrees (see [`Graph::diff_subtrees`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SubtreeDiff {
+    /// Nodes only in the first subtree, sorted.
+    pub only_a: Vec<NodeId>,
+    /// Nodes only in the second subtree, sorted.
+    pub only_b: Vec<NodeId>,
+    /// Edges only in the first subtree, sorted.
+    pub edges_only_a: Vec<(NodeId, NodeId)>,
+    /// Edges only in the second subtree, sorted.
+    pub edges_only_b: Vec<(NodeId, NodeId)>,
+}
+
 impl Graph {
     /// Create the TUI state for a view.
     pub fn new() -> Self {
@@ -437,6 +450,125 @@ impl Graph {
     /// Number of nodes in the subtree rooted at `id` (including `id`).
     pub fn subtree_size(&self, id: NodeId) -> usize {
         self.descendant_ids(id).len() + 1
+    }
+
+    /// Induced sub-multitree of the descendants of `root` (including `root`):
+    /// nodes and links restricted to that set. Any subset of a multitree is
+    /// itself a multitree, so the result is always valid.
+    /// Ref: Wikipedia, "Multitree" (reachable subgraph induces a tree).
+    pub fn induced_subtree(&self, root: NodeId) -> Graph {
+        let mut sub: HashSet<NodeId> = HashSet::from([root]);
+        sub.extend(self.descendant_ids(root));
+        self.filter(&|n| sub.contains(&n.id))
+    }
+
+    /// Sub-multitree induced by a node predicate: keeps the nodes for which
+    /// `pred` holds and the links whose both endpoints are kept.
+    /// Ref: Furnas & Zacks, CHI'94 (reusing hierarchical structure).
+    pub fn filter(&self, pred: &dyn Fn(&Node) -> bool) -> Graph {
+        let mut out = Graph::new();
+        for (&id, n) in &self.nodes {
+            if pred(n) {
+                out.add_node(Node {
+                    id,
+                    name: n.name.clone(),
+                    alias: n.alias.clone(),
+                    created: n.created,
+                    completed: n.completed,
+                    parents: Vec::new(),
+                    children: Vec::new(),
+                });
+            }
+        }
+        for (&id, n) in &self.nodes {
+            if !out.nodes.contains_key(&id) {
+                continue;
+            }
+            for &c in &n.children {
+                if out.nodes.contains_key(&c) {
+                    let _ = out.link(id, c);
+                }
+            }
+        }
+        out
+    }
+
+    /// Deep-copies the subtree rooted at `src` and grafts the copy under
+    /// `new_parent`; returns the id of the copy's root. The copy gets fresh ids
+    /// (max id + 1, ...), keeps names/aliases but not completion state (a copied
+    /// task starts incomplete). The graft link is validated like any other
+    /// (`validate_new_link`): cycle/diamond errors are returned unchanged.
+    /// Ref: Furnas & Zacks, CHI'94 ("enriching and reusing hierarchical
+    /// structure" — sharing subtrees between parents).
+    pub fn duplicate_subtree(
+        &mut self,
+        src: NodeId,
+        new_parent: NodeId,
+    ) -> Result<NodeId, LinkError> {
+        let members = self.induced_subtree(src);
+        let mut id_map: HashMap<NodeId, NodeId> = HashMap::new();
+        let first_new = self.nodes.keys().copied().max().unwrap_or(0) + 1;
+        for (new_id, old) in (first_new..).zip(members.all_ids()) {
+            id_map.insert(old, new_id);
+        }
+        // The copy gets fresh ids, so the graft link cannot create a cycle or a
+        // diamond; only check that the parent exists (final link() validates).
+        if self.get(new_parent).is_none() {
+            return Err(LinkError::NodeNotFound(new_parent));
+        }
+        for old in members.all_ids() {
+            let n = &members.nodes[&old];
+            self.add_node(Node {
+                id: id_map[&old],
+                name: n.name.clone(),
+                alias: n.alias.clone(),
+                created: n.created,
+                completed: None,
+                parents: Vec::new(),
+                children: Vec::new(),
+            });
+        }
+        for old in members.all_ids() {
+            let n = &members.nodes[&old];
+            for &c in &n.children {
+                self.link(id_map[&old], id_map[&c])?;
+            }
+        }
+        self.link(new_parent, id_map[&src])?;
+        Ok(id_map[&src])
+    }
+
+    /// Difference between the subtrees rooted at `a` and `b` (by node/edge sets).
+    /// Ref: arXiv:2208.04216 (comparing/reconstructing multitrees).
+    pub fn diff_subtrees(&self, a: NodeId, b: NodeId) -> SubtreeDiff {
+        let sa = self.induced_subtree(a);
+        let sb = self.induced_subtree(b);
+        let na: HashSet<NodeId> = sa.nodes.keys().copied().collect();
+        let nb: HashSet<NodeId> = sb.nodes.keys().copied().collect();
+        let ea: HashSet<(NodeId, NodeId)> = sa
+            .nodes
+            .values()
+            .flat_map(|n| n.children.iter().map(|&c| (n.id, c)).collect::<Vec<_>>())
+            .collect();
+        let eb: HashSet<(NodeId, NodeId)> = sb
+            .nodes
+            .values()
+            .flat_map(|n| n.children.iter().map(|&c| (n.id, c)).collect::<Vec<_>>())
+            .collect();
+        let mut only_a: Vec<NodeId> = na.difference(&nb).copied().collect();
+        let mut only_b: Vec<NodeId> = nb.difference(&na).copied().collect();
+        only_a.sort_unstable();
+        only_b.sort_unstable();
+        let mut edges_only_a: Vec<(NodeId, NodeId)> = ea.difference(&eb).copied().collect();
+        let mut edges_only_b: Vec<(NodeId, NodeId)> = eb.difference(&ea).copied().collect();
+        edges_only_a.sort_unstable();
+        edges_only_b.sort_unstable();
+        SubtreeDiff {
+            only_a,
+            only_b,
+            edges_only_a,
+            edges_only_b,
+        }
     }
 
     /// status (see source).
@@ -969,5 +1101,56 @@ mod tests {
         assert_eq!(g.subtree_size(1), 5); // 1,2,4,5,7
         assert_eq!(g.subtree_size(2), 3); // 2,4,5
         assert_eq!(g.subtree_size(5), 1);
+    }
+
+    #[test]
+    fn induced_subtree_and_filter() {
+        let g = p1_graph();
+        let sub = g.induced_subtree(2);
+        assert_eq!(sub.subtree_size(2), 3); // 2,4,5
+        assert!(sub.get(1).is_none());
+        // filter: keep only nodes with odd id -> sub-multitree stays valid
+        let odd = g.filter(&|n| n.id % 2 == 1);
+        let ids = odd.all_ids();
+        assert_eq!(ids, vec![1, 3, 5, 7]);
+        assert!(odd.get(5).is_some_and(|n| n.parents == vec![3])); // 4 filtered out
+    }
+
+    #[test]
+    fn duplicate_subtree_grafts_a_fresh_copy() {
+        let mut g = p1_graph();
+        let copy_root = g.duplicate_subtree(2, 6).expect("graft ok");
+        assert!(copy_root > 7); // fresh id after max
+        // copy subtree = {copy(2), copy(4), copy(5)} with same shape
+        assert_eq!(g.subtree_size(copy_root), 3);
+        assert_eq!(g.get(copy_root).unwrap().name, "a");
+        // original untouched
+        assert_eq!(g.subtree_size(2), 3);
+        // graft link exists, validated
+        assert!(g.has_child(6, copy_root));
+        // completion state is not copied
+        let mut g2 = p1_graph();
+        g2.get_mut(4).unwrap().completed = Some(123);
+        let c2 = g2.duplicate_subtree(2, 6).unwrap();
+        let copy4 = g2
+            .descendant_ids(c2)
+            .into_iter()
+            .find(|&d| g2.get(d).unwrap().name == "c")
+            .unwrap();
+        assert!(g2.get(copy4).unwrap().completed.is_none());
+        // unknown parent -> NotFound error
+        assert!(g2.duplicate_subtree(2, 999).is_err());
+    }
+
+    #[test]
+    fn diff_subtrees_reports_sets() {
+        let g = p1_graph();
+        let d = g.diff_subtrees(2, 3);
+        assert_eq!(d.only_a, vec![2, 4]);
+        assert_eq!(d.only_b, vec![3]);
+        assert_eq!(d.edges_only_a, vec![(2, 4), (4, 5)]);
+        assert_eq!(d.edges_only_b, vec![(3, 5)]);
+        let same = g.diff_subtrees(2, 2);
+        assert!(same.only_a.is_empty() && same.only_b.is_empty());
     }
 }
