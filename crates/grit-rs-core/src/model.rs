@@ -250,6 +250,195 @@ impl Graph {
             .collect()
     }
 
+    /// Whether `b` is reachable from `a` by following child links (early-exit BFS).
+    fn reachable(&self, a: NodeId, b: NodeId) -> bool {
+        if a == b {
+            return true;
+        }
+        let mut seen = HashSet::from([a]);
+        let mut queue = VecDeque::from([a]);
+        while let Some(cur) = queue.pop_front() {
+            if let Some(n) = self.get(cur) {
+                for &c in &n.children {
+                    if c == b {
+                        return true;
+                    }
+                    if seen.insert(c) {
+                        queue.push_back(c);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether `a` is a strict ancestor of `b` (a != b and b is a descendant of a).
+    ///
+    /// In a multitree the descendants of any node induce a tree, and dually the
+    /// ancestors of any node also induce a tree, so there is a unique directed
+    /// path between any two comparable nodes.
+    /// Ref: Kirsh, CHI'94 ("Celebrating Interdependence"); ancestry labeling
+    /// schemes: Fraigniaud, arXiv:0909.2733 / arXiv:1407.5011.
+    pub fn is_ancestor(&self, a: NodeId, b: NodeId) -> bool {
+        a != b && self.reachable(a, b)
+    }
+
+    /// All directed paths from `a` to `b` (each path is a list of node ids
+    /// starting at `a` and ending at `b`). DFS enumeration, O(V + E).
+    ///
+    /// In a valid multitree there is at most one such path (uniqueness of the
+    /// path between comparable nodes, Kirsh CHI'94), so the result has length
+    /// 0 or 1; this function doubles as a path-query validation tool.
+    /// Ref: arXiv:2208.04216 (learning multitrees with path queries).
+    pub fn paths_between(&self, a: NodeId, b: NodeId) -> Vec<Vec<NodeId>> {
+        let mut paths = Vec::new();
+        let mut path = vec![a];
+        let mut on_path = HashSet::from([a]);
+        self.dfs_paths(a, b, &mut path, &mut on_path, &mut paths);
+        paths
+    }
+
+    fn dfs_paths(
+        &self,
+        cur: NodeId,
+        b: NodeId,
+        path: &mut Vec<NodeId>,
+        on_path: &mut HashSet<NodeId>,
+        paths: &mut Vec<Vec<NodeId>>,
+    ) {
+        if cur == b {
+            paths.push(path.clone());
+            return;
+        }
+        if let Some(n) = self.get(cur) {
+            for &c in &n.children {
+                if on_path.contains(&c) {
+                    continue; // cycle guard (multitrees are acyclic)
+                }
+                on_path.insert(c);
+                path.push(c);
+                self.dfs_paths(c, b, path, on_path, paths);
+                path.pop();
+                on_path.remove(&c);
+            }
+        }
+    }
+
+    /// Lowest common ancestor of `a` and `b`: the common ancestor closest to
+    /// them. Well-defined in a multitree because the ancestors of any node
+    /// induce a tree (duality, Kirsh CHI'94). BFS upward from `b`; the first
+    /// node that is also an ancestor of `a` is a lowest common ancestor.
+    /// Ref: Aho, Hopcroft & Ullman 1973 (LCA problem); Kirsh CHI'94.
+    pub fn lowest_common_ancestor(&self, a: NodeId, b: NodeId) -> Option<NodeId> {
+        if a == b {
+            return self.get(a).map(|_| a);
+        }
+        if self.is_ancestor(a, b) {
+            return Some(a);
+        }
+        if self.is_ancestor(b, a) {
+            return Some(b);
+        }
+        let ancestors_a: HashSet<NodeId> = self.ancestor_ids(a).into_iter().collect();
+        let mut seen = HashSet::from([b]);
+        let mut queue = VecDeque::from([b]);
+        while let Some(cur) = queue.pop_front() {
+            if cur != b && ancestors_a.contains(&cur) {
+                return Some(cur);
+            }
+            if let Some(n) = self.get(cur) {
+                for &p in &n.parents {
+                    if seen.insert(p) {
+                        queue.push_back(p);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Common ancestors of `a` and `b`, sorted by id.
+    pub fn common_ancestors(&self, a: NodeId, b: NodeId) -> Vec<NodeId> {
+        let aa: HashSet<NodeId> = self.ancestor_ids(a).into_iter().collect();
+        let mut out: Vec<NodeId> = self
+            .ancestor_ids(b)
+            .into_iter()
+            .filter(|x| aa.contains(x))
+            .collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// Depth of `id`: length of the longest directed path from any root to `id`
+    /// (0 for a root). Computed over a topological order (Kahn), O(V + E).
+    pub fn depth(&self, id: NodeId) -> usize {
+        if self.get(id).is_none() {
+            return 0;
+        }
+        let mut depth: HashMap<NodeId, usize> = HashMap::new();
+        let mut indeg: HashMap<NodeId, usize> = HashMap::new();
+        for &n in self.nodes.keys() {
+            indeg.insert(n, self.get(n).map(|x| x.parents.len()).unwrap_or(0));
+        }
+        let mut queue: VecDeque<NodeId> = self
+            .nodes
+            .keys()
+            .copied()
+            .filter(|n| indeg[n] == 0)
+            .collect();
+        while let Some(n) = queue.pop_front() {
+            let d = depth.get(&n).copied().unwrap_or(0);
+            if let Some(node) = self.get(n) {
+                for &c in &node.children {
+                    let nd = d + 1;
+                    depth
+                        .entry(c)
+                        .and_modify(|e| *e = (*e).max(nd))
+                        .or_insert(nd);
+                    if let Some(e) = indeg.get_mut(&c) {
+                        *e -= 1;
+                        if *e == 0 {
+                            queue.push_back(c);
+                        }
+                    }
+                }
+            }
+        }
+        depth.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Height of `id`: length of the longest directed path from `id` down to a
+    /// leaf (0 for a leaf). Memoized DFS, O(V + E).
+    pub fn height(&self, id: NodeId) -> usize {
+        let mut memo: HashMap<NodeId, usize> = HashMap::new();
+        self.height_rec(id, &mut memo)
+    }
+
+    fn height_rec(&self, id: NodeId, memo: &mut HashMap<NodeId, usize>) -> usize {
+        if let Some(&h) = memo.get(&id) {
+            return h;
+        }
+        let h = match self.get(id) {
+            Some(n) if n.children.is_empty() => 0,
+            Some(n) => {
+                1 + n
+                    .children
+                    .iter()
+                    .map(|&c| self.height_rec(c, memo))
+                    .max()
+                    .unwrap_or(0)
+            }
+            None => 0,
+        };
+        memo.insert(id, h);
+        h
+    }
+
+    /// Number of nodes in the subtree rooted at `id` (including `id`).
+    pub fn subtree_size(&self, id: NodeId) -> usize {
+        self.descendant_ids(id).len() + 1
+    }
+
     /// status (see source).
     pub fn status(&self, id: NodeId) -> Status {
         let Some(n) = self.get(id) else {
@@ -724,5 +913,61 @@ mod tests {
         n.completed = Some(two_am.timestamp());
         assert!(!n.is_completed_on_date("2020-11-10", DAY_START_OFFSET_HOURS));
         assert!(n.is_completed_on_date("2020-11-09", DAY_START_OFFSET_HOURS));
+    }
+
+    // Valid multitree: 1->{2,7}, 2->4, 6->3, 3->5, cross link 4->5.
+    // (5's parents 3 and 4 have disjoint ancestor sets {6} and {1,2} -> no diamond.)
+    fn p1_graph() -> Graph {
+        graph_with(
+            &[(1, 2), (1, 7), (2, 4), (6, 3), (3, 5), (4, 5)],
+            &[
+                (1, "root"),
+                (2, "a"),
+                (3, "b"),
+                (4, "c"),
+                (5, "d"),
+                (6, "root2"),
+                (7, "e"),
+            ],
+        )
+    }
+
+    #[test]
+    fn is_ancestor_and_paths_between() {
+        let g = p1_graph();
+        assert!(g.is_ancestor(1, 5));
+        assert!(g.is_ancestor(4, 5));
+        assert!(!g.is_ancestor(5, 1));
+        assert!(!g.is_ancestor(1, 1)); // strict
+        assert!(!g.is_ancestor(1, 3)); // different root trees
+        // multitree: unique path between comparable nodes (Kirsh CHI'94)
+        assert_eq!(g.paths_between(1, 5), vec![vec![1, 2, 4, 5]]);
+        assert!(g.paths_between(3, 4).is_empty()); // incomparable
+        assert_eq!(g.paths_between(2, 4), vec![vec![2, 4]]);
+    }
+
+    #[test]
+    fn lca_and_common_ancestors() {
+        let g = p1_graph();
+        assert_eq!(g.lowest_common_ancestor(4, 5), Some(4)); // 4 is ancestor of 5
+        assert_eq!(g.lowest_common_ancestor(7, 4), Some(1));
+        assert_eq!(g.lowest_common_ancestor(3, 4), None); // no common ancestor
+        assert_eq!(g.lowest_common_ancestor(2, 2), Some(2));
+        assert_eq!(g.common_ancestors(4, 5), vec![1, 2]);
+        assert_eq!(g.common_ancestors(7, 4), vec![1]);
+    }
+
+    #[test]
+    fn depth_height_subtree_size() {
+        let g = p1_graph();
+        assert_eq!(g.depth(1), 0);
+        assert_eq!(g.depth(2), 1);
+        assert_eq!(g.depth(5), 3); // 1 -> 2 -> 4 -> 5
+        assert_eq!(g.height(1), 3);
+        assert_eq!(g.height(4), 1);
+        assert_eq!(g.height(5), 0);
+        assert_eq!(g.subtree_size(1), 5); // 1,2,4,5,7
+        assert_eq!(g.subtree_size(2), 3); // 2,4,5
+        assert_eq!(g.subtree_size(5), 1);
     }
 }
