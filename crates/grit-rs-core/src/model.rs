@@ -705,6 +705,50 @@ impl Graph {
         Ok(())
     }
 
+    /// Canonical hash of the multitree, invariant under node-id renumbering:
+    /// 1-WL (Weisfeiler-Lehman) colour refinement — initial colour = (name,
+    /// alias), then each round hashes the node's colour with the sorted
+    /// colours of its children, until stable; the hash of the sorted final
+    /// colours is returned. Sufficient to compare multitrees up to structure
+    /// (the multitree property makes WL-1 adequate here).
+    /// Ref: arXiv:2208.04216 (canonical reconstruction of multitrees).
+    pub fn canonical_hash(&self) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let ids = self.all_ids();
+        let mut color: HashMap<NodeId, u64> = ids
+            .iter()
+            .map(|&id| {
+                let n = &self.nodes[&id];
+                let mut h = DefaultHasher::new();
+                n.name.hash(&mut h);
+                n.alias.hash(&mut h);
+                (id, h.finish())
+            })
+            .collect();
+        for _ in 0..ids.len().max(1) {
+            let mut next: HashMap<NodeId, u64> = HashMap::new();
+            for &id in &ids {
+                let n = &self.nodes[&id];
+                let mut child_colors: Vec<u64> = n.children.iter().map(|c| color[c]).collect();
+                child_colors.sort_unstable();
+                let mut h = DefaultHasher::new();
+                color[&id].hash(&mut h);
+                child_colors.hash(&mut h);
+                next.insert(id, h.finish());
+            }
+            if next == color {
+                break;
+            }
+            color = next;
+        }
+        let mut final_colors: Vec<u64> = ids.iter().map(|id| color[id]).collect();
+        final_colors.sort_unstable();
+        let mut h = DefaultHasher::new();
+        final_colors.hash(&mut h);
+        h.finish()
+    }
+
     /// status (see source).
     pub fn status(&self, id: NodeId) -> Status {
         let Some(n) = self.get(id) else {
@@ -1338,5 +1382,33 @@ mod tests {
         let _ = d2.link(1, 5); // in the union, 1->5 plus 1->2->4->5 = diamond
         assert!(c.meld(&d2).is_err());
         assert_eq!(c.all_ids(), before);
+    }
+
+    #[test]
+    fn canonical_hash_invariant_under_renumbering() {
+        let g = p1_graph();
+        // same structure, ids shifted by +100
+        let mut h = Graph::new();
+        for (&id, n) in &g.nodes {
+            h.add_node(Node {
+                id: id + 100,
+                name: n.name.clone(),
+                alias: n.alias.clone(),
+                created: n.created,
+                completed: n.completed,
+                parents: Vec::new(),
+                children: Vec::new(),
+            });
+        }
+        for (&id, n) in &g.nodes {
+            for &c in &n.children {
+                h.link(id + 100, c + 100).unwrap();
+            }
+        }
+        assert_eq!(g.canonical_hash(), h.canonical_hash());
+        // different structure -> different hash (change a name)
+        let mut g2 = g.clone();
+        g2.get_mut(2).unwrap().name = "changed".to_string();
+        assert_ne!(g.canonical_hash(), g2.canonical_hash());
     }
 }
