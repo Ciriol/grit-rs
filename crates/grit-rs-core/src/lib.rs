@@ -17,5 +17,7 @@ pub mod ical;
 pub mod model;
 pub mod plugin;
 pub mod random;
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+pub mod remote;
 pub mod store;
 pub mod text;

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-13
+
+### Added
+
+- Server backends **PostgreSQL / MySQL** behind the cargo features `postgres` /
+  `mysql` of `grit-rs-core` (`--backend postgres --db postgres://…`).
+  `RemoteStore` keeps an in-memory store and mirrors every write to the server
+  as a transactional snapshot; schema auto-created on connect. Live CI tests
+  with service containers remain future work (milestone stockage-3).
+
+
 ## [4.1.0] - 2026-12-13
 
 ### Added
@@ -100,7 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/Ciriol/grit-rs/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/Ciriol/grit-rs/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...v4.0.0
 [3.1.0]: https://github.com/Ciriol/grit-rs/compare/v3.0.0...v3.1.0
