@@ -128,6 +128,7 @@ $ graph-tui graph.gtui           # navigation pan/zoom dans le terminal
 - [Lien avec l'outil Go original (issues/PR, compatibilité stockage)](docs/compatibility.md)
 - [Développement : build, tests, architecture](docs/development.md)
 - [Release : nomenclature de version et procédure de publication](RELEASING.md)
+- [Références scientifiques du modèle multitree et des algorithmes](docs/references.md)
 
 > Les docs détaillées (`docs/`) sont rédigées en anglais.
 
@@ -146,6 +147,21 @@ git-rs s'appuie sur deux projets amont :
   formats d'import : `grit-rs dot all` (Graphviz `.dot`) et
   `grit-rs gtui all` (`.gtui` natif) exportent toute la base grit-rs pour
   la naviguer dans graph-tui.
+
+### Références scientifiques
+
+Le modèle de données multitree et les algorithmes de `grit-rs-core` s'appuient
+sur la littérature scientifique — voir [docs/references.md](docs/references.md) :
+
+- **Furnas & Zacks (1994)**, *Multitrees: Enriching and Reusing Hierarchical
+  Structure*, CHI'94 — l'article fondateur sur les multitrees (cité par grit).
+- **Kirsh (1994)**, *Celebrating Interdependence*, CHI'94 — définition formelle :
+  les descendants *et* les ancêtres d'un nœud induisent un arbre ; chemin dirigé
+  unique entre deux nœuds comparables.
+- arXiv:2208.04216 (requêtes de chemins), arXiv:1709.05709 (diamants),
+  arXiv:1407.5011 (étiquetage d'ancêtres), arXiv:2110.08876 (multitrees
+  aléatoires), Aho-Hopcroft-Ullman 1973 (LCA), Demaine et al. (tries persistantes
+  confluentes, `meld`).
 
 ## Licence
 
