@@ -8,6 +8,7 @@
 //! de ce core.
 
 pub mod app;
+pub mod config;
 pub mod graphviz;
 pub mod gtui;
 pub mod i18n;

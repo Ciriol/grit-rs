@@ -289,3 +289,9 @@ tui-help-misc-settings = paramètres (S)
 tui-help-graph-keys = dans le graphe (w) : c replier · f ouverts seuls · L/u/m armés · clic/glisser
 cli-doctor-ok = base OK : invariants du multitree respectés (pas de cycle, pas de diamant, pas de lien pendant)
 cli-doctor-problem = problème : { $problem }
+err-store-readonly = base ouverte en lecture seule : écritures refusées
+err-backend-unsupported = backend de stockage inconnu : { $backend }
+tui-set-backend = Backend de stockage
+tui-set-readonly = Lecture seule
+tui-prompt-db = Fichier de base (appliqué au prochain lancement) :
+tui-cfg-saved = enregistré dans la config : { $key } = { $value } (appliqué au prochain lancement)

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-13
+
+### Breaking
+
+- `App` now holds a `Box<dyn Storage>` instead of the concrete SQLite `Store`;
+  a new `Storage` trait (`grit-rs-core::store::Storage`) abstracts the
+  backend. `UiPlugin::run` takes a `BackendConfig` instead of a bare path.
+- New global options: `--backend` (env `GRIT_BACKEND`), `--readonly`
+  (env `GRIT_READONLY`), config file `~/.config/grit/config.toml`
+  (priority: CLI > env > config > defaults). `--readonly` opens the database
+  without modifying it — a v1 (Go upstream) database is read via an
+  in-memory copy and never migrated on disk.
+
+### Added
+
+- `Store::open_with(path, OpenMode)` — ReadWrite migrates v1→v2 in place,
+  ReadOnly never touches the file; writes on a read-only store fail with
+  `StoreError::ReadOnly`.
+- `grit-rs-core::config::{Config, BackendConfig}`.
+- TUI settings: new rows **Storage backend**, **Read-only**, and an editable
+  **Database file** row; connection params are persisted to the config file
+  (not the DB `meta`), applied at next launch.
+
+
 ## [3.1.0] - 2026-12-13
 
 ### Added
@@ -63,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...v4.0.0
 [3.1.0]: https://github.com/Ciriol/grit-rs/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/Ciriol/grit-rs/compare/v2.8.0...v3.0.0
 [2.8.0]: https://github.com/Ciriol/grit-rs/compare/v2.7.1...v2.8.0

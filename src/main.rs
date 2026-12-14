@@ -27,6 +27,21 @@ fn main() -> anyhow::Result<()> {
                 ),
         )
         .arg(
+            Arg::new("backend")
+                .long("backend")
+                .env("GRIT_BACKEND")
+                .global(true)
+                .help("Storage backend (default: sqlite; env GRIT_BACKEND, config ~/.config/grit/config.toml)"),
+        )
+        .arg(
+            Arg::new("readonly")
+                .long("readonly")
+                .env("GRIT_READONLY")
+                .global(true)
+                .action(clap::ArgAction::SetTrue)
+                .help("Open the database read-only (v1 files are read without migration; env GRIT_READONLY)"),
+        )
+        .arg(
             Arg::new("lang")
                 .long("lang")
                 .env("GRIT_LANG")
@@ -42,16 +57,17 @@ fn main() -> anyhow::Result<()> {
     let m = cmd.clone().get_matches();
     let lang = m.get_one::<String>("lang").cloned();
     grit_rs_core::i18n::init(lang.as_deref());
-    let path = m
-        .get_one::<PathBuf>("db")
-        .cloned()
-        .unwrap_or_else(grit_rs_core::app::App::default_path);
+    let cfg = grit_rs_core::config::BackendConfig::resolve(
+        m.get_one::<String>("backend").map(String::as_str),
+        m.get_one::<PathBuf>("db").cloned(),
+        m.get_flag("readonly"),
+    );
 
     match m.subcommand() {
         // pas de sous-commande -> plugin d'interface interactive
-        None => Ok(ui.run(&path, lang.as_deref())?),
+        None => Ok(ui.run(&cfg, lang.as_deref())?),
         Some((name, _)) => {
-            let app = grit_rs_core::app::App::open(&path)?;
+            let app = grit_rs_core::app::App::open_backend(&cfg)?;
             for p in &cli_plugins {
                 if p.commands().iter().any(|c| c.get_name() == name) {
                     return Ok(p.run(&app, &cmd, &m)?);
