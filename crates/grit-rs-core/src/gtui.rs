@@ -124,42 +124,82 @@ fn node_fill(g: &Graph, id: NodeId) -> Option<&'static str> {
 /// Export `.gtui` de la sous-arborescence enracinée en `root`.
 pub fn to_gtui(g: &Graph, root: NodeId) -> String {
     let lay = layout_capped(g, root, GTUI_LABEL_CAP);
-    let boxes: Vec<(Box2, usize)> = lay.boxes.iter().map(|b| (*b, 0)).collect();
-    emit(g, &boxes)
+    emit(g, &lay.boxes)
 }
 
-/// Export `.gtui` de toute la base : un layout par racine, empilés verticalement
-/// (chaque nœud n'est placé qu'une fois, les arêtes inter-arbres sont
-/// référencées par id de boîte et routées automatiquement).
+/// Export `.gtui` de toute la base, en **deux colonnes de racines** :
+/// - à gauche (x = 0), les racines **sans date**, empilées de haut en bas ;
+/// - à droite, les racines **nœuds date**, la plus récente en haut — soit
+///   l'ordre chronologique en partant du bas vers le haut.
+///
+/// Chaque nœud n'est placé qu'une fois ; les arêtes inter-arbres sont
+/// référencées par id de boîte et routées automatiquement.
 pub fn to_gtui_full(g: &Graph) -> String {
+    let mut plain: Vec<NodeId> = Vec::new();
+    let mut dates: Vec<NodeId> = Vec::new();
+    for id in g.all_ids() {
+        let Some(n) = g.get(id) else { continue };
+        if !n.parents.is_empty() {
+            continue;
+        }
+        if n.is_date_node() {
+            dates.push(id);
+        } else {
+            plain.push(id);
+        }
+    }
+    plain.sort_unstable();
+    dates.sort_unstable(); // noms en YYYY-MM-DD : tri lexicographique = chrono
+
+    let mut boxes: Vec<Box2> = Vec::new();
     let mut placed: HashSet<NodeId> = HashSet::new();
-    let mut boxes: Vec<(Box2, usize)> = Vec::new();
-    let mut roots: Vec<NodeId> = g
-        .all_ids()
-        .into_iter()
-        .filter(|&id| g.get(id).map(|n| n.parents.is_empty()).unwrap_or(false))
-        .collect();
-    roots.sort_unstable();
+
+    // Colonne de gauche : racines sans date, de haut en bas.
     let mut y_off = 0usize;
-    for r in roots {
-        let lay = layout_capped(g, r, GTUI_LABEL_CAP);
+    let mut left_w = 0usize;
+    for r in &plain {
+        let lay = layout_capped(g, *r, GTUI_LABEL_CAP);
         let h = lay.boxes.iter().map(|b| b.y + b.h).max().unwrap_or(0);
+        left_w = left_w.max(lay.w);
         for b in &lay.boxes {
             if placed.insert(b.id) {
-                boxes.push((*b, y_off));
+                boxes.push(Box2 {
+                    x: b.x,
+                    y: b.y + y_off,
+                    ..*b
+                });
             }
         }
         y_off += h + 3; // marge verticale entre les arbres
     }
+
+    // Colonne de droite : nœuds date, la plus récente en haut (donc ordre
+    // chronologique en partant du bas vers le haut).
+    let x_off = if plain.is_empty() { 0 } else { left_w + 6 };
+    let mut y_off = 0usize;
+    for r in dates.iter().rev() {
+        let lay = layout_capped(g, *r, GTUI_LABEL_CAP);
+        let h = lay.boxes.iter().map(|b| b.y + b.h).max().unwrap_or(0);
+        for b in &lay.boxes {
+            if placed.insert(b.id) {
+                boxes.push(Box2 {
+                    x: b.x + x_off,
+                    y: b.y + y_off,
+                    ..*b
+                });
+            }
+        }
+        y_off += h + 3;
+    }
     emit(g, &boxes)
 }
 
-fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
+fn emit(g: &Graph, boxes: &[Box2]) -> String {
     // Par boîte : label complet wrappé, largeur/hauteur ajustées au texte
     // (graph-tui exige widest + 2 <= w et lines + 2 <= h pour une box rounded).
     let texts: Vec<(String, usize, usize)> = boxes
         .iter()
-        .map(|(b, _)| {
+        .map(|b| {
             let lines = wrap_label(&node_label(g, b.id));
             let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
             (lines.join("\n"), widest, lines.len())
@@ -178,9 +218,9 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
     );
     out.push_str("  \"layers\": [{\"name\": \"\", \"order\": 0}],\n");
 
-    // boxes + texts (un texte par boîte, centré verticalement, comme le layout ASCII)
+    // boxes + texts (un texte par boîte, en haut à gauche de la boîte)
     out.push_str("  \"boxes\": [\n");
-    for (i, (b, y_off)) in boxes.iter().enumerate() {
+    for (i, b) in boxes.iter().enumerate() {
         let fill = node_fill(g, b.id);
         let fill_json = match fill {
             Some(c) => format!("\"{c}\""),
@@ -194,13 +234,13 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
             "    {{\"id\": \"b{id}\", \"at\": [{x}, {y}], \"size\": [{w}, {h}], \"style\": \"rounded\", \"color\": null, \"fill\": {fill_json}, \"layer\": \"\", \"edge\": null, \"terms\": []}}{comma}\n",
             id = b.id,
             x = b.x,
-            y = b.y + y_off,
+            y = b.y,
             comma = if i + 1 < boxes.len() { "," } else { "" },
         );
     }
     out.push_str("  ],\n");
     out.push_str("  \"texts\": [\n");
-    for (i, (b, y_off)) in boxes.iter().enumerate() {
+    for (i, b) in boxes.iter().enumerate() {
         let (label, _, _) = &texts[i];
         let label = esc(label);
         let _ = writeln!(
@@ -208,16 +248,16 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
             "    {{\"id\": \"t{id}\", \"text\": \"{label}\", \"at\": [{x}, {y}], \"box\": \"b{id}\", \"color\": null, \"bg\": null, \"align\": \"left\", \"layer\": \"\"}}{comma}\n",
             id = b.id,
             x = b.x + 1,
-            y = b.y + y_off + 1,
+            y = b.y + 1,
             comma = if i + 1 < boxes.len() { "," } else { "" },
         );
     }
     out.push_str("  ],\n");
 
     // edges : tous les liens parent -> enfant dont les deux nœuds sont exportés
-    let placed: HashSet<NodeId> = boxes.iter().map(|(b, _)| b.id).collect();
+    let placed: HashSet<NodeId> = boxes.iter().map(|b| b.id).collect();
     let mut edges: Vec<(NodeId, NodeId)> = Vec::new();
-    for (b, _) in boxes {
+    for b in boxes {
         if let Some(n) = g.get(b.id) {
             for &c in &n.children {
                 if placed.contains(&c) {
@@ -240,15 +280,10 @@ fn emit(g: &Graph, boxes: &[(Box2, usize)]) -> String {
     // view : centré sur la bounding box (avec tailles ajustées au texte)
     let (x0, y0, x1, y1) = boxes.iter().zip(texts.iter()).fold(
         (usize::MAX, usize::MAX, 0usize, 0usize),
-        |(x0, y0, x1, y1), ((b, y_off), (_, widest, nlines))| {
+        |(x0, y0, x1, y1), (b, (_, widest, nlines))| {
             let w = b.w.max(widest + 2);
             let h = b.h.max(nlines + 2);
-            (
-                x0.min(b.x),
-                y0.min(b.y + y_off),
-                x1.max(b.x + w),
-                y1.max(b.y + y_off + h),
-            )
+            (x0.min(b.x), y0.min(b.y), x1.max(b.x + w), y1.max(b.y + h))
         },
     );
     let (cx, cy) = if boxes.is_empty() {
@@ -353,5 +388,51 @@ mod tests {
             )),
             "{doc}"
         );
+    }
+
+    /// Extrait la position `[x, y]` de la boîte `b{id}` dans le document émis.
+    fn box_at(doc: &str, id: u64) -> (usize, usize) {
+        let pat = format!("\"id\": \"b{id}\", \"at\": [");
+        let start = doc
+            .find(&pat)
+            .unwrap_or_else(|| panic!("boîte b{id} absente"))
+            + pat.len();
+        let rest = &doc[start..];
+        let end = rest.find(']').unwrap();
+        let mut it = rest[..end].split(", ");
+        let x: usize = it.next().unwrap().parse().unwrap();
+        let y: usize = it.next().unwrap().parse().unwrap();
+        (x, y)
+    }
+
+    #[test]
+    fn gtui_full_two_columns_dates_right_chronological_bottom_up() {
+        let mut g = Graph::new();
+        for (id, name) in [
+            (1, "Projet A"),
+            (2, "Projet B"),
+            (10, "2026-12-10"),
+            (11, "2026-12-13"),
+            (12, "2026-12-14"),
+            (20, "tâche sous la date"),
+        ] {
+            g.add_node(Node::new(id, name));
+        }
+        g.link(10, 20).unwrap();
+        g.link(1, 20).unwrap(); // lien croisé inter-arbres
+        let doc = to_gtui_full(&g);
+        let (x1, _) = box_at(&doc, 1);
+        let (x2, _) = box_at(&doc, 2);
+        let (x10, y10) = box_at(&doc, 10);
+        let (x11, y11) = box_at(&doc, 11);
+        let (x12, y12) = box_at(&doc, 12);
+        // racines sans date à gauche, nœuds date à droite (même colonne)
+        assert!(x10 > x1 && x10 > x2, "{doc}");
+        assert_eq!(x10, x11);
+        assert_eq!(x11, x12);
+        // ordre chronologique en partant du bas vers le haut : le plus ancien en bas
+        assert!(y10 > y11 && y11 > y12, "{doc}");
+        // arête inter-arbres conservée
+        assert!(doc.contains("\"from\": \"b1\", \"to\": \"b20\""), "{doc}");
     }
 }
