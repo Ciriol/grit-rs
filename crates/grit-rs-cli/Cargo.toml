@@ -1,6 +1,6 @@
 [package]
 name = "grit-rs-cli"
-version = "2.7.1"
+version = "2.8.0"
 edition = "2024"
 rust-version = "1.89"
 description = "CLI plugins of grit-rs (commands implemented against grit-rs-core)."
@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-grit-rs-core = { path = "../grit-rs-core", version = "2.7.1" }
+grit-rs-core = { path = "../grit-rs-core", version = "2.8.0" }
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
