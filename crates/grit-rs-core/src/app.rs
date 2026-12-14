@@ -88,6 +88,14 @@ impl App {
             "flat" => Ok(App {
                 store: Box::new(FlatFileStore::open_with(&cfg.db, mode)?),
             }),
+            #[cfg(any(feature = "postgres", feature = "mysql"))]
+            "postgres" | "mysql" => {
+                let url = cfg.db.to_string_lossy();
+                crate::remote::ensure_remote_schema(&url)?;
+                Ok(App {
+                    store: Box::new(crate::remote::RemoteStore::connect(&url)?),
+                })
+            }
             other => Err(StoreError::UnsupportedBackend(other.to_string()).into()),
         }
     }

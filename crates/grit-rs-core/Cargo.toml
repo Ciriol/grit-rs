@@ -20,6 +20,14 @@ thiserror = "2"
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Server backends (postgres/mysql), feature-gated: sqlx + a tokio runtime used
+# only to block_on the async driver. Not enabled by default.
+sqlx = { version = "0.8", optional = true, default-features = false, features = ["postgres", "mysql", "runtime-tokio", "macros"] }
+tokio = { version = "1", optional = true, features = ["rt"] }
+
+[features]
+postgres = ["sqlx", "tokio"]
+mysql = ["sqlx", "tokio"]
 
 [dev-dependencies]
 tempfile = "3"
