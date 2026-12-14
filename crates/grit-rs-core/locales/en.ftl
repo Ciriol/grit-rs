@@ -295,3 +295,4 @@ tui-set-backend = Storage backend
 tui-set-readonly = Read-only
 tui-prompt-db = Database file (applied at next launch):
 tui-cfg-saved = saved in config: { $key } = { $value } (applied at next launch)
+cli-migrated = migrated { $nodes } nodes to backend "{ $backend }" ({ $dest })

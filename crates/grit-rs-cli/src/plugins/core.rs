@@ -107,6 +107,16 @@ pub enum CoreCommands {
     /// Audit the whole database: multitree invariants (cycles, diamonds,
     /// dangling links) — see `grit_rs_core::model::Graph::check_invariants`
     Doctor,
+    /// Migrate the database to another storage backend
+    /// (e.g. `grit-rs migrate --to-backend flat --to-db tasks.json`)
+    Migrate {
+        /// Target backend (sqlite, flat).
+        #[arg(long)]
+        to_backend: String,
+        /// Target database file/URL.
+        #[arg(long)]
+        to_db: PathBuf,
+    },
     /// List all date nodes
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
@@ -432,6 +442,40 @@ fn run_core(
             println!(
                 "{}",
                 t!("cli-backed-up", "dest" => dest.display().to_string())
+            );
+        }
+        CoreCommands::Migrate { to_backend, to_db } => {
+            let g = app
+                .full_graph()
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+            let uids: Vec<(i64, String)> = g
+                .all_ids()
+                .into_iter()
+                .filter_map(|id| app.store.get_node_uid(id).ok().flatten().map(|u| (id, u)))
+                .collect();
+            let meta = app
+                .store
+                .meta_all()
+                .map_err(|e| PluginError::Msg(e.to_string()))?;
+            let n_nodes = g.all_ids().len();
+            let target = grit_rs_core::config::BackendConfig {
+                backend: to_backend.clone(),
+                db: to_db.clone(),
+                readonly: false,
+            };
+            let dst = grit_rs_core::app::App::open_backend(&target)
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+            dst.store
+                .replace_all(&g, &uids, &meta)
+                .map_err(|e| PluginError::Msg(e.to_string()))?;
+            println!(
+                "{}",
+                t!(
+                    "cli-migrated",
+                    "nodes" => n_nodes.to_string(),
+                    "backend" => to_backend.as_str(),
+                    "dest" => to_db.display().to_string()
+                )
             );
         }
         CoreCommands::Doctor => {

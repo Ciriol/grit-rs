@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-13
+
+### Added
+
+- New **flat-file backend** (`--backend flat`): the whole multitree persisted as
+  one JSON file (atomic writes), git-friendly. `FlatFileStore` implements the
+  `Storage` trait over an in-memory store.
+- New command `grit-rs migrate --to-backend NAME --to-db PATH` to convert
+  between backends (sqlite ↔ flat), preserving nodes, links, UIDs and metadata.
+- `Storage` trait gains `meta_all` and `replace_all`; `Store::replace_all`
+  rewrites the whole database in one transaction.
+
+
 ## [4.0.0] - 2026-12-13
 
 ### Breaking
@@ -87,7 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/Ciriol/grit-rs/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...v4.0.0
 [3.1.0]: https://github.com/Ciriol/grit-rs/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/Ciriol/grit-rs/compare/v2.8.0...v3.0.0
