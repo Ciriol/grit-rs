@@ -287,3 +287,5 @@ tui-backup-done = backup written to { $path }
 pal-settings = settings (S)
 tui-help-misc-settings = settings (S)
 tui-help-graph-keys = in graph (w): c fold · f open only · L/u/m armed · click/drag
+cli-doctor-ok = database OK: multitree invariants hold (no cycle, no diamond, no dangling link)
+cli-doctor-problem = problem: { $problem }

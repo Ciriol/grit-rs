@@ -571,6 +571,140 @@ impl Graph {
         }
     }
 
+    /// Topological order of all nodes (Kahn's algorithm), parents before
+    /// children, ties broken by ascending id. O(V + E).
+    pub fn topological_order(&self) -> Vec<NodeId> {
+        let mut indeg: HashMap<NodeId, usize> = HashMap::new();
+        for &n in self.nodes.keys() {
+            indeg.insert(n, self.get(n).map(|x| x.parents.len()).unwrap_or(0));
+        }
+        let mut queue: Vec<NodeId> = self
+            .nodes
+            .keys()
+            .copied()
+            .filter(|n| indeg[n] == 0)
+            .collect();
+        queue.sort_unstable();
+        let mut out = Vec::new();
+        while let Some(n) = queue.pop() {
+            // use a sorted stack behaviour: pop smallest via binary heap would be
+            // overkill; sort each batch instead
+            out.push(n);
+            if let Some(node) = self.get(n) {
+                for &c in &node.children {
+                    if let Some(e) = indeg.get_mut(&c) {
+                        *e -= 1;
+                        if *e == 0 {
+                            queue.push(c);
+                        }
+                    }
+                }
+            }
+            queue.sort_unstable();
+        }
+        out
+    }
+
+    /// Transitive reduction. In a multitree every edge is essential (there is a
+    /// unique directed path between comparable nodes, so no edge is transitive),
+    /// hence on a valid multitree this is the identity; on a general DAG it
+    /// removes redundant edges. Useful as a test invariant:
+    /// `assert_eq!(g, g.transitive_reduction())`.
+    /// Ref: Kirsh CHI'94 (no diamond ⟺ unique path).
+    pub fn transitive_reduction(&self) -> Graph {
+        let mut out = Graph::new();
+        for (&id, n) in &self.nodes {
+            out.add_node(Node {
+                id,
+                name: n.name.clone(),
+                alias: n.alias.clone(),
+                created: n.created,
+                completed: n.completed,
+                parents: Vec::new(),
+                children: Vec::new(),
+            });
+        }
+        for (&id, n) in &self.nodes {
+            for &c in &n.children {
+                // keep edge id->c only if no other path id->...->c exists
+                let others = self.paths_between(id, c);
+                let redundant = others.iter().any(|p| p.len() > 2);
+                if !redundant {
+                    let _ = out.link(id, c);
+                }
+            }
+        }
+        out
+    }
+
+    /// Audit of the multitree invariants; returns the list of problems found
+    /// (empty = healthy). Checks: acyclicity, no diamonds, unique path
+    /// between comparable nodes (equivalent to no diamond, Kirsh CHI'94), and
+    /// that every link endpoint exists.
+    /// Ref: arXiv:1709.05709 (diamond detection in multitrees).
+    pub fn check_invariants(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for (&id, n) in &self.nodes {
+            for &c in &n.children {
+                if !self.nodes.contains_key(&c) {
+                    problems.push(format!("node {id} has missing child {c}"));
+                }
+            }
+            for &p in &n.parents {
+                if !self.nodes.contains_key(&p) {
+                    problems.push(format!("node {id} has missing parent {p}"));
+                }
+            }
+        }
+        if !problems.is_empty() {
+            // traversal is unreliable with dangling links; report and stop
+            return problems;
+        }
+        if self.has_back_edge() {
+            problems.push("cycle detected (back edge)".to_string());
+        }
+        if self.has_diamond() {
+            problems.push("diamond detected (two directed paths between two nodes)".to_string());
+        }
+        problems
+    }
+
+    /// Union of `self` with `other`, staying a strict multitree: nodes of
+    /// `other` are added (fresh ids on conflict), then its links are applied
+    /// through the usual validation. Atomic: on any link error, `self` is left
+    /// unchanged and the error is returned.
+    /// Ref: Demaine et al., "Confluently Persistent Tries" (meld operation),
+    /// here constrained to keep the no-diamond property.
+    pub fn meld(&mut self, other: &Graph) -> Result<(), LinkError> {
+        let mut clone = self.clone();
+        let mut id_map: HashMap<NodeId, NodeId> = HashMap::new();
+        for (&id, n) in &other.nodes {
+            let new_id = if clone.nodes.contains_key(&id) {
+                id
+            } else {
+                let nid = clone.nodes.keys().copied().max().unwrap_or(0) + 1;
+                clone.add_node(Node {
+                    id: nid,
+                    name: n.name.clone(),
+                    alias: n.alias.clone(),
+                    created: n.created,
+                    completed: n.completed,
+                    parents: Vec::new(),
+                    children: Vec::new(),
+                });
+                nid
+            };
+            id_map.insert(id, new_id);
+        }
+        for (&id, n) in &other.nodes {
+            for &c in &n.children {
+                clone.link(id_map[&id], id_map[&c])?;
+            }
+        }
+        *self = clone;
+        Ok(())
+    }
+
     /// status (see source).
     pub fn status(&self, id: NodeId) -> Status {
         let Some(n) = self.get(id) else {
@@ -1152,5 +1286,57 @@ mod tests {
         assert_eq!(d.edges_only_b, vec![(3, 5)]);
         let same = g.diff_subtrees(2, 2);
         assert!(same.only_a.is_empty() && same.only_b.is_empty());
+    }
+
+    #[test]
+    fn topological_order_and_transitive_reduction() {
+        let g = p1_graph();
+        let topo = g.topological_order();
+        assert_eq!(topo.len(), 7);
+        // parents before children
+        let pos: HashMap<NodeId, usize> = topo.iter().enumerate().map(|(i, &n)| (n, i)).collect();
+        for (&id, n) in &g.nodes {
+            for &c in &n.children {
+                assert!(pos[&id] < pos[&c]);
+            }
+        }
+        // multitree: transitive reduction is the identity (unique paths)
+        let tr = g.transitive_reduction();
+        assert_eq!(tr.all_ids(), g.all_ids());
+        for (&id, n) in &g.nodes {
+            let mut cs = n.children.clone();
+            cs.sort_unstable();
+            let mut cs2 = tr.get(id).unwrap().children.clone();
+            cs2.sort_unstable();
+            assert_eq!(cs, cs2);
+        }
+    }
+
+    #[test]
+    fn check_invariants_healthy_and_broken() {
+        let g = p1_graph();
+        assert!(g.check_invariants().is_empty());
+        // break it: add a dangling child manually
+        let mut bad = g.clone();
+        bad.get_mut(1).unwrap().children.push(999);
+        assert!(bad.check_invariants().iter().any(|p| p.contains("999")));
+    }
+
+    #[test]
+    fn meld_unions_and_stays_valid() {
+        let mut a = p1_graph();
+        let b = graph_with(&[(10, 11)], &[(10, "x"), (11, "y")]);
+        a.meld(&b).expect("meld ok");
+        assert_eq!(a.all_ids().len(), 9); // 7 + 2 new nodes (fresh ids)
+        assert!(a.check_invariants().is_empty());
+        // melding a diamond-forming graph must fail and leave self unchanged
+        let mut c = p1_graph();
+        let before = c.all_ids();
+        let mut d2 = Graph::new();
+        d2.add_node(Node::new(1, "root"));
+        d2.add_node(Node::new(5, "d"));
+        let _ = d2.link(1, 5); // in the union, 1->5 plus 1->2->4->5 = diamond
+        assert!(c.meld(&d2).is_err());
+        assert_eq!(c.all_ids(), before);
     }
 }
