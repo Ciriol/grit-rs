@@ -98,12 +98,32 @@ pub enum StoreError {
     #[error("{}", crate::i18n::t_args("err-store-invalid-name", &[("detail", .0.clone())]))]
     /// ? (see source).
     InvalidName(String),
+    #[error("{}", crate::i18n::t("err-store-readonly"))]
+    /// The store was opened read-only; writes are rejected.
+    ReadOnly,
+    #[error("{}", crate::i18n::t_args("err-backend-unsupported", &[("backend", .0.to_string())]))]
+    /// Unknown storage backend.
+    UnsupportedBackend(String),
+}
+
+/// How a store is opened: read-write (migrating v1 -> v2 in place) or read-only
+/// (a v1 file is loaded into memory and migrated there, the original file is
+/// never modified).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OpenMode {
+    /// Read-write; a v1 database is migrated to v2 in place on open.
+    #[default]
+    ReadWrite,
+    /// Read-only; the source file is never modified (v1 files are copied to an
+    /// in-memory database and migrated there).
+    ReadOnly,
 }
 
 /// SQLite storage (schema v1 compatible, migrated to v2 on open).
 pub struct Store {
     conn: Connection,
     path: PathBuf,
+    readonly: bool,
 }
 
 fn row_to_node_row(row: &rusqlite::Row) -> rusqlite::Result<NodeRow> {
@@ -141,15 +161,52 @@ fn node_to_row(n: &Node) -> NodeRow {
 }
 
 impl Store {
-    /// Open (or create) the database at the given path.
+    /// Open (or create) the database at the given path, read-write.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            std::fs::create_dir_all(parent)?;
+        Self::open_with(path, OpenMode::ReadWrite)
+    }
+
+    /// Open the database at `path` in the given mode. In [`OpenMode::ReadOnly`]
+    /// the file is opened with SQLite's READ_ONLY flag and backed up into an
+    /// in-memory connection, so a v1 database can be read (and migrated) without
+    /// ever modifying the original file.
+    pub fn open_with(path: &Path, mode: OpenMode) -> Result<Self, StoreError> {
+        match mode {
+            OpenMode::ReadWrite => {
+                if let Some(parent) = path.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let conn = Connection::open(path)?;
+                Self::init_conn(conn, path.to_path_buf())
+            }
+            OpenMode::ReadOnly => {
+                use rusqlite::OpenFlags;
+                let file = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let mut mem = Connection::open_in_memory()?;
+                {
+                    let backup = rusqlite::backup::Backup::new(&file, &mut mem)?;
+                    backup.run_to_completion(5, std::time::Duration::from_millis(100), None)?;
+                }
+                drop(file);
+                let mut store = Self::init_conn(mem, path.to_path_buf())?;
+                store.readonly = true;
+                Ok(store)
+            }
         }
-        let conn = Connection::open(path)?;
-        Self::init_conn(conn, path.to_path_buf())
+    }
+
+    /// Whether this store rejects writes.
+    pub fn is_readonly(&self) -> bool {
+        self.readonly
+    }
+
+    fn ensure_writable(&self) -> Result<(), StoreError> {
+        if self.readonly {
+            return Err(StoreError::ReadOnly);
+        }
+        Ok(())
     }
 
     /// Open a temporary in-memory database.
@@ -164,7 +221,11 @@ impl Store {
 
     fn init_conn(conn: Connection, path: PathBuf) -> Result<Self, StoreError> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        let store = Store { conn, path };
+        let store = Store {
+            conn,
+            path,
+            readonly: false,
+        };
         store.migrate()?;
         Ok(store)
     }
@@ -380,6 +441,7 @@ impl Store {
 
     /// Creates a node (optionally linked to a parent). Transactional.
     pub fn create_node(&self, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let id = Self::create_node_c(&tx, name, parent_id)?;
         tx.commit()?;
@@ -409,6 +471,7 @@ impl Store {
     /// Creates a node as a child of the given date node, creating the date
     /// node first if needed.
     pub fn create_child_of_date_node(&self, date: &str, name: &str) -> Result<NodeId, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let date_id = Self::date_node_id_c(&tx, date)?;
         let id = Self::create_node_c(&tx, name, Some(date_id))?;
@@ -418,6 +481,7 @@ impl Store {
 
     /// Create a link between existing nodes.
     pub fn create_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         Self::create_link_c(&tx, origin, dest)?;
         tx.commit()?;
@@ -426,6 +490,7 @@ impl Store {
 
     /// Create a link from a date node (created if needed).
     pub fn create_link_from_date_node(&self, date: &str, dest: NodeId) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let date_id = Self::date_node_id_c(&tx, date)?;
         Self::create_link_c(&tx, date_id, dest)?;
@@ -439,6 +504,7 @@ impl Store {
         spec: &TreeSpec,
         parent_id: Option<NodeId>,
     ) -> Result<NodeId, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let id = create_tree_rec(&tx, spec, parent_id)?;
         tx.commit()?;
@@ -451,6 +517,7 @@ impl Store {
         date: &str,
         spec: &TreeSpec,
     ) -> Result<NodeId, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let date_id = Self::date_node_id_c(&tx, date)?;
         let id = create_tree_rec(&tx, spec, Some(date_id))?;
@@ -461,6 +528,7 @@ impl Store {
     /// Marks the node (and all its descendants) completed, or reverts them
     /// to inactive, then propagates the change upward. Transactional.
     pub fn set_checked(&self, id: NodeId, check: bool) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
         let now = check.then(|| Local::now().timestamp());
@@ -487,6 +555,7 @@ impl Store {
 
     /// Rename a node.
     pub fn rename_node(&self, id: NodeId, name: &str) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let n = self.conn.execute(
             "UPDATE nodes SET node_name = ?1 WHERE node_id = ?2",
             params![name, id],
@@ -499,6 +568,7 @@ impl Store {
 
     /// Set or clear a node alias.
     pub fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let r = self.conn.execute(
             "UPDATE nodes SET node_alias = ?1 WHERE node_id = ?2",
             params![alias, id],
@@ -520,6 +590,7 @@ impl Store {
     /// Deletes a single node, auto-deletes its emptied date-node parents and
     /// propagates status upward. Returns the orphaned children.
     pub fn delete_node(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
         let node = g.get(id).expect("graph built from this id").clone();
@@ -548,6 +619,7 @@ impl Store {
     /// Deletes the node and all descendants that have a single parent.
     /// Multi-parent descendants survive (unlinked). Returns deleted rows.
     pub fn delete_node_recursive(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
         let mut deleted = vec![g.get(id).expect("graph built from this id").clone()];
@@ -634,6 +706,7 @@ impl Store {
 
     /// Set the iCal UID of a node.
     pub fn set_node_uid(&self, id: NodeId, uid: Option<&str>) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         self.conn.execute(
             "UPDATE nodes SET node_uid = ?2 WHERE node_id = ?1",
             params![id, uid],
@@ -666,6 +739,7 @@ impl Store {
 
     /// Write a UI metadata key.
     pub fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         self.conn.execute(
             "INSERT INTO meta(key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -794,6 +868,7 @@ impl Store {
         target: NodeId,
         target_date: Option<&str>,
     ) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, node)?.ok_or(StoreError::NodeNotFound(node))?;
         if !g.has_child(origin, node) {
@@ -896,6 +971,7 @@ impl Store {
 
     /// Removes a link; auto-deletes the origin date node if it becomes empty.
     pub fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let n = tx.execute(
             "DELETE FROM links WHERE origin_id = ?1 AND dest_id = ?2",
@@ -1346,6 +1422,278 @@ mod tests2 {
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(v, 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// Storage backend abstraction: everything `App` needs from a store, whatever the
+/// underlying engine (SQLite today; flat file / PostgreSQL / MySQL plug in here).
+///
+/// The whole multitree is materialized as a [`Graph`] in memory; backends only
+/// persist/serve it. Read-only stores reject writes with [`StoreError::ReadOnly`].
+pub trait Storage {
+    /// Path (or URL) of the underlying store.
+    fn path(&self) -> &Path;
+    /// Whether this store rejects writes.
+    fn is_readonly(&self) -> bool;
+    /// Backend name ("sqlite", "flat", ...).
+    fn backend(&self) -> &'static str;
+    /// Fetch a node row by id.
+    fn get_node(&self, id: NodeId) -> Result<Option<NodeRow>, StoreError>;
+    /// Fetch a node row by name.
+    fn get_node_by_name(&self, name: &str) -> Result<Option<NodeRow>, StoreError>;
+    /// Fetch a node row by alias.
+    fn get_node_by_alias(&self, alias: &str) -> Result<Option<NodeRow>, StoreError>;
+    /// All root node rows.
+    fn get_roots(&self) -> Result<Vec<NodeRow>, StoreError>;
+    /// Sub-graph rooted at `id` (id + descendants).
+    fn get_graph(&self, id: NodeId) -> Result<Option<Graph>, StoreError>;
+    /// Create a node, optionally under a parent.
+    fn create_node(&self, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError>;
+    /// Create a node under a date node (created if needed).
+    fn create_child_of_date_node(&self, date: &str, name: &str) -> Result<NodeId, StoreError>;
+    /// Create a link origin -> dest.
+    fn create_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError>;
+    /// Create a link from a date node to dest.
+    fn create_link_from_date_node(&self, date: &str, dest: NodeId) -> Result<(), StoreError>;
+    /// Import a tree under an optional parent.
+    fn create_tree(&self, spec: &TreeSpec, parent_id: Option<NodeId>)
+    -> Result<NodeId, StoreError>;
+    /// Import a tree under a date node.
+    fn create_tree_as_child_of_date_node(
+        &self,
+        date: &str,
+        spec: &TreeSpec,
+    ) -> Result<NodeId, StoreError>;
+    /// Mark node + descendants checked/unchecked, with backpropagation.
+    fn set_checked(&self, id: NodeId, check: bool) -> Result<(), StoreError>;
+    /// Rename a node.
+    fn rename_node(&self, id: NodeId, name: &str) -> Result<(), StoreError>;
+    /// Set/clear a node alias.
+    fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), StoreError>;
+    /// Delete a node (and its now-empty date parents); returns removed rows.
+    fn delete_node(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError>;
+    /// Delete a node and its whole subtree.
+    fn delete_node_recursive(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError>;
+    /// All node rows.
+    fn all_nodes(&self) -> Result<Vec<NodeRow>, StoreError>;
+    /// The whole database as a single multitree.
+    fn full_graph(&self) -> Result<Graph, StoreError>;
+    /// Case-insensitive substring search on node names.
+    fn find_nodes(&self, pattern: &str) -> Result<Vec<NodeRow>, StoreError>;
+    /// Stable iCal UID of a node.
+    fn get_node_uid(&self, id: NodeId) -> Result<Option<String>, StoreError>;
+    /// Set/clear the stable UID of a node.
+    fn set_node_uid(&self, id: NodeId, uid: Option<&str>) -> Result<(), StoreError>;
+    /// Look up a node by its stable UID.
+    fn get_node_by_uid(&self, uid: &str) -> Result<Option<NodeRow>, StoreError>;
+    /// Read a metadata key.
+    fn meta_get(&self, key: &str) -> Result<Option<String>, StoreError>;
+    /// Write a metadata key.
+    fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError>;
+    /// Per-day completion stats in [from, to].
+    fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError>;
+    /// Parent kinds of date nodes in [from, to].
+    fn date_parent_kinds(&self, from: &str, to: &str) -> Result<Vec<DateParentKinds>, StoreError>;
+    /// Move the link origin->node to target->node (optionally via a date).
+    fn move_node_link(
+        &self,
+        node: NodeId,
+        origin: NodeId,
+        target: NodeId,
+        target_date: Option<&str>,
+    ) -> Result<(), StoreError>;
+    /// Hot-backup to `dest` (backend-specific; default = JSON export).
+    fn backup_to(&self, dest: &Path) -> Result<(), StoreError>;
+    /// Remove a link.
+    fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError>;
+}
+
+impl Storage for Store {
+    fn path(&self) -> &Path {
+        self.path()
+    }
+    fn is_readonly(&self) -> bool {
+        self.is_readonly()
+    }
+    fn backend(&self) -> &'static str {
+        "sqlite"
+    }
+    fn get_node(&self, id: NodeId) -> Result<Option<NodeRow>, StoreError> {
+        self.get_node(id)
+    }
+    fn get_node_by_name(&self, name: &str) -> Result<Option<NodeRow>, StoreError> {
+        self.get_node_by_name(name)
+    }
+    fn get_node_by_alias(&self, alias: &str) -> Result<Option<NodeRow>, StoreError> {
+        self.get_node_by_alias(alias)
+    }
+    fn get_roots(&self) -> Result<Vec<NodeRow>, StoreError> {
+        self.get_roots()
+    }
+    fn get_graph(&self, id: NodeId) -> Result<Option<Graph>, StoreError> {
+        self.get_graph(id)
+    }
+    fn create_node(&self, name: &str, parent_id: Option<NodeId>) -> Result<NodeId, StoreError> {
+        self.create_node(name, parent_id)
+    }
+    fn create_child_of_date_node(&self, date: &str, name: &str) -> Result<NodeId, StoreError> {
+        self.create_child_of_date_node(date, name)
+    }
+    fn create_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        self.create_link(origin, dest)
+    }
+    fn create_link_from_date_node(&self, date: &str, dest: NodeId) -> Result<(), StoreError> {
+        self.create_link_from_date_node(date, dest)
+    }
+    fn create_tree(
+        &self,
+        spec: &TreeSpec,
+        parent_id: Option<NodeId>,
+    ) -> Result<NodeId, StoreError> {
+        self.create_tree(spec, parent_id)
+    }
+    fn create_tree_as_child_of_date_node(
+        &self,
+        date: &str,
+        spec: &TreeSpec,
+    ) -> Result<NodeId, StoreError> {
+        self.create_tree_as_child_of_date_node(date, spec)
+    }
+    fn set_checked(&self, id: NodeId, check: bool) -> Result<(), StoreError> {
+        self.set_checked(id, check)
+    }
+    fn rename_node(&self, id: NodeId, name: &str) -> Result<(), StoreError> {
+        self.rename_node(id, name)
+    }
+    fn set_alias(&self, id: NodeId, alias: Option<&str>) -> Result<(), StoreError> {
+        self.set_alias(id, alias)
+    }
+    fn delete_node(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        self.delete_node(id)
+    }
+    fn delete_node_recursive(&self, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
+        self.delete_node_recursive(id)
+    }
+    fn all_nodes(&self) -> Result<Vec<NodeRow>, StoreError> {
+        self.all_nodes()
+    }
+    fn full_graph(&self) -> Result<Graph, StoreError> {
+        self.full_graph()
+    }
+    fn find_nodes(&self, pattern: &str) -> Result<Vec<NodeRow>, StoreError> {
+        self.find_nodes(pattern)
+    }
+    fn get_node_uid(&self, id: NodeId) -> Result<Option<String>, StoreError> {
+        self.get_node_uid(id)
+    }
+    fn set_node_uid(&self, id: NodeId, uid: Option<&str>) -> Result<(), StoreError> {
+        self.set_node_uid(id, uid)
+    }
+    fn get_node_by_uid(&self, uid: &str) -> Result<Option<NodeRow>, StoreError> {
+        self.get_node_by_uid(uid)
+    }
+    fn meta_get(&self, key: &str) -> Result<Option<String>, StoreError> {
+        self.meta_get(key)
+    }
+    fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.meta_set(key, value)
+    }
+    fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError> {
+        self.date_stats(from, to)
+    }
+    fn date_parent_kinds(&self, from: &str, to: &str) -> Result<Vec<DateParentKinds>, StoreError> {
+        self.date_parent_kinds(from, to)
+    }
+    fn move_node_link(
+        &self,
+        node: NodeId,
+        origin: NodeId,
+        target: NodeId,
+        target_date: Option<&str>,
+    ) -> Result<(), StoreError> {
+        self.move_node_link(node, origin, target, target_date)
+    }
+    fn backup_to(&self, dest: &Path) -> Result<(), StoreError> {
+        self.backup_to(dest)
+    }
+    fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
+        self.delete_link(origin, dest)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests_readonly {
+    use super::*;
+
+    /// Create a v1-schema database on disk (no node_uid, no meta, user_version=1).
+    fn make_v1_db(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE nodes (
+                node_id INTEGER PRIMARY KEY,
+                node_name VARCHAR(100) NOT NULL,
+                node_alias VARCHAR(100) DEFAULT NULL,
+                node_created INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+                node_completed INTEGER DEFAULT NULL,
+                UNIQUE(node_alias)
+            );
+            CREATE TABLE links (
+                link_id INTEGER PRIMARY KEY,
+                origin_id INTEGER NOT NULL,
+                dest_id INTEGER NOT NULL,
+                FOREIGN KEY (origin_id) REFERENCES nodes(node_id) ON DELETE CASCADE,
+                FOREIGN KEY (dest_id) REFERENCES nodes(node_id) ON DELETE CASCADE,
+                CHECK(origin_id != dest_id),
+                UNIQUE(origin_id, dest_id)
+            );
+            INSERT INTO nodes (node_id, node_name) VALUES (1, 'root'), (2, 'child');
+            INSERT INTO links (origin_id, dest_id) VALUES (1, 2);
+            PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+
+    fn user_version(path: &Path) -> i64 {
+        let conn = Connection::open(path).unwrap();
+        conn.query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn readonly_opens_v1_without_touching_the_file() {
+        let dir = std::env::temp_dir().join(format!("grit-ro-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("v1.db");
+        make_v1_db(&db);
+        assert_eq!(user_version(&db), 1);
+
+        let store = Store::open_with(&db, OpenMode::ReadOnly).unwrap();
+        assert!(store.is_readonly());
+        // reads work, migrated in memory
+        assert_eq!(store.get_node(1).unwrap().unwrap().name, "root");
+        assert_eq!(store.full_graph().unwrap().all_ids(), vec![1, 2]);
+        // the original file is untouched: still v1
+        assert_eq!(user_version(&db), 1);
+        // writes are rejected
+        assert!(matches!(
+            store.create_node("x", None),
+            Err(StoreError::ReadOnly)
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn readwrite_migrates_v1_in_place() {
+        let dir = std::env::temp_dir().join(format!("grit-rw-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("v1.db");
+        make_v1_db(&db);
+        let store = Store::open_with(&db, OpenMode::ReadWrite).unwrap();
+        assert!(!store.is_readonly());
+        assert!(store.create_node("x", None).is_ok());
+        assert_eq!(user_version(&db), 2); // migrated in place
         std::fs::remove_dir_all(&dir).ok();
     }
 }

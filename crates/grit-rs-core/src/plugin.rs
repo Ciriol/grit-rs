@@ -5,12 +5,11 @@
 //! Les plugins ne dépendent que de [`crate::app::App`] (jamais l'inverse).
 //! Registre statique (compilé dans le binaire) — pas de chargement dynamique.
 
-use std::path::Path;
-
 use clap::{ArgMatches, Command};
 use thiserror::Error;
 
 use crate::app::App;
+use crate::config::BackendConfig;
 
 /// Erreur renvoyée par un plugin. Le binaire la convertit en `anyhow::Error`
 /// à la frontière ; les libs restent en `thiserror`.
@@ -51,6 +50,6 @@ pub trait CliPlugin {
 pub trait UiPlugin {
     /// Node name.
     fn name(&self) -> &'static str;
-    /// Lance l'interface sur la base `db` (langue explicite éventuelle).
-    fn run(&self, db: &Path, lang: Option<&str>) -> Result<(), PluginError>;
+    /// Lance l'interface sur la base décrite par `cfg` (langue explicite éventuelle).
+    fn run(&self, cfg: &BackendConfig, lang: Option<&str>) -> Result<(), PluginError>;
 }

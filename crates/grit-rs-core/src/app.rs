@@ -4,10 +4,11 @@
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+use crate::config::BackendConfig;
 use crate::model::{
     Graph, Node, NodeId, TreeSpec, is_date_name, validate_node_alias, validate_node_name,
 };
-use crate::store::{DateParentKinds, DateStat, NodeRow, Store, StoreError};
+use crate::store::{DateParentKinds, DateStat, NodeRow, OpenMode, Storage, Store, StoreError};
 use crate::t;
 
 /// One undated root node with the counters of its subtree (`total`, recursive;
@@ -57,18 +58,34 @@ pub enum Resolved {
     MockDate(String),
 }
 
-/// Business-logic layer over the SQLite store.
+/// Business-logic layer over a pluggable storage backend (SQLite by default).
 pub struct App {
-    /// ? (see source).
-    pub store: Store,
+    /// Storage backend (SQLite today; other backends plug into the
+    /// [`Storage`] trait).
+    pub store: Box<dyn Storage>,
 }
 
 impl App {
-    /// Open (or create) the database at the given path.
+    /// Open (or create) the SQLite database at the given path, read-write.
     pub fn open(path: &Path) -> Result<Self, AppError> {
         Ok(App {
-            store: Store::open(path)?,
+            store: Box::new(Store::open(path)?),
         })
+    }
+
+    /// Open the store described by a resolved [`BackendConfig`].
+    pub fn open_backend(cfg: &BackendConfig) -> Result<Self, AppError> {
+        let mode = if cfg.readonly {
+            OpenMode::ReadOnly
+        } else {
+            OpenMode::ReadWrite
+        };
+        match cfg.backend.as_str() {
+            "sqlite" => Ok(App {
+                store: Box::new(Store::open_with(&cfg.db, mode)?),
+            }),
+            other => Err(StoreError::UnsupportedBackend(other.to_string()).into()),
+        }
     }
 
     /// Path of the database file in use.
@@ -79,7 +96,7 @@ impl App {
     #[doc(hidden)]
     pub fn open_in_memory() -> Result<Self, AppError> {
         Ok(App {
-            store: Store::open_in_memory()?,
+            store: Box::new(Store::open_in_memory()?),
         })
     }
 

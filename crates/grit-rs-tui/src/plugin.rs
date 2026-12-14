@@ -1,11 +1,12 @@
 //! Plugin TUI de grit-rs : interface interactive (UiPlugin) + commandes CLI
 //! liées à la TUI (`tui`, `theme`, `dump-frame` caché).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 
 use grit_rs_core::app::App;
+use grit_rs_core::config::BackendConfig;
 use grit_rs_core::plugin::{CliPlugin, PluginError, UiPlugin};
 use grit_rs_core::t;
 
@@ -18,8 +19,8 @@ impl UiPlugin for TuiUiPlugin {
     fn name(&self) -> &'static str {
         "tui"
     }
-    fn run(&self, db: &Path, lang: Option<&str>) -> Result<(), PluginError> {
-        crate::run(db, lang).map_err(|e| PluginError::Msg(e.to_string()))
+    fn run(&self, cfg: &BackendConfig, lang: Option<&str>) -> Result<(), PluginError> {
+        crate::run(cfg, lang)
     }
 }
 
@@ -50,12 +51,13 @@ impl CliPlugin for TuiCliPlugin {
     fn run(&self, app: &App, _root: &Command, matches: &ArgMatches) -> Result<(), PluginError> {
         match TuiCmd::from_arg_matches(matches)? {
             TuiCmd::Tui => {
-                let path = matches
-                    .get_one::<PathBuf>("db")
-                    .cloned()
-                    .unwrap_or_else(App::default_path);
+                let cfg = BackendConfig::resolve(
+                    matches.get_one::<String>("backend").map(String::as_str),
+                    matches.get_one::<PathBuf>("db").cloned(),
+                    matches.get_flag("readonly"),
+                );
                 let lang = matches.get_one::<String>("lang").cloned();
-                TuiUiPlugin.run(&path, lang.as_deref())
+                TuiUiPlugin.run(&cfg, lang.as_deref())
             }
             TuiCmd::DumpFrame => {
                 print!("{}", crate::dump_frame_ansi());

@@ -289,3 +289,9 @@ tui-help-misc-settings = settings (S)
 tui-help-graph-keys = in graph (w): c fold · f open only · L/u/m armed · click/drag
 cli-doctor-ok = database OK: multitree invariants hold (no cycle, no diamond, no dangling link)
 cli-doctor-problem = problem: { $problem }
+err-store-readonly = database is open read-only: writes are rejected
+err-backend-unsupported = unknown storage backend: { $backend }
+tui-set-backend = Storage backend
+tui-set-readonly = Read-only
+tui-prompt-db = Database file (applied at next launch):
+tui-cfg-saved = saved in config: { $key } = { $value } (applied at next launch)

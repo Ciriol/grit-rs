@@ -75,6 +75,8 @@ pub enum InputAction {
     ViewNode,
     /// Filter command.
     Filter,
+    /// Set database path (persisted to config file, applied next launch).
+    SetDbPath,
 }
 
 #[derive(Debug, Clone)]
@@ -347,8 +349,12 @@ pub enum SettingKind {
     Theme,
     /// Language row.
     Lang,
-    /// Database path row.
+    /// Database path row (editable: persisted to the config file).
     DbPath,
+    /// Storage backend row.
+    Backend,
+    /// Read-only row.
+    Readonly,
     /// Backup command.
     Backup,
     /// Week start row.
@@ -896,6 +902,14 @@ impl Tui {
                 }
             }
             InputAction::ViewNode => self.set_view(&text),
+            InputAction::SetDbPath => {
+                let mut cfg = grit_rs_core::config::Config::load();
+                if let Err(e) = cfg.set_and_save("db", &text) {
+                    self.error(e.to_string());
+                } else {
+                    self.info(t!("tui-cfg-saved", "key" => "db", "value" => text.as_str()));
+                }
+            }
             InputAction::Filter => {
                 self.filter = Some(text.clone());
                 self.rebuild_rows();
@@ -1248,6 +1262,20 @@ impl Tui {
                 value: db,
             },
             SettingRow {
+                kind: SettingKind::Backend,
+                label: t!("tui-set-backend"),
+                value: self.app.store.backend().to_string(),
+            },
+            SettingRow {
+                kind: SettingKind::Readonly,
+                label: t!("tui-set-readonly"),
+                value: if self.app.store.is_readonly() {
+                    t!("tui-val-on")
+                } else {
+                    t!("tui-val-off")
+                },
+            },
+            SettingRow {
                 kind: SettingKind::Backup,
                 label: t!("tui-set-backup"),
                 value: backup_dest,
@@ -1314,7 +1342,32 @@ impl Tui {
                 self.info(t!("tui-lang-changed", "lang" => next));
             }
             SettingKind::DbPath => {
-                self.info(self.app.db_path().display().to_string());
+                self.mode = Mode::Input(InputState {
+                    prompt: t!("tui-prompt-db"),
+                    buf: self.app.db_path().display().to_string(),
+                    action: InputAction::SetDbPath,
+                });
+            }
+            SettingKind::Backend => {
+                // backends disponibles aujourd'hui : sqlite (flat/postgres/mysql au jalon suivant)
+                // backends disponibles aujourd'hui : sqlite (flat/postgres/mysql au jalon suivant)
+                let next = "sqlite";
+                let mut cfg = grit_rs_core::config::Config::load();
+                if let Err(e) = cfg.set_and_save("backend", next) {
+                    self.error(e.to_string());
+                } else {
+                    self.info(t!("tui-cfg-saved", "key" => "backend", "value" => next));
+                }
+            }
+            SettingKind::Readonly => {
+                let cur = self.app.store.is_readonly();
+                let mut cfg = grit_rs_core::config::Config::load();
+                let v = if cur { "false" } else { "true" };
+                if let Err(e) = cfg.set_and_save("readonly", v) {
+                    self.error(e.to_string());
+                } else {
+                    self.info(t!("tui-cfg-saved", "key" => "readonly", "value" => v));
+                }
             }
             SettingKind::Backup => {
                 let mut p = self.app.db_path().as_os_str().to_os_string();

@@ -6,7 +6,6 @@ pub mod state;
 pub mod theme;
 
 use std::io;
-use std::path::Path;
 use std::time::Duration;
 
 use crossterm::event::{
@@ -17,6 +16,7 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 use grit_rs_core::app::App;
+use grit_rs_core::config::BackendConfig;
 use grit_rs_core::model::today;
 use grit_rs_core::plugin::PluginError;
 use grit_rs_core::t;
@@ -25,8 +25,8 @@ use state::{
 };
 
 /// Run the plugin.
-pub fn run(db: &Path, lang_override: Option<&str>) -> Result<(), PluginError> {
-    let app = App::open(db)?;
+pub fn run(cfg: &BackendConfig, lang_override: Option<&str>) -> Result<(), PluginError> {
+    let app = App::open_backend(cfg)?;
     // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
     // dans main). La meta n'est appliquée que sans override explicite.
     if lang_override.is_none()
@@ -1846,15 +1846,27 @@ mod tests {
         assert!(saw_date_root, "couleur DATE_ROOT absente du rendu");
         assert!(saw_undated_root, "couleur UNDATED_ROOT absente du rendu");
     }
+
+    /// Isolate the config file (GRIT_CONFIG) for settings tests so they never
+    /// touch the real ~/.config/grit/config.toml.
+    fn isolate_config() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let guard = LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        unsafe { std::env::set_var("GRIT_CONFIG", dir.path().join("config.toml")) };
+        (guard, dir)
+    }
+
     #[test]
     fn settings_view_theme_lang_toggles_persist() {
         grit_rs_core::i18n::init(Some("en"));
+        let (_g, _d) = isolate_config();
         let mut tui = tui_with_data();
         // S opens the settings overlay
         handle_key(&mut tui, key('S'));
         assert!(matches!(tui.mode, Mode::Settings { sel: 0 }));
         let rows = tui.settings_rows();
-        assert_eq!(rows.len(), 8);
+        assert_eq!(rows.len(), 10);
         // the overlay renders with its title and rows
         let backend = TestBackend::new(100, 30);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -1877,13 +1889,14 @@ mod tests {
         assert_eq!(grit_rs_core::i18n::current_locale(), "fr");
         assert_eq!(tui.app.meta_get("lang").unwrap().as_deref(), Some("fr"));
         grit_rs_core::i18n::init(Some("en"));
-        // toggles persist: week start (row 4), hide completed (5), sort (6), pane (7)
+        // toggles persist: week start (row 6), hide completed (7), sort (8), pane (9)
+        // rows: 0 theme, 1 lang, 2 db, 3 backend, 4 readonly, 5 backup, 6 week_start, ...
         let mut cur = 1usize; // sel is on the lang row after the previous step
         for (row, key_meta, expect) in [
-            (4usize, "week_start", "sunday"),
-            (5, "hide_completed", "1"),
-            (6, "sort_mode", "id"),
-            (7, "show_stat", "1"),
+            (6usize, "week_start", "sunday"),
+            (7, "hide_completed", "1"),
+            (8, "sort_mode", "id"),
+            (9, "show_stat", "1"),
         ] {
             for _ in cur..row {
                 handle_key(&mut tui, key('j'));
@@ -1914,12 +1927,13 @@ mod tests {
     #[test]
     fn settings_view_backup_writes_bak_file() {
         grit_rs_core::i18n::init(Some("en"));
+        let (_g, _d) = isolate_config();
         let dir = tempfile::tempdir().unwrap();
         let db_path = dir.path().join("graph.db");
         let app = App::open(&db_path).unwrap();
         app.add_child("task", "2020-11-10").unwrap();
         let mut tui = Tui::new(app, "2020-11-10".to_string());
-        tui.mode = Mode::Settings { sel: 3 }; // backup row
+        tui.mode = Mode::Settings { sel: 5 }; // backup row (after DbPath, Backend, Readonly)
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let bak = dir.path().join("graph.db.bak");
         assert!(bak.exists(), "backup file missing");
