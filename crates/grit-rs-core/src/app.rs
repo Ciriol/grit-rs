@@ -5,6 +5,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 use crate::config::BackendConfig;
+use crate::flatfile::FlatFileStore;
 use crate::model::{
     Graph, Node, NodeId, TreeSpec, is_date_name, validate_node_alias, validate_node_name,
 };
@@ -83,6 +84,9 @@ impl App {
         match cfg.backend.as_str() {
             "sqlite" => Ok(App {
                 store: Box::new(Store::open_with(&cfg.db, mode)?),
+            }),
+            "flat" => Ok(App {
+                store: Box::new(FlatFileStore::open_with(&cfg.db, mode)?),
             }),
             other => Err(StoreError::UnsupportedBackend(other.to_string()).into()),
         }

@@ -12,7 +12,7 @@ pub type NodeId = i64;
 /// Kept identical to the Go original (4 A.M.), used for the `[*]` marker.
 pub const DAY_START_OFFSET_HOURS: i64 = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// A task node of the multitree.
 pub struct Node {
     /// ? (see source).
@@ -149,7 +149,7 @@ pub enum LinkError {
 
 /// A multitree: a DAG of nodes with directed parent -> child links.
 /// Multiple parents are allowed (cross links), cycles and diamonds are not.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Graph {
     /// ? (see source).
     pub nodes: HashMap<NodeId, Node>,

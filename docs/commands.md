@@ -24,7 +24,8 @@ Full CLI reference of `grit-rs`.
 | `gtui [NODE]` | export JSON au format natif **`.gtui` v11** de [graph-tui](https://github.com/mixsoulgithub/graph-tui) (couleurs par statut, nœuds date en jaune) ; `gtui all` exporte **toute la base** → `grit-rs gtui all > all.gtui \|\| graph-tui all.gtui`. Les libellés longs sont automatiquement élargis (boîte jusqu'à 60 cols) puis wrappés sur plusieurs lignes (3 max) pour toujours tenir dans la boîte. `gtui all` organise les racines en **2 colonnes** : à gauche les racines sans date, à droite les nœuds date dans l'ordre chronologique en partant du bas vers le haut |
 | `stat NODE` | node info (neighbors, status, progress, dates) |
 | `completions bash\|zsh\|fish\|...` | shell completions |
-| *global* | `--db PATH` / `GRIT_DB`, `--backend NAME` / `GRIT_BACKEND`, `--readonly` / `GRIT_READONLY`, `--lang` / `GRIT_LANG` — connexion : priorité CLI > env > `~/.config/grit/config.toml` ; `--readonly` lit la base sans la modifier (v1 non migrée) |
+| *global* | `--db PATH` / `GRIT_DB`, `--backend sqlite|flat` / `GRIT_BACKEND`, `--readonly` / `GRIT_READONLY`, `--lang` / `GRIT_LANG` — connexion : priorité CLI > env > `~/.config/grit/config.toml` ; `--readonly` lit la base sans la modifier (v1 non migrée) |
+| `migrate --to-backend NAME --to-db PATH` | migrate the whole database to another backend (`sqlite`, `flat` = JSON file) |
 | `doctor` | audit the whole database: multitree invariants (cycles, diamonds, dangling links) |
 | `backup [DEST]` | hot SQLite backup (default `<db>.bak`) |
 

@@ -1507,6 +1507,15 @@ pub trait Storage {
     fn backup_to(&self, dest: &Path) -> Result<(), StoreError>;
     /// Remove a link.
     fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError>;
+    /// All metadata key/value pairs.
+    fn meta_all(&self) -> Result<Vec<(String, String)>, StoreError>;
+    /// Replace the whole content (used by `migrate` and flat-file load).
+    fn replace_all(
+        &self,
+        g: &Graph,
+        uids: &[(NodeId, String)],
+        meta: &[(String, String)],
+    ) -> Result<(), StoreError>;
 }
 
 impl Storage for Store {
@@ -1619,6 +1628,68 @@ impl Storage for Store {
     }
     fn delete_link(&self, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
         self.delete_link(origin, dest)
+    }
+    fn meta_all(&self) -> Result<Vec<(String, String)>, StoreError> {
+        self.meta_all()
+    }
+    fn replace_all(
+        &self,
+        g: &Graph,
+        uids: &[(NodeId, String)],
+        meta: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        self.replace_all(g, uids, meta)
+    }
+}
+
+impl Store {
+    /// All metadata key/value pairs.
+    pub fn meta_all(&self) -> Result<Vec<(String, String)>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key, value FROM meta ORDER BY key")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Replace the whole database content in one transaction.
+    pub fn replace_all(
+        &self,
+        g: &Graph,
+        uids: &[(NodeId, String)],
+        meta: &[(String, String)],
+    ) -> Result<(), StoreError> {
+        self.ensure_writable()?;
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM links", [])?;
+        tx.execute("DELETE FROM meta", [])?;
+        tx.execute("DELETE FROM nodes", [])?;
+        for n in g.nodes.values() {
+            let uid = uids
+                .iter()
+                .find(|(id, _)| *id == n.id)
+                .map(|(_, u)| u.clone());
+            tx.execute(
+                "INSERT INTO nodes (node_id, node_name, node_alias, node_created, node_completed, node_uid) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![n.id, n.name, n.alias, n.created, n.completed, uid],
+            )?;
+        }
+        for n in g.nodes.values() {
+            for &c in &n.children {
+                tx.execute(
+                    "INSERT INTO links (origin_id, dest_id) VALUES (?1, ?2)",
+                    rusqlite::params![n.id, c],
+                )?;
+            }
+        }
+        for (k, v) in meta {
+            tx.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+                rusqlite::params![k, v],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 }
 
