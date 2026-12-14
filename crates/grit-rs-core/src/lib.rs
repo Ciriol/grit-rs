@@ -9,6 +9,7 @@
 
 pub mod app;
 pub mod config;
+pub mod date;
 pub mod flatfile;
 pub mod graphviz;
 pub mod gtui;

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use chrono::{Duration, Local, NaiveDate, TimeZone};
+use crate::date::{self, parse_date};
 
 /// Node identifier (database primary key).
 pub type NodeId = i64;
@@ -71,22 +71,11 @@ impl Node {
         let Some(completed) = self.completed else {
             return false;
         };
-        let Ok(day) = NaiveDate::parse_from_str(date, "%Y-%m-%d") else {
+        let Some(day) = parse_date(date) else {
             return false;
         };
-        let Some(start) = Local
-            .from_local_datetime(&day.and_hms_opt(0, 0, 0).expect("midnight is a valid time"))
-            .single()
-        else {
-            return false;
-        };
-        let start = start + Duration::hours(offset_hours);
-        let end = start + Duration::hours(24);
-        let t = Local.timestamp_opt(completed, 0).single();
-        match t {
-            Some(t) => t >= start && t < end,
-            None => false,
-        }
+        let (start, end) = date::day_bounds(&day, offset_hours);
+        completed >= start && completed < end
     }
 }
 
@@ -1007,7 +996,7 @@ pub fn is_date_name(name: &str) -> bool {
     if name.len() != 10 {
         return false;
     }
-    NaiveDate::parse_from_str(name, "%Y-%m-%d").is_ok()
+    parse_date(name).is_some()
 }
 
 /// Validate a `YYYY-MM-DD` date name.
@@ -1048,7 +1037,7 @@ pub fn validate_node_alias(alias: &str) -> Result<(), String> {
 
 /// Today's date as `YYYY-MM-DD` in local time.
 pub fn today() -> String {
-    Local::now().format("%Y-%m-%d").to_string()
+    date::today()
 }
 
 /// A tree parsed from indented text lines (for `import`), before insertion.
@@ -1208,19 +1197,15 @@ mod tests {
     #[test]
     fn completed_on_date() {
         // 2020-11-10 12:00 local completed on 2020-11-10 (day starts 4AM)
-        let day = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
-        let noon = Local
-            .from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap())
-            .unwrap();
+        let day = parse_date("2020-11-10").unwrap();
+        let noon_ts = date::day_bounds(&day, 0).0 + 12 * 3600;
         let mut n = node(1, "t");
-        n.completed = Some(noon.timestamp());
+        n.completed = Some(noon_ts);
         assert!(n.is_completed_on_date("2020-11-10", DAY_START_OFFSET_HOURS));
         assert!(!n.is_completed_on_date("2020-11-11", DAY_START_OFFSET_HOURS));
         // 2020-11-10 02:00 local is still "2020-11-09" for grit (day starts at 4AM)
-        let two_am = Local
-            .from_local_datetime(&day.and_hms_opt(2, 0, 0).unwrap())
-            .unwrap();
-        n.completed = Some(two_am.timestamp());
+        let two_am_ts = date::day_bounds(&day, 0).0 + 2 * 3600;
+        n.completed = Some(two_am_ts);
         assert!(!n.is_completed_on_date("2020-11-10", DAY_START_OFFSET_HOURS));
         assert!(n.is_completed_on_date("2020-11-09", DAY_START_OFFSET_HOURS));
     }

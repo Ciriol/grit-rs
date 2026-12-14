@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 
-use chrono::TimeZone;
+use crate::date;
 
 use crate::model::{DAY_START_OFFSET_HOURS, Graph, NodeId, Status};
 use crate::{i18n, t};
@@ -382,20 +382,12 @@ pub fn stat_lines(g: &Graph, id: NodeId) -> Vec<String> {
     }
     lines.push(t!(
         "stat-created",
-        "ts" => chrono::Local
-            .timestamp_opt(n.created, 0)
-            .single()
-            .map(|ts| ts.format("%Y-%m-%d %H:%M:%S").to_string())
-            .unwrap_or_default()
+        "ts" => date::format_ts_local(n.created)
     ));
     if let Some(c) = n.completed {
         lines.push(t!(
             "stat-checked",
-            "ts" => chrono::Local
-                .timestamp_opt(c, 0)
-                .single()
-                .map(|ts| ts.format("%Y-%m-%d %H:%M:%S").to_string())
-                .unwrap_or_default()
+            "ts" => date::format_ts_local(c)
         ));
     }
     lines
@@ -447,14 +439,12 @@ mod tests {
 
     #[test]
     fn tree_rendering() {
-        use chrono::TimeZone;
+        use crate::date;
         let mut g = sample_graph();
         // completed on 2020-11-10 at noon local -> stays [x] when viewing that date
-        let day = chrono::NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
-        let noon = chrono::Local
-            .from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap())
-            .unwrap();
-        g.get_mut(4).unwrap().completed = Some(noon.timestamp());
+        let day = date::parse_date("2020-11-10").unwrap();
+        let noon_ts = date::day_bounds(&day, 0).0 + 12 * 3600;
+        g.get_mut(4).unwrap().completed = Some(noon_ts);
         let s = tree_string(&g, 1, false, "2020-11-10");
         let expected = "[~] 2020-11-10 (1)\n ├──[ ] Call Dad (2)\n ├──[ ] Do the laundry (3)\n ├──[ ] Get groceries (5)\n │   ├──[ ] Bread (6)\n │   ├──[ ] Eggs (8)\n │   └──[ ] Milk (7)\n └──[x] Take out the trash (4)\n";
         assert_eq!(s, expected);

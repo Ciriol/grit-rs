@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (internal API)**: replaced `chrono` with the `time` crate across the
+  workspace (security advisories RUSTSEC-2026-0543 / RUSTSEC-2023-0071, issue #31).
+  New `grit_rs_core::date` module wraps `time` and re-exports the date helpers
+  (`parse_date`, `format_date`, `today`, `day_bounds`, …). No behavior change.
+  `chrono` remains only as a *transitive* dependency of `icalendar 0.17` (latest
+  published); the cargo-deny RUSTSEC ignores therefore stay in place.
+
+
 ## [4.2.0] - 2026-12-13
 
 ### Added

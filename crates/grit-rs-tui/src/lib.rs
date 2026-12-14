@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn armed_link_unlink_move_target_calendar_date() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         let mut tui = tui_with_data(); // view = 2020-11-10
         tui.app.add_child("later", "2020-11-12").unwrap();
         let milk = tui
@@ -1012,7 +1012,7 @@ mod tests {
         assert!(matches!(tui.armed, Some(Armed::Link(id)) if id == milk));
         handle_key(&mut tui, key('c'));
         assert_eq!(tui.focus, Focus::Calendar);
-        tui.cal_cursor = NaiveDate::from_ymd_opt(2020, 11, 12).unwrap();
+        tui.cal_cursor = date::ymd_i32(2020, 11, 12).unwrap();
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(tui.armed.is_none());
         assert_eq!(tui.focus, Focus::Calendar); // focus stays on the calendar
@@ -1073,7 +1073,7 @@ mod tests {
             matches!(tui.armed, Some(Armed::Move { node, origin }) if node == lid && origin == Some(date1))
         );
         handle_key(&mut tui, key('c'));
-        tui.cal_cursor = NaiveDate::from_ymd_opt(2020, 11, 12).unwrap();
+        tui.cal_cursor = date::ymd_i32(2020, 11, 12).unwrap();
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(tui.armed.is_none());
         let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
@@ -1082,7 +1082,7 @@ mod tests {
 
     #[test]
     fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         tui.app.add_child("later", "2020-11-12").unwrap();
@@ -1098,7 +1098,7 @@ mod tests {
         tui.selected = pos;
         handle_key(&mut tui, key('L'));
         // click on a future date cell: the date node is created and Milk linked under it
-        let future = NaiveDate::from_ymd_opt(2030, 1, 15).unwrap();
+        let future = date::ymd_i32(2030, 1, 15).unwrap();
         tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), future)];
         tui.handle_click(4, 5);
         assert!(tui.armed.is_none());
@@ -1483,11 +1483,11 @@ mod tests {
 
     #[test]
     fn add_task_on_future_mock_date_after_click() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         // click on a future date cell -> view becomes a mock date (id 0)
-        let future = NaiveDate::from_ymd_opt(2030, 1, 15).unwrap();
+        let future = date::ymd_i32(2030, 1, 15).unwrap();
         tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), future)];
         tui.handle_click(4, 5);
         assert_eq!(tui.view, "2030-01-15");
@@ -1528,7 +1528,7 @@ mod tests {
 
     #[test]
     fn dashboard_calendar_focus_navigation() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         let mut tui = tui_with_data(); // view = 2020-11-10
         // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
         let stats = tui.cal_month_stats();
@@ -1541,20 +1541,11 @@ mod tests {
         );
         assert_eq!(tui.focus, Focus::Calendar);
         handle_key(&mut tui, key('l')); // +1 day
-        assert_eq!(
-            tui.cal_cursor,
-            NaiveDate::from_ymd_opt(2020, 11, 11).unwrap()
-        );
+        assert_eq!(tui.cal_cursor, date::ymd_i32(2020, 11, 11).unwrap());
         handle_key(&mut tui, key('j')); // +7 days
-        assert_eq!(
-            tui.cal_cursor,
-            NaiveDate::from_ymd_opt(2020, 11, 18).unwrap()
-        );
+        assert_eq!(tui.cal_cursor, date::ymd_i32(2020, 11, 18).unwrap());
         handle_key(&mut tui, key(']')); // +1 month (clamped day)
-        assert_eq!(
-            tui.cal_cursor,
-            NaiveDate::from_ymd_opt(2020, 12, 18).unwrap()
-        );
+        assert_eq!(tui.cal_cursor, date::ymd_i32(2020, 12, 18).unwrap());
         handle_key(&mut tui, key('t')); // today
         assert_eq!(tui.cal_cursor, Tui::parse_view_date(&today()));
         handle_key(&mut tui, key('W')); // toggle week start, persisted in meta
@@ -1564,7 +1555,7 @@ mod tests {
             Some("sunday")
         );
         // Enter loads the cursor's day into the tree pane
-        tui.cal_cursor = NaiveDate::from_ymd_opt(2020, 11, 12).unwrap();
+        tui.cal_cursor = date::ymd_i32(2020, 11, 12).unwrap();
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(tui.view, "2020-11-12");
         assert_eq!(tui.focus, Focus::Tree);
@@ -1572,7 +1563,7 @@ mod tests {
 
     #[test]
     fn dashboard_agenda_focus_and_mouse_click() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         check_named(&tui, "Take out the trash");
@@ -1588,7 +1579,7 @@ mod tests {
         assert_eq!(tui.view, "2020-11-12");
         assert_eq!(tui.focus, Focus::Tree);
         // mouse click on a calendar cell loads that day's tree
-        let cell_date = NaiveDate::from_ymd_opt(2020, 11, 10).unwrap();
+        let cell_date = date::ymd_i32(2020, 11, 10).unwrap();
         tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), cell_date)];
         tui.handle_click(4, 5);
         assert_eq!(tui.view, "2020-11-10");
@@ -1603,7 +1594,7 @@ mod tests {
 
     #[test]
     fn undated_roots_stable_across_clicks_on_same_date() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         use ratatui::layout::Rect;
         // view = 2020-11-10 (a date node). Two undated roots sharing a
         // cross-linked child: each root's connected component then contains
@@ -1616,7 +1607,7 @@ mod tests {
         tui.app.link(&a.to_string(), &shared.to_string()).unwrap();
         tui.app.link(&b.to_string(), &shared.to_string()).unwrap();
         // click on a calendar date cell, then click again on the SAME cell
-        let cell_date = NaiveDate::from_ymd_opt(2020, 11, 10).unwrap();
+        let cell_date = date::ymd_i32(2020, 11, 10).unwrap();
         tui.cal_cells = vec![(Rect::new(3, 4, 6, 3), cell_date)];
         tui.handle_click(4, 5);
         assert_eq!(tui.view, "2020-11-10");
@@ -1658,9 +1649,9 @@ mod tests {
 
     #[test]
     fn theme_cycle_key_persists_and_recolors() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         grit_rs_core::i18n::init(Some("en"));
-        let _ = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d");
+        let _ = date::parse_date("2020-11-10");
         let mut tui = tui_with_data();
         assert_eq!(theme::current_name(), "mocha"); // défaut (pas de meta, pas d'env)
         let backend = TestBackend::new(100, 30);
@@ -1712,14 +1703,14 @@ mod tests {
 
     #[test]
     fn calendar_days_are_boxed() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         grit_rs_core::i18n::init(Some("fr"));
         let mut tui = tui_with_data(); // curseur = 2020-11-10
         let backend = TestBackend::new(110, 32);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
-        let d = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
+        let d = date::parse_date("2020-11-10").unwrap();
         let (cell, cd) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
         assert_eq!(*cd, d);
         assert_eq!(cell.height, 3, "carré de 3 lignes");
@@ -1743,12 +1734,12 @@ mod tests {
         assert!(mid_line.contains('5'), "{mid_line}");
         assert!(!mid_line.contains('/'), "{mid_line}");
         // jour du mois sans tâche : cadre neutre SURFACE1
-        let d2 = NaiveDate::parse_from_str("2020-11-11", "%Y-%m-%d").unwrap();
+        let d2 = date::parse_date("2020-11-11").unwrap();
         let (cell2, _) = tui.cal_cells.iter().find(|(_, x)| *x == d2).unwrap();
         assert_eq!(buf[(cell2.x, cell2.y)].symbol(), "╭");
         assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1());
         // jour hors mois (2020-10-26) : pas de cadre, numéro atténué au milieu
-        let d3 = NaiveDate::parse_from_str("2020-10-26", "%Y-%m-%d").unwrap();
+        let d3 = date::parse_date("2020-10-26").unwrap();
         let (cell3, _) = tui.cal_cells.iter().find(|(_, x)| *x == d3).unwrap();
         assert_ne!(buf[(cell3.x, cell3.y)].symbol(), "╭");
         let mid = buf[(cell3.x, cell3.y + 1)].clone();
@@ -1759,8 +1750,8 @@ mod tests {
         );
         assert_eq!(mid.fg, theme::OVERLAY());
         // aujourd'hui : bordure du carré en CYAN (curseur déplacé ailleurs)
-        let today_d = NaiveDate::parse_from_str(&today(), "%Y-%m-%d").unwrap();
-        tui.cal_cursor = today_d + chrono::Duration::days(1);
+        let today_d = date::parse_date(&today()).unwrap();
+        tui.cal_cursor = today_d + date::Duration::days(1);
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
         let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
@@ -1770,7 +1761,7 @@ mod tests {
 
     #[test]
     fn calendar_day_cell_split_diagonal_on_cross_link() {
-        use chrono::NaiveDate;
+        use grit_rs_core::date::{self, Date};
         grit_rs_core::i18n::init(Some("fr"));
         let app = App::open_in_memory().unwrap();
         let (a, _) = app.add_child("task a", "2020-11-10").unwrap();
@@ -1781,7 +1772,7 @@ mod tests {
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
-        let d = NaiveDate::parse_from_str("2020-11-10", "%Y-%m-%d").unwrap();
+        let d = date::parse_date("2020-11-10").unwrap();
         let (cell, _) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
         // split diagonal : coin haut-gauche en DATE_ROOT, coin bas-droit en
         // UNDATED_ROOT (bordure en fg)
