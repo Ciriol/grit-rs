@@ -19,7 +19,7 @@ broken_intra_doc_links = "warn"
 
 [package]
 name = "grit-rs"
-version = "4.2.0"
+version = "4.3.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Multitree-based personal task manager with an interactive TUI and CLI (Rust)"
@@ -33,9 +33,9 @@ categories = ["command-line-utilities", "text-editors"]
 # Binaire fin = racine de composition : enregistre les plugins (CLI + TUI)
 # fournis par les crates internes du workspace.
 [dependencies]
-grit-rs-core = { path = "crates/grit-rs-core", version = "4.2.0" }
-grit-rs-cli = { path = "crates/grit-rs-cli", version = "4.2.0" }
-grit-rs-tui = { path = "crates/grit-rs-tui", version = "4.2.0" }
+grit-rs-core = { path = "crates/grit-rs-core", version = "4.3.0" }
+grit-rs-cli = { path = "crates/grit-rs-cli", version = "4.3.0" }
+grit-rs-tui = { path = "crates/grit-rs-tui", version = "4.3.0" }
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 

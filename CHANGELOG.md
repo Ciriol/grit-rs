@@ -5,10 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 (see `RELEASING.md` for the release procedure).
 
-## [Unreleased]
+## [4.3.0] - 2026-12-18
 
 ### Changed
 
+- **Multitree model extracted to `mirt-core` 0.1.0** (new standalone library,
+  MIRT = Multitree Is a Recursive Tree, https://github.com/Ciriol/mirt):
+  `grit-rs-core` now depends on `mirt-core` and re-exports it
+  (`model`, `date`, `random`, `sort` are thin re-export shims), so the public
+  API of `grit-rs-core` is unchanged (backward compatible). Validation and
+  link-error messages stay localized (Fluent) via wrappers in the `model`
+  shim; `StoreError::Link` maps `mirt_core::model::LinkError` to the
+  `err-link-*` locale keys. Constraint generalization (trait `Constraints`)
+  is planned in `mirt-core` 0.2.0.
 - **Breaking (internal API)**: replaced `chrono` with the `time` crate across the
   workspace (security advisories RUSTSEC-2026-0543 / RUSTSEC-2023-0071, issue #31).
   New `grit_rs_core::date` module wraps `time` and re-exports the date helpers
@@ -133,7 +142,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/Ciriol/grit-rs/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/Ciriol/grit-rs/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/Ciriol/grit-rs/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/Ciriol/grit-rs/compare/v3.1.0...v4.0.0
