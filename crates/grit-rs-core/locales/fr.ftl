@@ -287,3 +287,5 @@ tui-backup-done = sauvegarde écrite dans { $path }
 pal-settings = paramètres (S)
 tui-help-misc-settings = paramètres (S)
 tui-help-graph-keys = dans le graphe (w) : c replier · f ouverts seuls · L/u/m armés · clic/glisser
+cli-doctor-ok = base OK : invariants du multitree respectés (pas de cycle, pas de diamant, pas de lien pendant)
+cli-doctor-problem = problème : { $problem }

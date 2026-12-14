@@ -14,5 +14,6 @@ pub mod i18n;
 pub mod ical;
 pub mod model;
 pub mod plugin;
+pub mod random;
 pub mod store;
 pub mod text;

@@ -104,6 +104,9 @@ pub enum CoreCommands {
         /// Destination file (default: <db>.bak)
         dest: Option<PathBuf>,
     },
+    /// Audit the whole database: multitree invariants (cycles, diamonds,
+    /// dangling links) — see `grit_rs_core::model::Graph::check_invariants`
+    Doctor,
     /// List all date nodes
     #[command(name = "lsd", alias = "list-dates")]
     Lsd,
@@ -430,6 +433,19 @@ fn run_core(
                 "{}",
                 t!("cli-backed-up", "dest" => dest.display().to_string())
             );
+        }
+        CoreCommands::Doctor => {
+            let g = app
+                .full_graph()
+                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+            let problems = g.check_invariants();
+            if problems.is_empty() {
+                println!("{}", t!("cli-doctor-ok"));
+            } else {
+                for p in &problems {
+                    println!("{}", t!("cli-doctor-problem", "problem" => p.clone()));
+                }
+            }
         }
         CoreCommands::Lsd => {
             for g in app.date_nodes()? {
