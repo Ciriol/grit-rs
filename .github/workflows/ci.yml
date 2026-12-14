@@ -48,7 +48,8 @@ jobs:
           tool: cargo-audit
       - name: audit
         # chrono non maintenu, uniquement transitif via icalendar (usage direct migré vers `time`, issue #31)
-        run: cargo audit --ignore RUSTSEC-2026-0543 --ignore RUSTSEC-2023-0071
+        # RUSTSEC-2023-0071 (rsa via sqlx-mysql 0.8) n'est plus ignoré : sqlx 0.9 rend rsa optionnel, absent du lock
+        run: cargo audit --ignore RUSTSEC-2026-0543
 
   # licences / bans / advisories des dépendances (cargo-deny, deny.toml)
   deny:

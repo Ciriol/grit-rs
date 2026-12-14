@@ -211,17 +211,17 @@ impl RemoteStore {
                             .iter()
                             .find(|(id, _)| *id == n.id)
                             .map(|(_, u)| u.clone());
-                        sqlx::query(&format!("INSERT INTO nodes (node_id, node_name, node_alias, node_created, node_completed, node_uid) VALUES ({}, {}, {}, {}, {}, {})", ph(1), ph(2), ph(3), ph(4), ph(5), ph(6)))
+                        sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO nodes (node_id, node_name, node_alias, node_created, node_completed, node_uid) VALUES ({}, {}, {}, {}, {}, {})", ph(1), ph(2), ph(3), ph(4), ph(5), ph(6))))
                             .bind(n.id).bind(&n.name).bind(&n.alias).bind(n.created).bind(n.completed).bind(uid)
                             .execute(&mut *tx).await.map_err(sqlx_err)?;
                     }
                     for n in g.nodes.values() {
                         for &c in &n.children {
-                            sqlx::query(&format!(
+                            sqlx::query(sqlx::AssertSqlSafe(format!(
                                 "INSERT INTO links (origin_id, dest_id) VALUES ({}, {})",
                                 ph(1),
                                 ph(2)
-                            ))
+                            )))
                             .bind(n.id)
                             .bind(c)
                             .execute(&mut *tx)
@@ -230,11 +230,11 @@ impl RemoteStore {
                         }
                     }
                     for (k, v) in &meta {
-                        sqlx::query(&format!(
+                        sqlx::query(sqlx::AssertSqlSafe(format!(
                             "INSERT INTO meta (key, value) VALUES ({}, {})",
                             ph(1),
                             ph(2)
-                        ))
+                        )))
                         .bind(k)
                         .bind(v)
                         .execute(&mut *tx)
