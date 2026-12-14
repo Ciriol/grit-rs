@@ -711,7 +711,6 @@ dependencies = [
 name = "grit-rs-cli"
 version = "2.8.0"
 dependencies = [
- "anyhow",
  "chrono",
  "clap",
  "clap_complete",

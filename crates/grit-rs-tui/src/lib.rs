@@ -18,13 +18,14 @@ use ratatui::backend::CrosstermBackend;
 
 use grit_rs_core::app::App;
 use grit_rs_core::model::today;
+use grit_rs_core::plugin::PluginError;
 use grit_rs_core::t;
 use state::{
     Armed, ConfirmAction, ConfirmState, Focus, InputAction, InputState, Mode, PalCmd, Tui,
 };
 
 /// Run the plugin.
-pub fn run(db: &Path, lang_override: Option<&str>) -> anyhow::Result<()> {
+pub fn run(db: &Path, lang_override: Option<&str>) -> Result<(), PluginError> {
     let app = App::open(db)?;
     // Langue : --lang / GRIT_LANG (explicite) > meta `lang` > env (déjà fait
     // dans main). La meta n'est appliquée que sans override explicite.
@@ -96,7 +97,7 @@ pub fn dump_frame_ansi() -> String {
 fn event_loop(
     tui: &mut Tui,
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
-) -> anyhow::Result<()> {
+) -> Result<(), PluginError> {
     let mut last_mouse: Option<(u16, u16)> = None;
     loop {
         terminal.draw(|f| render::draw(tui, f))?;
@@ -782,6 +783,7 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 mod tests {
     use super::*;
     use grit_rs_core::app::App;
+    use grit_rs_core::plugin::PluginError;
     use ratatui::backend::TestBackend;
     use ratatui::layout::Rect;
     use state::InputAction;
