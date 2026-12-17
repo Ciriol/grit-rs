@@ -27,6 +27,7 @@ err-link-cycle = cycles are not allowed
 err-link-diamond = diamonds are not allowed
 err-link-unroot-date = cannot unroot date node
 err-link-self = cannot link a node to itself
+err-link-unknown = invalid link
 err-name-reserved = name is reserved
 err-name-empty = invalid node name (empty name)
 err-name-too-long = invalid node name (name too long)

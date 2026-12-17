@@ -1450,9 +1450,9 @@ dependencies = [
 
 [[package]]
 name = "mirt-core"
-version = "0.1.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5f95220a04f93ff4c9d823e72b62f6440e0c1acc22045f69d8d94e5b46afc42"
+checksum = "d642a8b5ac2814dd25c71918a092d9b7778db035fe6004556ce25d9fa51e4c3f"
 dependencies = [
  "serde",
  "thiserror 2.0.21",

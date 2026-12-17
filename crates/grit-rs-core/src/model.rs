@@ -7,6 +7,12 @@
 
 pub use mirt_core::model::*;
 
+/// grit-rs graph type: a multitree with the **date-rooted** rule (a date node
+/// can never become a child). Since mirt-core 0.5, that rule is opt-in via the
+/// [`mirt_core::DateRooted`] combinator, so we shadow the glob re-export with
+/// this concrete alias — like the local `validate_*` wrappers below.
+pub type Graph = mirt_core::Graph<mirt_core::DateRooted<mirt_core::Multitree>>;
+
 /// Localized message for a [`LinkError`] (Fluent keys `err-link-*`).
 pub fn link_error_message(e: &LinkError) -> String {
     match e {
@@ -19,6 +25,9 @@ pub fn link_error_message(e: &LinkError) -> String {
         LinkError::NodeNotFound(id) => {
             crate::i18n::t_args("err-node-not-found-id", &[("id", id.to_string())])
         }
+        // `LinkError` is `#[non_exhaustive]` in mirt-core 0.6: future variants
+        // fall back to a generic localized message.
+        _ => crate::i18n::t("err-link-unknown"),
     }
 }
 

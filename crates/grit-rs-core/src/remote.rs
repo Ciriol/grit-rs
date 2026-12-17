@@ -206,7 +206,7 @@ impl RemoteStore {
                         .execute(&mut *tx)
                         .await
                         .map_err(sqlx_err)?;
-                    for n in g.nodes.values() {
+                    for n in g.nodes().values() {
                         let uid = uids
                             .iter()
                             .find(|(id, _)| *id == n.id)
@@ -215,7 +215,7 @@ impl RemoteStore {
                             .bind(n.id).bind(&n.name).bind(&n.alias).bind(n.created).bind(n.completed).bind(uid)
                             .execute(&mut *tx).await.map_err(sqlx_err)?;
                     }
-                    for n in g.nodes.values() {
+                    for n in g.nodes().values() {
                         for &c in &n.children {
                             sqlx::query(sqlx::AssertSqlSafe(format!(
                                 "INSERT INTO links (origin_id, dest_id) VALUES ({}, {})",
@@ -258,7 +258,7 @@ impl RemoteStore {
                         .execute(&mut *tx)
                         .await
                         .map_err(sqlx_err)?;
-                    for n in g.nodes.values() {
+                    for n in g.nodes().values() {
                         let uid = uids
                             .iter()
                             .find(|(id, _)| *id == n.id)
@@ -267,7 +267,7 @@ impl RemoteStore {
                             .bind(n.id).bind(&n.name).bind(&n.alias).bind(n.created).bind(n.completed).bind(uid)
                             .execute(&mut *tx).await.map_err(sqlx_err)?;
                     }
-                    for n in g.nodes.values() {
+                    for n in g.nodes().values() {
                         for &c in &n.children {
                             sqlx::query("INSERT INTO links (origin_id, dest_id) VALUES (?, ?)")
                                 .bind(n.id)

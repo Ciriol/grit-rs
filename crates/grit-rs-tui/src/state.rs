@@ -577,8 +577,10 @@ impl Tui {
             // made the undated-roots list random (and duplicated) per reload.
             for (rid, g) in self.app.roots_with_ids().unwrap_or_default() {
                 self.undated_roots.push(rid);
-                for (id, n) in g.nodes {
-                    self.graph.nodes.entry(id).or_insert(n);
+                for (id, n) in g.nodes() {
+                    if !self.graph.nodes().contains_key(id) {
+                        self.graph.add_node(n.clone());
+                    }
                 }
             }
         }
@@ -595,7 +597,7 @@ impl Tui {
             let f = f.to_lowercase();
             let mut set: HashSet<NodeId> = self
                 .graph
-                .nodes
+                .nodes()
                 .iter()
                 .filter(|(_, n)| n.name.to_lowercase().contains(&f))
                 .map(|(id, _)| *id)
@@ -1111,6 +1113,8 @@ impl Tui {
             SortMode::Name => SortMode::Id,
             SortMode::Id => SortMode::Status,
             SortMode::Status => SortMode::Name,
+            // `SortMode` is `#[non_exhaustive]` in mirt-core 0.6
+            _ => SortMode::Name,
         };
         self.info(t!("tui-sort-info", "mode" => format!("{:?}", self.sort_mode)));
         self.graph.sort_children(self.sort_mode);
@@ -1305,6 +1309,8 @@ impl Tui {
                     SortMode::Name => t!("tui-val-sort-name"),
                     SortMode::Id => t!("tui-val-sort-id"),
                     SortMode::Status => t!("tui-val-sort-status"),
+                    // `SortMode` is `#[non_exhaustive]` in mirt-core 0.6
+                    _ => t!("tui-val-sort-name"),
                 },
             },
             SettingRow {
@@ -1395,6 +1401,8 @@ impl Tui {
                     SortMode::Name => "name",
                     SortMode::Id => "id",
                     SortMode::Status => "status",
+                    // `SortMode` is `#[non_exhaustive]` in mirt-core 0.6
+                    _ => "name",
                 };
                 if let Err(e) = self.app.meta_set("sort_mode", v) {
                     self.error(e.to_string());
@@ -1418,29 +1426,17 @@ impl Tui {
         let mut g = self.graph.clone();
         if self.graph_filter_open {
             let done: Vec<NodeId> = g
-                .nodes
+                .nodes()
                 .keys()
                 .copied()
                 .filter(|&id| id != self.graph_root && self.graph.status(id) == Status::Completed)
                 .collect();
-            for id in done {
-                if let Some(n) = g.nodes.remove(&id) {
-                    for p in n.parents {
-                        if let Some(pn) = g.nodes.get_mut(&p) {
-                            pn.children.retain(|&c| c != id);
-                        }
-                    }
-                    for c in n.children {
-                        if let Some(cn) = g.nodes.get_mut(&c) {
-                            cn.parents.retain(|&p| p != id);
-                        }
-                    }
-                }
-            }
+            // `Graph::nodes` is private in mirt-core 0.6: rebuild via the
+            // public `filter` (keeps links whose both endpoints are kept).
+            g = self.graph.filter(|n| !done.contains(&n.id));
         }
         for &c in &self.graph_collapsed {
-            if let Some(n) = g.nodes.get(&c) {
-                let children = n.children.clone();
+            if let Some(children) = g.nodes().get(&c).map(|n| n.children.clone()) {
                 for ch in children {
                     let _ = g.unlink(c, ch);
                 }

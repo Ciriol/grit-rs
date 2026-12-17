@@ -343,12 +343,12 @@ mod tests {
         assert_eq!(s.warnings.len(), 2); // no-uid + RRULE
         // tasks under their DUE/DTSTART dates
         let g = app.get_graph("2026-12-10").unwrap().unwrap();
-        assert!(g.nodes.values().any(|n| n.name == "Buy milk"));
+        assert!(g.nodes().values().any(|n| n.name == "Buy milk"));
         let g = app.get_graph("2026-12-12").unwrap().unwrap();
-        assert!(g.nodes.values().any(|n| n.name == "dentist"));
+        assert!(g.nodes().values().any(|n| n.name == "dentist"));
         // completed status applied
         let g = app.get_graph("2026-12-11").unwrap().unwrap();
-        let done = g.nodes.values().find(|n| n.name == "Done thing").unwrap();
+        let done = g.nodes().values().find(|n| n.name == "Done thing").unwrap();
         assert!(done.completed.is_some());
         // uid stored
         assert!(app.store.get_node_by_uid("todo-1@test").unwrap().is_some());
