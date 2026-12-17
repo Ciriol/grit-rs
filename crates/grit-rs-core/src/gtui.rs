@@ -117,6 +117,8 @@ fn node_fill(g: &Graph, id: NodeId) -> Option<&'static str> {
             Status::Completed => Some("#9fd8cb"),
             Status::InProgress => Some("#f5e6a8"),
             Status::Inactive => None,
+            // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+            _ => None,
         }
     }
 }

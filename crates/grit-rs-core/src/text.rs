@@ -129,6 +129,8 @@ pub fn tree_string_opts(
                         Status::Inactive => 0,
                         Status::InProgress => 1,
                         Status::Completed => 2,
+                        // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+                        _ => 0,
                     }
                 };
                 // stable sort keeping previous order within a status
@@ -140,6 +142,9 @@ pub fn tree_string_opts(
                 with_rank.sort_by_key(|&(r, i, _)| (r, i));
                 ch = with_rank.into_iter().map(|(_, _, c)| c).collect();
             }
+            // `SortMode` is `#[non_exhaustive]` in mirt-core 0.6: unknown modes
+            // keep the natural (insertion) order.
+            _ => {}
         }
         ch
     }
@@ -221,10 +226,15 @@ pub fn export_lines(g: &Graph, root_id: NodeId, sort: SortMode) -> String {
                         Status::Inactive => 0,
                         Status::InProgress => 1,
                         Status::Completed => 2,
+                        // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+                        _ => 0,
                     }
                 };
                 ch.sort_by_key(|c| rank(*c));
             }
+            // `SortMode` is `#[non_exhaustive]` in mirt-core 0.6: unknown modes
+            // keep the natural (insertion) order.
+            _ => {}
         }
         for c in ch {
             walk(g, c, depth + 1, sort, out);

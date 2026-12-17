@@ -351,7 +351,7 @@ impl Store {
         let Some(row) = Self::node_row_c(conn, id)? else {
             return Ok(None);
         };
-        let mut graph = Graph::new();
+        let mut graph: Graph = Graph::new();
         graph.add_node(row.into());
         let mut queue: VecDeque<NodeId> = VecDeque::from([id]);
         let mut visited: HashSet<NodeId> = HashSet::from([id]);
@@ -381,9 +381,11 @@ impl Store {
                 }
             }
         }
-        for n in graph.nodes.values_mut() {
-            n.children.sort_unstable();
-            n.parents.sort_unstable();
+        for id in graph.all_ids() {
+            if let Some(n) = graph.get_mut(id) {
+                n.children.sort_unstable();
+                n.parents.sort_unstable();
+            }
         }
         Ok(Some(graph))
     }
@@ -408,9 +410,9 @@ impl Store {
 
     fn create_link_c(conn: &Connection, origin: NodeId, dest: NodeId) -> Result<(), StoreError> {
         let mut g = Self::graph_c(conn, origin)?.ok_or(StoreError::NodeNotFound(origin))?;
-        if !g.nodes.contains_key(&dest) {
+        if !g.nodes().contains_key(&dest) {
             let g2 = Self::graph_c(conn, dest)?.ok_or(StoreError::NodeNotFound(dest))?;
-            for (_, n) in g2.nodes {
+            for n in g2.nodes().values().cloned() {
                 g.add_node(n);
             }
         }
@@ -661,7 +663,7 @@ impl Store {
 
     /// The whole database as a single graph (every node and every link).
     pub fn full_graph(&self) -> Result<Graph, StoreError> {
-        let mut g = Graph::new();
+        let mut g: Graph = Graph::new();
         for row in self.all_nodes()? {
             g.add_node(row.into());
         }
@@ -672,9 +674,11 @@ impl Store {
             g.link(o, d)
                 .map_err(|e| StoreError::Corrupt(format!("invalid link {o}->{d}: {e}")))?;
         }
-        for n in g.nodes.values_mut() {
-            n.children.sort_unstable();
-            n.parents.sort_unstable();
+        for id in g.all_ids() {
+            if let Some(n) = g.get_mut(id) {
+                n.children.sort_unstable();
+                n.parents.sort_unstable();
+            }
         }
         Ok(g)
     }
@@ -884,9 +888,9 @@ impl Store {
                 target
             }
         };
-        if !g.nodes.contains_key(&target_id) {
+        if !g.nodes().contains_key(&target_id) {
             let g2 = Self::graph_c(&tx, target_id)?.ok_or(StoreError::NodeNotFound(target_id))?;
-            for (_, n) in g2.nodes {
+            for n in g2.nodes().values().cloned() {
                 g.add_node(n);
             }
         }
@@ -1664,7 +1668,7 @@ impl Store {
         tx.execute("DELETE FROM links", [])?;
         tx.execute("DELETE FROM meta", [])?;
         tx.execute("DELETE FROM nodes", [])?;
-        for n in g.nodes.values() {
+        for n in g.nodes().values() {
             let uid = uids
                 .iter()
                 .find(|(id, _)| *id == n.id)
@@ -1674,7 +1678,7 @@ impl Store {
                 rusqlite::params![n.id, n.name, n.alias, n.created, n.completed, uid],
             )?;
         }
-        for n in g.nodes.values() {
+        for n in g.nodes().values() {
             for &c in &n.children {
                 tx.execute(
                     "INSERT INTO links (origin_id, dest_id) VALUES (?1, ?2)",

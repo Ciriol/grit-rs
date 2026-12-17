@@ -27,6 +27,7 @@ err-link-cycle = les cycles ne sont pas autorisés
 err-link-diamond = les diamants ne sont pas autorisés
 err-link-unroot-date = impossible de détacher un nœud date
 err-link-self = impossible de lier un nœud à lui-même
+err-link-unknown = lien invalide
 err-name-reserved = nom réservé
 err-name-empty = nom de nœud invalide (vide)
 err-name-too-long = nom de nœud invalide (trop long)

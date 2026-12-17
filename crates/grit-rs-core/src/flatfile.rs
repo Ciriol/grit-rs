@@ -84,9 +84,9 @@ impl FlatFileStore {
             .collect();
         let doc = FlatDoc {
             version: 1,
-            nodes: g.nodes.values().cloned().collect(),
+            nodes: g.nodes().values().cloned().collect(),
             links: g
-                .nodes
+                .nodes()
                 .values()
                 .flat_map(|n| n.children.iter().map(|&c| (n.id, c)).collect::<Vec<_>>())
                 .collect(),

@@ -338,6 +338,8 @@ pub fn status_style(s: Status) -> Style {
         Status::Completed => Style::default().fg(GREEN()),
         Status::InProgress => Style::default().fg(YELLOW()),
         Status::Inactive => Style::default().fg(INACTIVE()),
+        // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+        _ => Style::default().fg(INACTIVE()),
     }
 }
 

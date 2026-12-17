@@ -914,7 +914,7 @@ mod tests {
         assert!(matches!(tui.mode, Mode::Normal));
         // node exists now
         let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
-        assert!(g.nodes.values().any(|n| n.name == "Call Dad"));
+        assert!(g.nodes().values().any(|n| n.name == "Call Dad"));
         assert!(tui.rows.iter().any(|r| {
             tui.graph
                 .get(r.id)
@@ -1021,7 +1021,7 @@ mod tests {
         // the graph contains both date nodes (cross-link pulls the other one
         // in), so find the date node by name rather than root_ids()[0]
         let date2 = *g
-            .nodes
+            .nodes()
             .iter()
             .find(|(_, n)| n.name == "2020-11-12")
             .unwrap()
@@ -1064,7 +1064,7 @@ mod tests {
         handle_key(&mut tui, key('m'));
         let g1 = tui.app.get_graph("2020-11-10").unwrap().unwrap();
         let date1 = *g1
-            .nodes
+            .nodes()
             .iter()
             .find(|(_, n)| n.name == "2020-11-10")
             .unwrap()
@@ -1104,7 +1104,7 @@ mod tests {
         assert!(tui.armed.is_none());
         let g = tui.app.get_graph("2030-01-15").unwrap().unwrap();
         let d = *g
-            .nodes
+            .nodes()
             .iter()
             .find(|(_, n)| n.name == "2030-01-15")
             .unwrap()
@@ -1131,7 +1131,7 @@ mod tests {
         assert!(matches!(tui.mode, Mode::Normal));
         let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
         let date2 = *g
-            .nodes
+            .nodes()
             .iter()
             .find(|(_, n)| n.name == "2020-11-12")
             .unwrap()
@@ -1205,7 +1205,7 @@ mod tests {
         // visible set = matches + their ancestors; every row must be in it
         let mut visible: std::collections::HashSet<grit_rs_core::model::NodeId> = tui
             .graph
-            .nodes
+            .nodes()
             .iter()
             .filter(|(_, n)| n.name.to_lowercase().contains("bread"))
             .map(|(id, _)| *id)
@@ -1498,7 +1498,7 @@ mod tests {
         handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let g = tui.app.get_graph("2030-01-15").unwrap().unwrap();
         assert!(
-            g.nodes.values().any(|n| n.name == "Future task"),
+            g.nodes().values().any(|n| n.name == "Future task"),
             "task not created under 2030-01-15"
         );
         // space on the mock date row is a no-op, not an error

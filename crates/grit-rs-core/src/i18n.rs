@@ -175,6 +175,8 @@ pub fn status_name(s: crate::model::Status) -> String {
         crate::model::Status::Completed => t("status-completed"),
         crate::model::Status::InProgress => t("status-in-progress"),
         crate::model::Status::Inactive => t("status-inactive"),
+        // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+        _ => t("status-inactive"),
     }
 }
 

@@ -463,6 +463,8 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
                     Status::Completed => "\"#9fd8cb\"", // like upstream fig2
                     Status::InProgress => "\"#f5e6a8\"",
                     Status::Inactive => "\"white\"",
+                    // `Status` is `#[non_exhaustive]` in mirt-core 0.6
+                    _ => "\"white\"",
                 },
             )
         };

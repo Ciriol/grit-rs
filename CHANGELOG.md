@@ -5,6 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 (see `RELEASING.md` for the release procedure).
 
+## [Unreleased]
+
+### Changed
+
+- Upgraded `mirt-core` 0.1.0 → **0.6.0** (backward compatible for grit-rs):
+  - `Graph::nodes` is now private → all direct field accesses replaced by the
+    public API (`nodes()`, `get`/`get_mut`, `add_node`, `filter`); the TUI graph
+    view pruning now uses `Graph::filter` instead of manual node removal.
+  - `Status`, `SortMode` and `LinkError` are `#[non_exhaustive]` → wildcard
+    match arms added (unknown variants behave like `Inactive`/`Name`); new
+    locale key `err-link-unknown` (en/fr) for the `LinkError` fallback.
+  - The « date nodes stay rooted » rule is opt-in since mirt-core 0.5:
+    `grit_rs_core::model::Graph` is now a concrete alias
+    `Graph<DateRooted<Multitree>>`, shadowing the glob re-export.
+
 ## [4.3.0] - 2026-12-18
 
 ### Changed
