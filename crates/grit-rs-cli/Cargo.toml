@@ -1,6 +1,6 @@
 [package]
 name = "grit-rs-cli"
-version = "4.3.0"
+version = "4.4.0"
 edition = "2024"
 rust-version = "1.89"
 description = "CLI plugins of grit-rs (commands implemented against grit-rs-core)."
@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-grit-rs-core = { path = "../grit-rs-core", version = "4.3.0" }
+grit-rs-core = { path = "../grit-rs-core", version = "4.4.0" }
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
 dirs = "7"
