@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-mirt-core = "0.6.0"
+mirt-core = "0.14.1"
 time = { version = "0.3", default-features = false, features = ["std", "macros", "parsing", "formatting", "local-offset"] }
 dirs = "7"
 fluent-bundle = "0.16"
