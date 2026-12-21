@@ -17,7 +17,7 @@ pub(crate) fn centered_rect(px: u16, py: u16, r: Rect) -> Rect {
     .split(popup_layout[1])[1]
 }
 
-pub(crate) fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str) {
+pub(crate) fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str, cursor: usize) {
     let _ = tui;
     let area = centered_rect(60, 18, frame.area());
     frame.render_widget(Clear, area);
@@ -28,7 +28,7 @@ pub(crate) fn draw_input(tui: &Tui, frame: &mut Frame, prompt: String, buf: &str
         .border_style(Style::default().fg(theme::SURFACE1()));
     let p = Paragraph::new(Line::from(Span::raw(buf.to_string()))).block(block);
     frame.render_widget(p, area);
-    let x = area.x + 1 + buf.chars().count() as u16;
+    let x = area.x + 1 + cursor as u16;
     let y = area.y + 1;
     frame.set_cursor_position((x.min(area.x + area.width - 2), y));
 }

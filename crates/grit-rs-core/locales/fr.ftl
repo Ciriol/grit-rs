@@ -138,6 +138,7 @@ tui-help-edit-rename = renommer
 tui-help-edit-alias = alias (vide = supprimer)
 tui-help-edit-del = supprimer / supprimer récursivement (avec confirmation)
 tui-help-edit-import = importer un fichier de lignes indentées
+tui-help-edit-cursor = champs de saisie : déplacer le curseur, supprimer au curseur (plus besoin d'effacer le champ)
 tui-help-link-l = armer un lien depuis la sélection — Entrée sur la cible l'applique
 tui-help-link-u = armer un unlink — Entrée sur la cible l'applique
 tui-help-link-m = armer un déplacement — Entrée sur le nouveau parent l'applique

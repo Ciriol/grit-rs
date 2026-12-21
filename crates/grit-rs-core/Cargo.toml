@@ -1,6 +1,6 @@
 [package]
 name = "grit-rs-core"
-version = "4.3.0"
+version = "4.4.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Core domain of grit-rs: multitree model, SQLite store, app logic, i18n, text/graph output, iCal."
@@ -9,7 +9,7 @@ repository = "https://github.com/Ciriol/grit-rs"
 homepage = "https://github.com/Ciriol/grit-rs"
 
 [dependencies]
-mirt-core = "0.6.0"
+mirt-core = "0.14.1"
 time = { version = "0.3", default-features = false, features = ["std", "macros", "parsing", "formatting", "local-offset"] }
 dirs = "7"
 fluent-bundle = "0.16"

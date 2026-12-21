@@ -51,7 +51,7 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     footer::draw_footer(tui, frame, chunks[2]);
 
     match &tui.mode {
-        Mode::Input(st) => overlays::draw_input(tui, frame, st.prompt.clone(), &st.buf),
+        Mode::Input(st) => overlays::draw_input(tui, frame, st.prompt.clone(), &st.buf, st.cursor),
         Mode::Confirm(st) => overlays::draw_confirm(frame, &st.prompt),
         Mode::Help => help::draw_help(frame, area),
         // settings is a mod: drawn over the main area so the header (with the
