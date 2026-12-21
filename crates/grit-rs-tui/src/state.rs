@@ -88,6 +88,86 @@ pub struct InputState {
     pub buf: String,
     /// ? (see source).
     pub action: InputAction,
+    /// Cursor position, in **chars** (0 = before the first char, `buf.chars().count()` = end).
+    pub cursor: usize,
+}
+
+impl InputState {
+    /// New input state with the cursor at the end of `buf`.
+    pub fn new(prompt: String, buf: String, action: InputAction) -> Self {
+        let cursor = buf.chars().count();
+        Self {
+            prompt,
+            buf,
+            action,
+            cursor,
+        }
+    }
+
+    /// Byte offset of the cursor inside `buf`.
+    fn byte_pos(&self) -> usize {
+        self.buf
+            .char_indices()
+            .nth(self.cursor)
+            .map(|(i, _)| i)
+            .unwrap_or(self.buf.len())
+    }
+
+    /// Move the cursor one char to the left.
+    pub fn move_left(&mut self) {
+        self.cursor = self.cursor.saturating_sub(1);
+    }
+
+    /// Move the cursor one char to the right.
+    pub fn move_right(&mut self) {
+        self.cursor = (self.cursor + 1).min(self.buf.chars().count());
+    }
+
+    /// Move the cursor to the start of the buffer.
+    pub fn move_home(&mut self) {
+        self.cursor = 0;
+    }
+
+    /// Move the cursor to the end of the buffer.
+    pub fn move_end(&mut self) {
+        self.cursor = self.buf.chars().count();
+    }
+
+    /// Delete the char before the cursor (no-op at position 0).
+    pub fn backspace(&mut self) {
+        if self.cursor == 0 {
+            return;
+        }
+        let end = self.byte_pos();
+        let start = self.buf[..end]
+            .char_indices()
+            .last()
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        self.buf.replace_range(start..end, "");
+        self.cursor -= 1;
+    }
+
+    /// Delete the char under the cursor (no-op at the end).
+    pub fn delete(&mut self) {
+        let start = self.byte_pos();
+        if start >= self.buf.len() {
+            return;
+        }
+        let len = self.buf[start..]
+            .chars()
+            .next()
+            .map(|c| c.len_utf8())
+            .unwrap_or(0);
+        self.buf.replace_range(start..start + len, "");
+    }
+
+    /// Insert a char at the cursor position.
+    pub fn insert(&mut self, c: char) {
+        let pos = self.byte_pos();
+        self.buf.insert(pos, c);
+        self.cursor += 1;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1348,11 +1428,11 @@ impl Tui {
                 self.info(t!("tui-lang-changed", "lang" => next));
             }
             SettingKind::DbPath => {
-                self.mode = Mode::Input(InputState {
-                    prompt: t!("tui-prompt-db"),
-                    buf: self.app.db_path().display().to_string(),
-                    action: InputAction::SetDbPath,
-                });
+                self.mode = Mode::Input(InputState::new(
+                    t!("tui-prompt-db"),
+                    self.app.db_path().display().to_string(),
+                    InputAction::SetDbPath,
+                ));
             }
             SettingKind::Backend => {
                 // backends disponibles aujourd'hui : sqlite (flat/postgres/mysql au jalon suivant)
@@ -1462,11 +1542,11 @@ impl Tui {
     pub fn cal_add(&mut self) {
         let d = date::format_date(&self.cal_cursor).to_string();
         self.set_view(&d);
-        self.mode = Mode::Input(InputState {
-            prompt: t!("tui-new-task-for-date", "date" => d),
-            buf: String::new(),
-            action: InputAction::AddChild,
-        });
+        self.mode = Mode::Input(InputState::new(
+            t!("tui-new-task-for-date", "date" => d),
+            String::new(),
+            InputAction::AddChild,
+        ));
     }
 
     /// Stats of every date node covered by the visible month grid (6 weeks

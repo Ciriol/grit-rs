@@ -144,11 +144,31 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                 KeyCode::Esc => tui.mode = Mode::Normal,
                 KeyCode::Enter => tui.do_input(&st),
                 KeyCode::Backspace => {
-                    st.buf.pop();
+                    st.backspace();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::Delete => {
+                    st.delete();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::Left => {
+                    st.move_left();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::Right => {
+                    st.move_right();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::Home => {
+                    st.move_home();
+                    tui.mode = Mode::Input(st);
+                }
+                KeyCode::End => {
+                    st.move_end();
                     tui.mode = Mode::Input(st);
                 }
                 KeyCode::Char(c) => {
-                    st.buf.push(c);
+                    st.insert(c);
                     tui.mode = Mode::Input(st);
                 }
                 _ => tui.mode = Mode::Input(st),
@@ -435,36 +455,35 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
 fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
     match cmd {
         PalCmd::AddChild => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-add-child"),
-                buf: String::new(),
-                action: InputAction::AddChild,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-add-child"),
+                String::new(),
+                InputAction::AddChild,
+            ))
         }
         PalCmd::AddRoot => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-add-root"),
-                buf: String::new(),
-                action: InputAction::AddRoot,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-add-root"),
+                String::new(),
+                InputAction::AddRoot,
+            ))
         }
         PalCmd::Rename => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-rename"),
-                buf: tui
-                    .selected_id()
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-rename"),
+                tui.selected_id()
                     .and_then(|id| tui.graph.get(id))
                     .map(|n| n.name.clone())
                     .unwrap_or_default(),
-                action: InputAction::Rename,
-            })
+                InputAction::Rename,
+            ))
         }
         PalCmd::Alias => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-alias"),
-                buf: String::new(),
-                action: InputAction::Alias,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-alias"),
+                String::new(),
+                InputAction::Alias,
+            ))
         }
         PalCmd::Check => {
             if let Some(id) = tui.selected_id() {
@@ -529,18 +548,18 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
             }
         }
         PalCmd::Import => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-import"),
-                buf: String::new(),
-                action: InputAction::ImportFile,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-import"),
+                String::new(),
+                InputAction::ImportFile,
+            ))
         }
         PalCmd::ViewNode => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-view"),
-                buf: String::new(),
-                action: InputAction::ViewNode,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-view"),
+                String::new(),
+                InputAction::ViewNode,
+            ))
         }
         PalCmd::Today => tui.set_view(&today()),
         PalCmd::Dates => {
@@ -550,11 +569,11 @@ fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         }
         PalCmd::Stat => tui.show_stat = !tui.show_stat,
         PalCmd::Filter => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-filter"),
-                buf: tui.filter.clone().unwrap_or_default(),
-                action: InputAction::Filter,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-filter"),
+                tui.filter.clone().unwrap_or_default(),
+                InputAction::Filter,
+            ))
         }
         PalCmd::Reload => {
             tui.reload();
@@ -584,11 +603,11 @@ fn handle_normal(tui: &mut Tui, key: KeyEvent) -> bool {
             }
         }
         KeyCode::Char('/') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-filter-short"),
-                buf: tui.filter.clone().unwrap_or_default(),
-                action: InputAction::Filter,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-filter-short"),
+                tui.filter.clone().unwrap_or_default(),
+                InputAction::Filter,
+            ))
         }
         KeyCode::Tab => tui.cycle_mod(),
         KeyCode::BackTab => tui.focus_next(),
@@ -646,18 +665,18 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
         }
         KeyCode::Char(' ') | KeyCode::Char('x') => tui.toggle_check(),
         KeyCode::Char('a') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-add-child"),
-                buf: String::new(),
-                action: InputAction::AddChild,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-add-child"),
+                String::new(),
+                InputAction::AddChild,
+            ))
         }
         KeyCode::Char('A') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-add-root"),
-                buf: String::new(),
-                action: InputAction::AddRoot,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-add-root"),
+                String::new(),
+                InputAction::AddRoot,
+            ))
         }
         KeyCode::Char('r') => {
             let cur = tui
@@ -665,22 +684,21 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
                 .and_then(|id| tui.graph.get(id))
                 .map(|n| n.name.clone())
                 .unwrap_or_default();
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-rename"),
-                buf: cur,
-                action: InputAction::Rename,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-rename"),
+                cur,
+                InputAction::Rename,
+            ))
         }
         KeyCode::Char('e') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-alias"),
-                buf: tui
-                    .selected_id()
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-alias"),
+                tui.selected_id()
                     .and_then(|id| tui.graph.get(id))
                     .and_then(|n| n.alias.clone())
                     .unwrap_or_default(),
-                action: InputAction::Alias,
-            })
+                InputAction::Alias,
+            ))
         }
         KeyCode::Char('L') => {
             if let Some(id) = tui.selected_id() {
@@ -718,18 +736,18 @@ fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool {
             }
         }
         KeyCode::Char('i') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-import"),
-                buf: String::new(),
-                action: InputAction::ImportFile,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-import"),
+                String::new(),
+                InputAction::ImportFile,
+            ))
         }
         KeyCode::Char('v') => {
-            tui.mode = Mode::Input(InputState {
-                prompt: t!("tui-prompt-view"),
-                buf: String::new(),
-                action: InputAction::ViewNode,
-            })
+            tui.mode = Mode::Input(InputState::new(
+                t!("tui-prompt-view"),
+                String::new(),
+                InputAction::ViewNode,
+            ))
         }
         KeyCode::Char('s') => tui.show_stat = !tui.show_stat,
         KeyCode::Char('t') => {
@@ -957,6 +975,61 @@ mod tests {
             tui.app.resolve("ali").unwrap(),
             grit_rs_core::app::Resolved::Id(id)
         );
+    }
+
+    #[test]
+    fn input_cursor_editing() {
+        let mut tui = tui_with_data();
+        handle_key(&mut tui, key('j'));
+        let id = tui.selected_id().unwrap();
+        let original = tui.graph.get(id).unwrap().name.clone();
+        let chars: Vec<char> = original.chars().collect();
+        let n = chars.len();
+        assert!(n >= 4, "test needs a name of at least 4 chars");
+
+        // open rename: buffer prefilled, cursor at the end
+        handle_key(&mut tui, key('r'));
+        let Mode::Input(st) = &tui.mode else {
+            panic!("expected input mode");
+        };
+        assert_eq!(st.buf, original);
+        assert_eq!(st.cursor, n);
+
+        // move 3 chars left and insert in the middle — no clearing needed
+        for _ in 0..3 {
+            handle_key(&mut tui, KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        }
+        type_text(&mut tui, "X");
+        // buf = chars[..n-3] + "X" + chars[n-3..], cursor after X
+        handle_key(
+            &mut tui,
+            KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE),
+        );
+        // backspace removed the X: buf = original again, cursor at n-3
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE));
+        // delete removed the char under the cursor: buf = chars[..n-3] + chars[n-2..]
+        type_text(&mut tui, "Y");
+        // buf = chars[..n-3] + "Y" + chars[n-2..]
+        // Home / End jump to the bounds
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+        type_text(&mut tui, ">");
+        handle_key(&mut tui, KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+        type_text(&mut tui, "<");
+
+        let mut expected = String::from(">");
+        expected.extend(chars[..n - 3].iter());
+        expected.push('Y');
+        expected.extend(chars[n - 2..].iter());
+        expected.push('<');
+        let Mode::Input(st) = &tui.mode else {
+            panic!("expected input mode");
+        };
+        assert_eq!(st.buf, expected);
+        assert_eq!(st.cursor, expected.chars().count());
+
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let g = tui.app.get_graph(&id.to_string()).unwrap().unwrap();
+        assert_eq!(g.get(id).unwrap().name, expected);
     }
 
     #[test]
@@ -1306,11 +1379,11 @@ mod tests {
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         tui.mode = Mode::Help;
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
-        tui.mode = Mode::Input(InputState {
-            prompt: "test".into(),
-            buf: "abc".into(),
-            action: InputAction::AddChild,
-        });
+        tui.mode = Mode::Input(InputState::new(
+            "test".into(),
+            "abc".into(),
+            InputAction::AddChild,
+        ));
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         tui.mode = Mode::Dates {
             items: vec!["2020-11-10".into()],

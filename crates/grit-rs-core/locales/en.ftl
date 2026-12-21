@@ -138,6 +138,7 @@ tui-help-edit-rename = rename
 tui-help-edit-alias = alias (empty = remove)
 tui-help-edit-del = delete / delete recursively (with confirmation)
 tui-help-edit-import = import an indented-lines file
+tui-help-edit-cursor = text fields: move the cursor, delete at cursor (no need to clear the field)
 tui-help-link-l = arm a link from the selection — Enter on the target applies it
 tui-help-link-u = arm an unlink — Enter on the target applies it
 tui-help-link-m = arm a move — Enter on the new parent applies it

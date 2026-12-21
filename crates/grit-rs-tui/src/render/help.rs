@@ -45,6 +45,7 @@ pub(crate) fn draw_help(frame: &mut Frame, area: Rect) {
                 ("e", "tui-help-edit-alias"),
                 ("d / D", "tui-help-edit-del"),
                 ("i", "tui-help-edit-import"),
+                ("←/→, Home/End, Del", "tui-help-edit-cursor"),
             ],
         ),
         (
