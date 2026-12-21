@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cursor-based editing in TUI text input overlays** (new child / new root /
+  rename / alias / filter / import / view / db path): the fields now have a
+  real cursor — `←`/`→` move it, `Home`/`End` jump to the bounds, `Backspace`
+  deletes before the cursor and `Del` deletes under it, typed characters are
+  inserted at the cursor. Prefilled fields (rename, alias, filter) can now be
+  edited in place without clearing them first. New help line + locale key
+  `tui-help-edit-cursor` (en/fr).
+
 ### Changed
 
+- Upgraded `mirt-core` 0.6.0 → **0.14.1** (backward compatible for grit-rs,
+  no code change needed: grit-rs only uses the stable public API and the
+  `Graph<DateRooted<Multitree>>` alias; the 0.7.0 `Constraints::check_link`
+  signature change does not affect it since grit-rs implements no custom
+  constraint). Brings `remove_node`, `dag_longest_path`, incremental transitive
+  closure, `DateRange`/`parse_date_flexible`, `entropy`,
+  `topological_generations`, `to_dot`, `to_graphml`, `to_node_link_json`,
+  `lexicographical_topological_sort`, `edge_weight_mut` and the security /
+  robustness hardening of 0.14.x.
 - Upgraded `mirt-core` 0.1.0 → **0.6.0** (backward compatible for grit-rs):
   - `Graph::nodes` is now private → all direct field accesses replaced by the
     public API (`nodes()`, `get`/`get_mut`, `add_node`, `filter`); the TUI graph
