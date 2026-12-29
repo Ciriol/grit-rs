@@ -2153,4 +2153,72 @@ mod tests {
             }
         }
     }
+
+    /// Issue #57 : les hints du footer ne sont jamais coupés en plein mot sur
+    /// terminal étroit — segments « touche: action » conservés entiers (les
+    /// plus prioritaires d'abord) puis « … » si des segments sont écartés.
+    #[test]
+    fn footer_hints_fit_terminal_width_without_mid_word_clipping() {
+        grit_rs_core::i18n::init(Some("en"));
+        let full = t!("tui-hint-tree");
+        let src_segs: Vec<&str> = full
+            .split("  ")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        assert!(src_segs.len() > 5, "attendu une chaîne de hints à segments");
+
+        // largeur suffisante : chaîne rendue telle quelle
+        assert_eq!(render::footer::fit_hints(&full, 500), full);
+
+        // largeurs étroites : segments entiers uniquement + « … » final
+        for w in [30u16, 50, 70, 90] {
+            let fitted = render::footer::fit_hints(&full, w);
+            assert!(
+                ratatui::text::Line::from(fitted.as_str()).width() <= w as usize,
+                "{w}: trop large: {fitted:?}"
+            );
+            assert!(
+                fitted.ends_with('…'),
+                "{w}: truncation attendue: {fitted:?}"
+            );
+            assert!(
+                fitted.starts_with("Tab: mod"),
+                "{w}: 1er segment perdu: {fitted:?}"
+            );
+            for seg in fitted
+                .trim_end_matches('…')
+                .split("  ")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                assert!(
+                    src_segs.contains(&seg),
+                    "{w}: segment partiel/inconnu: {seg:?}"
+                );
+            }
+        }
+
+        // rendu réel (TestBackend) : la ligne des hints tient dans la largeur
+        // et correspond exactement à fit_hints
+        for w in [60u16, 80, 120, 400] {
+            let mut tui = tui_with_data(); // focus Tree par défaut
+            let backend = TestBackend::new(w, 30);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+            let buf = terminal.backend().buffer();
+            let y = buf.area.height - 1; // footer = 2 lignes, hints = dernière
+            let mut row = String::new();
+            for x in 0..buf.area.width {
+                row.push_str(buf[(x, y)].symbol());
+            }
+            let row = row.trim_end();
+            assert!(
+                ratatui::text::Line::from(row).width() <= w as usize,
+                "{w}: débordement: {row:?}"
+            );
+            let expected = render::footer::fit_hints(&t!("tui-hint-tree"), w);
+            assert_eq!(row, expected.trim_end(), "{w}: rendu != fit_hints");
+        }
+    }
 }
