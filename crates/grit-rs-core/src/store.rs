@@ -752,6 +752,14 @@ impl Store {
         Ok(())
     }
 
+    /// Delete a metadata key (issue #62: cleanup of orphan link roles).
+    pub fn meta_delete(&self, key: &str) -> Result<(), StoreError> {
+        self.ensure_writable()?;
+        self.conn
+            .execute("DELETE FROM meta WHERE key = ?1", params![key])?;
+        Ok(())
+    }
+
     /// Per-date-node counters for the calendar view: for every root node
     /// whose name is a `YYYY-MM-DD` date in `[from, to]`, the size of its
     /// whole subtree (`total`, recursive; a multi-parent node is counted once
@@ -1495,6 +1503,8 @@ pub trait Storage {
     fn meta_get(&self, key: &str) -> Result<Option<String>, StoreError>;
     /// Write a metadata key.
     fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError>;
+    /// Delete a metadata key (issue #62: orphan link-role cleanup).
+    fn meta_delete(&self, key: &str) -> Result<(), StoreError>;
     /// Per-day completion stats in [from, to].
     fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError>;
     /// Parent kinds of date nodes in [from, to].
@@ -1611,6 +1621,9 @@ impl Storage for Store {
     }
     fn meta_set(&self, key: &str, value: &str) -> Result<(), StoreError> {
         self.meta_set(key, value)
+    }
+    fn meta_delete(&self, key: &str) -> Result<(), StoreError> {
+        self.meta_delete(key)
     }
     fn date_stats(&self, from: &str, to: &str) -> Result<Vec<DateStat>, StoreError> {
         self.date_stats(from, to)

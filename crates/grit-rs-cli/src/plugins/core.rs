@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 use grit_rs_core::app::App;
-use grit_rs_core::model::{NodeId, today};
+use grit_rs_core::model::{LinkRole, NodeId, today};
 use grit_rs_core::plugin::{CliPlugin, PluginError};
 use grit_rs_core::t;
 use grit_rs_core::text;
@@ -136,6 +136,10 @@ pub enum CoreCommands {
         origin: String,
         /// Link targets.
         targets: Vec<String>,
+        /// Role when ORIGIN is a date: `declared` or `due` (issue #62).
+        /// Default: `due` if the target already has a declaration, else `declared`.
+        #[arg(long = "role", value_parser = ["declared", "due"])]
+        role: Option<String>,
     },
     /// Remove an existing link between two nodes
     Unlink {
@@ -515,9 +519,22 @@ fn run_core(
                 }
             }
         }
-        CoreCommands::Link { origin, targets } => {
+        CoreCommands::Link {
+            origin,
+            targets,
+            role,
+        } => {
+            let role = match role.as_deref() {
+                None => None,
+                Some(s) => match LinkRole::parse(s) {
+                    Some(r) => Some(r),
+                    None => {
+                        return Err(PluginError::Msg(t!("err-link-role-invalid", "role" => s)));
+                    }
+                },
+            };
             for t in &targets {
-                if let Err(e) = app.link(&origin, t) {
+                if let Err(e) = app.link_with_role(&origin, t, role) {
                     eprintln!(
                         "{}",
                         t!("cli-couldnt-link", "origin" => origin.as_str(), "target" => t, "err" => err_msg(&e))
@@ -655,6 +672,20 @@ fn run_core(
             }
             for line in text::stat_lines(&g, id) {
                 println!("{line}");
+            }
+            // issue #62 : dates déclarée/échéance du nœud (rôles de liens).
+            if let Ok(roots) = app.date_parents_of(&node)
+                && !roots.is_empty()
+            {
+                let list = roots
+                    .iter()
+                    .map(|(d, r)| match r {
+                        Some(role) => format!("{} {d}", grit_rs_core::i18n::t(role.label_key())),
+                        None => d.clone(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                println!("{}", t!("cli-stat-dates", "list" => list));
             }
         }
     }

@@ -66,3 +66,47 @@ pub fn validate_node_alias(alias: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Role of a link between a date root and a task (issue #62): a task is
+/// « declared » on day X and « due » on day Y (X ≤ Y), and appears in every
+/// day of the interval [X, Y].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LinkRole {
+    /// The date the task was declared on (`add -p <date>`).
+    Declared,
+    /// The due date of the task (`link <date> <task>` by default).
+    Due,
+}
+
+impl LinkRole {
+    /// Stable string stored in the `meta` table.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LinkRole::Declared => "declared",
+            LinkRole::Due => "due",
+        }
+    }
+
+    /// Parse a stored / CLI role string.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "declared" => Some(LinkRole::Declared),
+            "due" => Some(LinkRole::Due),
+            _ => None,
+        }
+    }
+
+    /// Locale key of the human label (« déclarée » / « échéance »).
+    pub fn label_key(&self) -> &'static str {
+        match self {
+            LinkRole::Declared => "role-declared",
+            LinkRole::Due => "role-due",
+        }
+    }
+}
+
+/// `meta` key carrying the role of the link origin -> dest (issue #62,
+/// route 1: roles live in the schema v2 `meta` table, no migration).
+pub fn link_role_key(origin: NodeId, dest: NodeId) -> String {
+    format!("link_role:{origin}:{dest}")
+}

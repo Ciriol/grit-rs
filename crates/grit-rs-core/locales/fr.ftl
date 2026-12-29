@@ -298,3 +298,14 @@ tui-set-readonly = Lecture seule
 tui-prompt-db = Fichier de base (appliqué au prochain lancement) :
 tui-cfg-saved = enregistré dans la config : { $key } = { $value } (appliqué au prochain lancement)
 cli-migrated = { $nodes } nœuds migrés vers le backend "{ $backend }" ({ $dest })
+
+# issue #62 — rôles déclarée/échéance & intervalle [X,Y]
+role-declared = déclarée
+role-due = échéance
+err-link-role-cardinality = une tâche ne peut avoir qu'une seule date de déclaration et qu'une seule échéance
+err-link-date-order = la date de déclaration { $x } ne doit pas être après l'échéance { $y }
+err-link-role-invalid = rôle de lien invalide : { $role }
+tui-agenda-ongoing = dont { $count } en cours
+tui-agenda-due-mark = (échéance)
+tui-agenda-due-at = (échéance { $date })
+cli-stat-dates = dates : { $list }

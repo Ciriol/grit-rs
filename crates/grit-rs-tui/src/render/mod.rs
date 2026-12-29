@@ -24,7 +24,7 @@ use ratatui::widgets::{
 
 use crate::state::{AgendaItem, Focus, Mod, Mode, PalCmd, Tui};
 use crate::theme;
-use grit_rs_core::model::{DAY_START_OFFSET_HOURS, Status, today};
+use grit_rs_core::model::{DAY_START_OFFSET_HOURS, LinkRole, Status, today};
 use grit_rs_core::store::DateStat;
 use grit_rs_core::t;
 use grit_rs_core::text;
@@ -63,9 +63,31 @@ pub fn draw(tui: &mut Tui, frame: &mut Frame) {
     }
 }
 
+/// Issue #60 (variante H2) : filtre les spans de la zone droite du header à la
+/// largeur disponible en retirant ceux de queue (aide → tri → focus → armé →
+/// filtre) — jamais de coupure en plein span, comme `fit_hints` pour le footer.
+fn fit_header_right(mut spans: Vec<Span>, max_w: usize) -> Vec<Span> {
+    while !spans.is_empty() && Line::from(spans.clone()).width() > max_w {
+        spans.pop();
+    }
+    spans
+}
+
+/// Issue #62 : date ISO « 2027-01-04 » → « 04/01 » pour les badges et
+/// annotations compacts (tree ⇄ étendu, agenda « échéance »).
+pub(crate) fn short_date(iso: &str) -> String {
+    let b = iso.as_bytes();
+    if b.len() == 10 && b[4] == b'-' && b[7] == b'-' {
+        format!("{}/{}", &iso[8..10], &iso[5..7])
+    } else {
+        iso.to_string()
+    }
+}
+
 pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
-    // left: app name + mod tabs; center: current view node (today's date);
-    // right: filter / armed link / focus / sort
+    // Issue #60 variante H2 : gauche = logo + nœud de vue ; centre = onglets de
+    // mods (centrés) ; droite = filtre / armé / focus / tri / aide, filtrée à
+    // la largeur disponible (fit_header_right).
     let active = tui.active_mod();
     let mut left = vec![Span::styled(
         format!("{} grit-rs ", theme::ICON_LOGO),
@@ -74,9 +96,29 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
             .bg(theme::MAUVE())
             .add_modifier(Modifier::BOLD),
     )];
+    let view_node = tui.graph.get(tui.view_id);
+    left.push(Span::raw(" "));
+    if let Some(n) = view_node {
+        let st = tui.graph.status(n.id);
+        left.push(Span::styled(
+            format!("{} ", st.checkbox()),
+            theme::status_style(st),
+        ));
+        left.push(Span::styled(
+            n.name.clone(),
+            Style::default().add_modifier(Modifier::BOLD),
+        ));
+        left.push(Span::styled(
+            format!(" {}", text::id_label(n)),
+            theme::dim(),
+        ));
+    } else {
+        left.push(Span::styled(format!(" {}", tui.view), Style::default()));
+    }
+    let mut tabs = Vec::new();
     for m in [Mod::Dashboard, Mod::Graph, Mod::Settings] {
         let on = m == active;
-        left.push(Span::styled(
+        tabs.push(Span::styled(
             format!(" {} ", m.name()),
             if on {
                 Style::default()
@@ -87,25 +129,6 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
                 theme::dim()
             },
         ));
-    }
-    let view_node = tui.graph.get(tui.view_id);
-    let mut center = Vec::new();
-    if let Some(n) = view_node {
-        let st = tui.graph.status(n.id);
-        center.push(Span::styled(
-            format!("{} ", st.checkbox()),
-            theme::status_style(st),
-        ));
-        center.push(Span::styled(
-            n.name.clone(),
-            Style::default().add_modifier(Modifier::BOLD),
-        ));
-        center.push(Span::styled(
-            format!(" {}", text::id_label(n)),
-            theme::dim(),
-        ));
-    } else {
-        center.push(Span::styled(format!(" {}", tui.view), Style::default()));
     }
 
     let mut right_spans = Vec::new();
@@ -126,20 +149,29 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
         Style::default().fg(theme::BLUE()),
     ));
     right_spans.push(Span::styled(
-        t!(
-            "tui-sort",
-            "mode" => format!("{:?}", tui.sort_mode),
-            "hidden" => if tui.hide_completed {
-                t!("tui-sort-hidden")
-            } else {
-                String::new()
-            }
+        format!(
+            "{} ",
+            t!(
+                "tui-sort",
+                "mode" => format!("{:?}", tui.sort_mode),
+                "hidden" => if tui.hide_completed {
+                    t!("tui-sort-hidden")
+                } else {
+                    String::new()
+                }
+            )
         ),
         theme::dim(),
     ));
     right_spans.push(Span::styled(t!("tui-hint-help-quit"), theme::dim()));
+
     let left_line = Line::from(left);
-    let right_line = Line::from(right_spans);
+    let tabs_line = Line::from(tabs);
+    // Largeur dispo pour la zone droite : terminal - gauche - onglets - 2
+    // colonnes de respiration. Évite le débordement constaté à 100 cols.
+    let fixed = left_line.width() + tabs_line.width() + 2;
+    let avail = (area.width as usize).saturating_sub(fixed);
+    let right_line = Line::from(fit_header_right(right_spans, avail));
     let h = Layout::horizontal([
         Constraint::Length(left_line.width() as u16),
         Constraint::Min(0),
@@ -147,10 +179,7 @@ pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
     ])
     .split(area);
     frame.render_widget(Paragraph::new(left_line), h[0]);
-    frame.render_widget(
-        Paragraph::new(Line::from(center)).alignment(Alignment::Center),
-        h[1],
-    );
+    frame.render_widget(Paragraph::new(tabs_line).alignment(Alignment::Center), h[1]);
     frame.render_widget(Paragraph::new(right_line).alignment(Alignment::Right), h[2]);
 }
 
