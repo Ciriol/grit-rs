@@ -1,24 +1,39 @@
 //! TUI state: visible rows, selection, modes and actions.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use grit_rs_core::date::{self, Date, Duration};
 use ratatui::layout::Rect;
 
 use crate::theme;
-use grit_rs_core::app::{App, AppError, Resolved, UndatedRootStat};
-use grit_rs_core::model::{Graph, NodeId, Status, today};
+use grit_rs_core::app::{App, AppError, Resolved, SpanningTask, UndatedRootStat};
+use grit_rs_core::model::{Graph, LinkRole, NodeId, Status, today};
 use grit_rs_core::store::{DateParentKinds, DateStat};
 use grit_rs_core::t;
 use grit_rs_core::text::SortMode;
+
+/// One agenda day row (issue #62): direct descendants stats when the day has
+/// a date node, strict-intermediate interval tasks (X < day < Y), and the
+/// due-day marker.
+#[derive(Debug, Clone)]
+pub struct AgendaDay {
+    /// ISO day (YYYY-MM-DD).
+    pub day: String,
+    /// Direct descendants stats (None when the day has no date node).
+    pub direct: Option<DateStat>,
+    /// Open interval tasks spanning this day.
+    pub spanning: Vec<SpanningTask>,
+    /// This day is the due date of at least one interval task.
+    pub is_due: bool,
+}
 
 /// One row of the agenda pane: a date, the "undated roots" separator, or an
 /// undated root node.
 #[derive(Debug, Clone)]
 pub enum AgendaItem {
     /// ? (see source).
-    Date(DateStat),
+    Date(AgendaDay),
     /// Separator row.
     Separator,
     /// ? (see source).
@@ -40,6 +55,9 @@ pub struct Row {
     pub has_children: bool,
     /// ? (see source).
     pub multi_parent: bool,
+    /// Role-tagged direct date parents (issue #62): (ISO date, role) pairs,
+    /// e.g. [(declared X, Declared), (due Y, Due)] for an interval task.
+    pub date_roles: Vec<(String, LinkRole)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -671,6 +689,8 @@ impl Tui {
     /// Recompute the visible tree rows.
     pub fn rebuild_rows(&mut self) {
         let mut rows = Vec::new();
+        // issue #62 : rôle-tagged date parents per node (extended ⇄ badge).
+        let date_roles = self.app.date_roles_map().unwrap_or_default();
         let filter = self.filter.clone();
         // When filtering, show matching nodes plus their ancestors.
         let visible: Option<HashSet<NodeId>> = filter.as_ref().map(|f| {
@@ -694,6 +714,7 @@ impl Tui {
             collapsed: &'a HashSet<NodeId>,
             visible: &'a Option<HashSet<NodeId>>,
             hide_completed: bool,
+            roles: &'a HashMap<NodeId, Vec<(String, LinkRole)>>,
         }
 
         fn walk(c: &mut WalkCtx, id: NodeId, depth: usize, guides: &mut Vec<bool>) {
@@ -715,6 +736,7 @@ impl Tui {
                 is_last,
                 has_children: !n.children.is_empty(),
                 multi_parent: n.parents.len() > 1,
+                date_roles: c.roles.get(&id).cloned().unwrap_or_default(),
             });
             if !n.children.is_empty() && (c.visible.is_some() || !c.collapsed.contains(&id)) {
                 for (i, &ch) in n.children.iter().enumerate() {
@@ -733,6 +755,7 @@ impl Tui {
                 collapsed: &self.collapsed,
                 visible: &visible,
                 hide_completed: self.hide_completed,
+                roles: &date_roles,
             };
             walk(&mut ctx, self.view_id, 0, &mut guides);
         }
@@ -746,6 +769,7 @@ impl Tui {
                     is_last: true,
                     has_children: false,
                     multi_parent: false,
+                    date_roles: Vec::new(),
                 });
             }
         }
@@ -759,6 +783,7 @@ impl Tui {
                 is_last: true,
                 has_children: false,
                 multi_parent: false,
+                date_roles: Vec::new(),
             });
             self.undated_marker = Some(rows.len() - 1);
             for rid in undated {
@@ -769,6 +794,7 @@ impl Tui {
                         collapsed: &self.collapsed,
                         visible: &visible,
                         hide_completed: self.hide_completed,
+                        roles: &date_roles,
                     };
                     walk(&mut ctx, rid, 0, &mut Vec::new());
                 }
@@ -1574,24 +1600,55 @@ impl Tui {
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
-    /// Agenda pane rows: date nodes with tasks in the 30 days from the
-    /// current view's date (the window is anchored on the view, not on the
-    /// calendar cursor, so moving the cursor never shifts the rows).
-    pub fn cal_agenda_rows(&self) -> Vec<DateStat> {
+    /// Agenda window: [view date, view date + 30 days] as ISO strings (the
+    /// window is anchored on the view, not on the calendar cursor, so moving
+    /// the cursor never shifts the rows).
+    fn agenda_window(&self) -> (String, String) {
         let from_d = Self::parse_view_date(&self.view);
         let from = date::format_date(&from_d).to_string();
-        let to = date::format_date(&((from_d) + Duration::days(30))).to_string();
+        let to = date::format_date(&(from_d + Duration::days(30))).to_string();
+        (from, to)
+    }
+
+    /// Agenda pane rows: date nodes with tasks in the agenda window.
+    pub fn cal_agenda_rows(&self) -> Vec<DateStat> {
+        let (from, to) = self.agenda_window();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
-    /// Agenda pane items: the date rows, then (if any) a separator and one
+    /// Agenda pane items (issue #62): one row per day of the window that has
+    /// direct stats (date node), strict-intermediate interval tasks, or a due
+    /// marker — merged chronologically — then (if any) a separator and one
     /// row per undated root node.
     pub fn agenda_items(&self) -> Vec<AgendaItem> {
-        let mut items: Vec<AgendaItem> = self
-            .cal_agenda_rows()
-            .into_iter()
-            .map(AgendaItem::Date)
-            .collect();
+        let (from, to) = self.agenda_window();
+        let stats = self.app.date_stats(&from, &to).unwrap_or_default();
+        let spanning = self.app.spanning_by_day(&from, &to).unwrap_or_default();
+        let dues = self.app.due_days(&from, &to).unwrap_or_default();
+        let mut days: BTreeMap<String, AgendaDay> = BTreeMap::new();
+        fn day_entry<'a>(
+            days: &'a mut BTreeMap<String, AgendaDay>,
+            day: &str,
+        ) -> &'a mut AgendaDay {
+            days.entry(day.to_string()).or_insert_with(|| AgendaDay {
+                day: day.to_string(),
+                direct: None,
+                spanning: Vec::new(),
+                is_due: false,
+            })
+        }
+        for s in stats {
+            let date = s.date.clone();
+            day_entry(&mut days, &date).direct = Some(s);
+        }
+        for sp in spanning {
+            let day = sp.day.clone();
+            day_entry(&mut days, &day).spanning = sp.tasks;
+        }
+        for d in dues {
+            day_entry(&mut days, &d).is_due = true;
+        }
+        let mut items: Vec<AgendaItem> = days.into_values().map(AgendaItem::Date).collect();
         let roots = self.app.undated_root_stats().unwrap_or_default();
         if !roots.is_empty() {
             items.push(AgendaItem::Separator);
@@ -1607,6 +1664,35 @@ impl Tui {
         let from = date::format_date(&anchor).to_string();
         let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
         self.app.date_parent_kinds(&from, &to).unwrap_or_default()
+    }
+
+    /// Issue #62 : open interval tasks (strict intermediate days) and due days
+    /// over the visible month grid, as (day → spanning task count, due days).
+    pub fn cal_month_intervals(&self) -> (HashMap<String, usize>, HashSet<String>) {
+        let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
+        let from = date::format_date(&anchor).to_string();
+        let to = date::format_date(&(anchor + Duration::days(41))).to_string();
+        Self::interval_maps(&self.app, &from, &to)
+    }
+
+    /// Issue #62 : same as `cal_month_intervals` for the 7 days of the
+    /// cursor's week (narrow week strip).
+    pub fn cal_week_intervals(&self) -> (HashMap<String, usize>, HashSet<String>) {
+        let anchor = Self::week_anchor(self.cal_cursor, self.week_monday);
+        let from = date::format_date(&anchor).to_string();
+        let to = date::format_date(&(anchor + Duration::days(6))).to_string();
+        Self::interval_maps(&self.app, &from, &to)
+    }
+
+    /// Issue #62 : (day → open interval task count, due days) over [from, to].
+    fn interval_maps(app: &App, from: &str, to: &str) -> (HashMap<String, usize>, HashSet<String>) {
+        let spanning = app.spanning_by_day(from, to).unwrap_or_default();
+        let dues = app.due_days(from, to).unwrap_or_default();
+        let mut counts = HashMap::new();
+        for d in spanning {
+            counts.insert(d.day, d.tasks.len());
+        }
+        (counts, dues)
     }
 
     /// Move the agenda selection.
@@ -1627,17 +1713,19 @@ impl Tui {
             return;
         };
         match item {
-            AgendaItem::Date(r) => {
-                let d = r.date.clone();
+            AgendaItem::Date(d) => {
+                // Jour avec nœud date ou jour intermédiaire d'intervalle
+                // (date mock, issue #62) : même navigation.
+                let day = d.day.clone();
                 if self.armed.is_some() {
-                    self.perform_armed_on_date(&d);
+                    self.perform_armed_on_date(&day);
                     return;
                 }
-                if let Some(cd) = date::parse_date(&d) {
+                if let Some(cd) = date::parse_date(&day) {
                     self.cal_cursor = cd;
                 }
                 self.focus = Focus::Tree;
-                self.set_view(&d);
+                self.set_view(&day);
             }
             AgendaItem::Root(r) => {
                 let sel = r.id.to_string();
@@ -1658,11 +1746,11 @@ impl Tui {
         let cs = date::format_date(&self.cal_cursor).to_string();
         self.agenda_sel = items
             .iter()
-            .position(|it| matches!(it, AgendaItem::Date(r) if r.date == cs))
+            .position(|it| matches!(it, AgendaItem::Date(r) if r.day == cs))
             .or_else(|| {
                 items
                     .iter()
-                    .position(|it| matches!(it, AgendaItem::Date(r) if r.date > cs))
+                    .position(|it| matches!(it, AgendaItem::Date(r) if r.day > cs))
             })
             .unwrap_or(items.len().saturating_sub(1));
     }

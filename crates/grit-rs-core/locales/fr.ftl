@@ -307,4 +307,5 @@ err-link-date-order = la date de déclaration { $x } ne doit pas être après l'
 err-link-role-invalid = rôle de lien invalide : { $role }
 tui-agenda-ongoing = dont { $count } en cours
 tui-agenda-due-mark = (échéance)
+tui-agenda-due-at = (échéance { $date })
 cli-stat-dates = dates : { $list }

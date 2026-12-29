@@ -79,42 +79,52 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 prefix.push(Span::styled(count, meta_st));
                 list_items.push(ListItem::new(Line::from(prefix)));
             }
-            AgendaItem::Date(r) => {
-                let st = if r.open > 0 {
-                    Style::default().fg(theme::YELLOW())
-                } else {
-                    Style::default().fg(theme::GREEN())
-                };
+            AgendaItem::Date(d) => {
+                let day = d.day.as_str();
                 // jour de la semaine (day-0 = lundi .. day-6 = dimanche)
-                let wd = date::parse_date(&r.date)
-                    .map(|d| d.weekday().number_days_from_monday())
+                let wd = date::parse_date(day)
+                    .map(|dd| dd.weekday().number_days_from_monday())
                     .unwrap_or(0);
                 let dow = grit_rs_core::i18n::t(&format!("day-{wd}"));
                 // étiquette relative vs aujourd'hui
                 let today_d = date::parse_date(&today()).expect("today() is a valid date");
-                let rel = match date::parse_date(&r.date) {
-                    Some(d) if d == today_d => t!("tui-agenda-today"),
-                    Some(d) if d == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
-                    Some(d) if d == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
+                let rel = match date::parse_date(day) {
+                    Some(dd) if dd == today_d => t!("tui-agenda-today"),
+                    Some(dd) if dd == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),
+                    Some(dd) if dd == today_d - Duration::days(1) => t!("tui-agenda-yesterday"),
                     _ => String::new(),
                 };
-                // barre de progression ▰▱ sur 5 cellules
-                let done = r.total - r.open;
-                let filled = if r.total > 0 {
-                    ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
-                } else {
-                    0
-                };
-                let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
                 // les racines dates prennent la couleur dédiée (gras conservé)
                 let date_st = Style::default()
                     .fg(theme::DATE_ROOT())
                     .add_modifier(Modifier::BOLD);
-                // Issue #61 : barre et compteur en dim, alignés à droite.
-                let meta_st = st.add_modifier(Modifier::DIM);
-                let count = format!(" {}/{}", r.open, r.total);
                 let dow_span = Span::styled(format!("{dow} "), theme::dim());
-                let date_span = Span::styled(format!("{} ", r.date), date_st);
+                let date_span = Span::styled(format!("{day} "), date_st);
+                // issue #62 : marqueur « (échéance) » sur le jour Y.
+                let due_span = if d.is_due {
+                    Span::styled(
+                        format!("{} ", t!("tui-agenda-due-mark")),
+                        Style::default().fg(theme::MAUVE()),
+                    )
+                } else {
+                    Span::raw("")
+                };
+                // issue #62 : annotation des tâches d'intervalle en cours
+                // (jours strictement intermédiaires) : « dont N en cours
+                // (échéance JJ/MM) · #id ».
+                let ann_span = if d.spanning.is_empty() {
+                    Span::raw("")
+                } else {
+                    let mut s = t!("tui-agenda-ongoing", "count" => d.spanning.len());
+                    for task in &d.spanning {
+                        s.push_str(&format!(
+                            " {} · #{}",
+                            t!("tui-agenda-due-at", "date" => short_date(&task.due)),
+                            task.id
+                        ));
+                    }
+                    Span::styled(s, theme::dim())
+                };
                 let rel_span = Span::styled(
                     if rel.is_empty() {
                         String::new()
@@ -123,20 +133,73 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     },
                     Style::default().fg(theme::MAUVE()),
                 );
-                // 2 colonnes réservées au symbole de surbrillance (« > ») de la
-                // List ; en panneau étroit le préfixe est raccourci (le suffixe
-                // « (aujourd'hui) » saute en premier) pour garder barre et
-                // compteur visibles (issue #60b/#61).
-                let mut prefix = vec![dow_span, date_span, rel_span];
-                let fixed = 1 + bar.chars().count() + count.chars().count();
-                let avail = (inner.width as usize).saturating_sub(2 + fixed);
-                let prefix_w = fit_prefix(&mut prefix, avail);
-                let pad = (inner.width as usize)
-                    .saturating_sub(2 + prefix_w + bar.chars().count() + count.chars().count());
-                prefix.push(Span::raw(" ".repeat(pad)));
-                prefix.push(Span::styled(bar, meta_st));
-                prefix.push(Span::styled(count, meta_st));
-                list_items.push(ListItem::new(Line::from(prefix)));
+                match &d.direct {
+                    Some(r) => {
+                        let st = if r.open > 0 {
+                            Style::default().fg(theme::YELLOW())
+                        } else {
+                            Style::default().fg(theme::GREEN())
+                        };
+                        // barre de progression ▰▱ sur 5 cellules
+                        let done = r.total - r.open;
+                        let filled = if r.total > 0 {
+                            ((done * 5 + r.total - 1) / r.total).clamp(0, 5) as usize
+                        } else {
+                            0
+                        };
+                        let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
+                        // Issue #61 : barre et compteur en dim, alignés à droite.
+                        let meta_st = st.add_modifier(Modifier::DIM);
+                        let count = format!(" {}/{}", r.open, r.total);
+                        // 2 colonnes réservées au symbole de surbrillance (« > »)
+                        // de la List ; en panneau étroit le préfixe est raccourci
+                        // (issue #60b/#61) : le suffixe relatif saute en premier,
+                        // puis l'annotation d'intervalle.
+                        let mut prefix = vec![dow_span, date_span, due_span, ann_span, rel_span];
+                        let fixed = 1 + bar.chars().count() + count.chars().count();
+                        let avail = (inner.width as usize).saturating_sub(2 + fixed);
+                        let prefix_w = fit_prefix(&mut prefix, avail);
+                        let pad = (inner.width as usize).saturating_sub(
+                            2 + prefix_w + bar.chars().count() + count.chars().count(),
+                        );
+                        prefix.push(Span::raw(" ".repeat(pad)));
+                        prefix.push(Span::styled(bar, meta_st));
+                        prefix.push(Span::styled(count, meta_st));
+                        list_items.push(ListItem::new(Line::from(prefix)));
+                    }
+                    None => {
+                        // Jour sans nœud date (intervalle uniquement, issue #62) :
+                        // ligne d'annotation seule, sans barre ni compteur. En
+                        // panneau étroit, le suffixe relatif saute en premier
+                        // puis l'annotation est tronquée (« … ») plutôt que
+                        // sautée : c'est l'information porteuse de la ligne.
+                        let mut prefix = vec![dow_span, date_span, due_span, rel_span];
+                        let mut ann = ann_span;
+                        let ann_w = Line::from(vec![ann.clone()]).width();
+                        let fixed_w = Line::from(prefix.clone()).width();
+                        let avail = (inner.width as usize).saturating_sub(2 + fixed_w);
+                        if ann_w > avail && !rel.is_empty() {
+                            prefix.pop(); // le suffixe relatif saute en premier
+                        }
+                        let fixed_w = Line::from(prefix.clone()).width();
+                        let avail = (inner.width as usize).saturating_sub(2 + fixed_w);
+                        if Line::from(vec![ann.clone()]).width() > avail {
+                            let mut truncated = String::new();
+                            for c in ann.content.chars() {
+                                let candidate = format!("{truncated}{c}");
+                                if Line::from(Span::raw(candidate.clone())).width()
+                                    > avail.saturating_sub(1)
+                                {
+                                    break;
+                                }
+                                truncated = candidate;
+                            }
+                            ann.content = format!("{truncated}…").into();
+                        }
+                        prefix.push(ann);
+                        list_items.push(ListItem::new(Line::from(prefix)));
+                    }
+                }
             }
         }
     }

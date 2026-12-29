@@ -307,4 +307,5 @@ err-link-date-order = declaration date { $x } must not be after due date { $y }
 err-link-role-invalid = invalid link role: { $role }
 tui-agenda-ongoing = including { $count } ongoing
 tui-agenda-due-mark = (due)
+tui-agenda-due-at = (due { $date })
 cli-stat-dates = dates: { $list }

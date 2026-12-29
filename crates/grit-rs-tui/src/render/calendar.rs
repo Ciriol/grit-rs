@@ -16,6 +16,8 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     for k in &kinds {
         kinds_by_date.insert(k.date.clone(), k);
     }
+    // issue #62 : tâches d'intervalle en cours (○) et jours d'échéance (◆).
+    let (spanning_map, due_set) = tui.cal_month_intervals();
     let anchor = Tui::month_anchor(cursor, week_monday);
     let today_d = date::parse_date(&today()).expect("today() is a valid date");
     let title = t!(
@@ -101,6 +103,9 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 .get(&key)
                 .map(|s| (s.open, s.total))
                 .unwrap_or((0, 0));
+            // issue #62 : tâches d'intervalle en cours (○) et jour d'échéance (◆).
+            let spanning = spanning_map.get(&key).copied().unwrap_or(0);
+            let is_due = due_set.contains(&key);
             // Couleur de remplissage : racine(s) des parents des tâches du
             // jour (feature v2.6.0 conservée en C1, issue #61).
             let fill = match (by_date.get(&key), kinds_by_date.get(&key)) {
@@ -118,13 +123,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 _ => None,
             };
             // Points des tâches ouvertes (C1) — remplace le compteur numérique.
-            let dots = if open == 0 {
-                String::new()
-            } else if open <= 3 {
-                "●".repeat(open as usize)
-            } else {
-                format!("{}+{}", "●".repeat(3), open - 3)
-            };
+            // issue #62 : complétés par ○ (intervalle) et ◆ (échéance).
             if in_month && cell.width >= 2 && cell.height >= 1 {
                 let style = DayCellStyle {
                     open,
@@ -133,15 +132,20 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     is_cursor: d == cursor,
                     is_today: d == today_d,
                     fill,
+                    spanning,
+                    is_due,
                 };
                 draw_day_cell(frame, cell, d, &style);
             } else if !in_month && cell.height >= 2 {
-                // Jour hors mois : numéro aligné à droite + points atténués.
+                // Jour hors mois : numéro aligné à droite + marqueurs atténués.
                 let num = format!("{:>width$}", d.day(), width = cell.width as usize);
-                let lines = vec![
-                    Line::from(Span::styled(num, num_st)),
-                    Line::from(Span::styled(dots, theme::dim())),
-                ];
+                let mut lines = vec![Line::from(Span::styled(num, num_st))];
+                let markers = day_markers(open, spanning, is_due, cell.width as usize, false);
+                if !markers.is_empty() {
+                    let dimmed: Vec<Span> =
+                        markers.into_iter().map(|s| s.style(theme::dim())).collect();
+                    lines.push(Line::from(dimmed));
+                }
                 frame.render_widget(Paragraph::new(lines), cell);
             } else {
                 // Repli minimal (cellules minuscules) : numéro seul.
@@ -169,6 +173,8 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     for s in &stats {
         by_date.insert(s.date.clone(), s);
     }
+    // issue #62 : tâches d'intervalle en cours (○) et jours d'échéance (◆).
+    let (spanning_map, due_set) = tui.cal_week_intervals();
     let week_start = Tui::week_anchor(cursor, week_monday);
     let today_d = date::parse_date(&today()).expect("today() is a valid date");
     let title = format!(
@@ -225,6 +231,9 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             .get(&key)
             .map(|s| (s.open, s.total))
             .unwrap_or((0, 0));
+        // issue #62 : tâches d'intervalle en cours (○) et jour d'échéance (◆).
+        let spanning = spanning_map.get(&key).copied().unwrap_or(0);
+        let is_due = due_set.contains(&key);
         let in_month = d.month() == cursor.month() && d.year() == cursor.year();
         let mut num_st = if in_month {
             Style::default()
@@ -248,22 +257,11 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             Style::default()
         };
         let num = format!("{:>width$}", d.day(), width = cell.width as usize);
-        let dots = if open == 0 {
-            String::new()
-        } else if open <= 3 {
-            "●".repeat(open as usize)
-        } else {
-            format!("{}+{}", "●".repeat(3), open - 3)
-        };
-        let lines = vec![
-            Line::from(Span::styled(num, num_st)),
-            Line::from(Span::styled(
-                dots,
-                Style::default()
-                    .fg(theme::GREEN())
-                    .add_modifier(Modifier::DIM),
-            )),
-        ];
+        let mut lines = vec![Line::from(Span::styled(num, num_st))];
+        let markers = day_markers(open, spanning, is_due, cell.width as usize, false);
+        if !markers.is_empty() {
+            lines.push(Line::from(markers));
+        }
         frame.render_widget(Paragraph::new(lines).style(fill_st), cell);
     }
 }
@@ -283,6 +281,10 @@ pub(crate) struct DayCellStyle {
     /// Remplissage couleur racines (feature v2.6.0 conservée) : split
     /// diagonal (c1 haut-gauche, c2 bas-droite) appliqué au fond de la cellule.
     pub(crate) fill: Option<(Color, Color)>,
+    /// Tâches d'intervalle en cours ce jour (marqueurs ○, issue #62).
+    pub(crate) spanning: usize,
+    /// Jour d'échéance d'au moins une tâche d'intervalle (marqueur ◆, issue #62).
+    pub(crate) is_due: bool,
 }
 
 /// Dessine un jour du mois courant SANS bordure (issue #61, variante C1) :
@@ -299,6 +301,8 @@ pub(crate) fn draw_day_cell(frame: &mut Frame, cell: Rect, d: Date, style: &DayC
         is_cursor,
         is_today,
         fill,
+        spanning,
+        is_due,
     } = *style;
     // Remplissage couleur racines (prioritaire) : split diagonal sur tout le
     // fond de la cellule (plus de bordure à colorer).
@@ -339,23 +343,13 @@ pub(crate) fn draw_day_cell(frame: &mut Frame, cell: Rect, d: Date, style: &DayC
         Span::raw(" ".repeat(pad)),
         Span::styled(num, num_st),
     ])];
-    // Points des tâches ouvertes (remplace le compteur numérique).
-    if cell.height >= 2 && open > 0 {
-        let dots = if open <= 3 {
-            "●".repeat(open as usize)
-        } else {
-            format!("{}+{}", "●".repeat(3), open - 3)
-        };
-        let dots_st = if fill.is_some() {
-            Style::default()
-                .fg(theme::BASE())
-                .add_modifier(Modifier::DIM)
-        } else {
-            Style::default()
-                .fg(theme::GREEN())
-                .add_modifier(Modifier::DIM)
-        };
-        lines.push(Line::from(Span::styled(dots, dots_st)));
+    // Marqueurs du jour : ● tâches directes ouvertes, ○ tâches d'intervalle
+    // en cours, ◆ jour d'échéance (issue #62).
+    if cell.height >= 2 && (open > 0 || spanning > 0 || is_due) {
+        let markers = day_markers(open, spanning, is_due, cell.width as usize, fill.is_some());
+        if !markers.is_empty() {
+            lines.push(Line::from(markers));
+        }
     }
     // Fond subtil C1 pour les jours avec tâches (hors pilules et remplissage
     // racines, qui priment).
@@ -365,4 +359,67 @@ pub(crate) fn draw_day_cell(frame: &mut Frame, cell: Rect, d: Date, style: &DayC
         Style::default()
     };
     frame.render_widget(Paragraph::new(lines).style(base), cell);
+}
+
+/// Issue #62 : compose la ligne de marqueurs d'un jour dans la limite de
+/// `budget` colonnes — ● tâches directes ouvertes (vert), ○ tâches
+/// d'intervalle en cours (bleu), ◆ jour d'échéance (mauve). Sur fond de
+/// remplissage racines (`on_fill`), le texte repasse en BASE pour rester
+/// lisible. Les compteurs > 3 sont condensés en « ●●●+n ».
+fn day_markers(
+    open: i64,
+    spanning: usize,
+    is_due: bool,
+    budget: usize,
+    on_fill: bool,
+) -> Vec<Span<'static>> {
+    let mut out: Vec<Span> = Vec::new();
+    let mut used = 0usize;
+    if open > 0 && used < budget {
+        let dots = if open <= 3 {
+            "●".repeat(open as usize)
+        } else {
+            format!("{}+{}", "●".repeat(3), open - 3)
+        };
+        let take: String = dots.chars().take(budget - used).collect();
+        used += take.chars().count();
+        let st = if on_fill {
+            Style::default()
+                .fg(theme::BASE())
+                .add_modifier(Modifier::DIM)
+        } else {
+            Style::default()
+                .fg(theme::GREEN())
+                .add_modifier(Modifier::DIM)
+        };
+        out.push(Span::styled(take, st));
+    }
+    if spanning > 0 && used < budget {
+        let circles = if spanning <= 3 {
+            "○".repeat(spanning)
+        } else {
+            format!("{}+{}", "○".repeat(3), spanning - 3)
+        };
+        let take: String = circles.chars().take(budget - used).collect();
+        used += take.chars().count();
+        let st = if on_fill {
+            Style::default()
+                .fg(theme::BASE())
+                .add_modifier(Modifier::DIM)
+        } else {
+            Style::default()
+                .fg(theme::BLUE())
+                .add_modifier(Modifier::DIM)
+        };
+        out.push(Span::styled(take, st));
+    }
+    if is_due && used < budget {
+        let st = if on_fill {
+            Style::default().fg(theme::BASE())
+        } else {
+            Style::default().fg(theme::MAUVE())
+        };
+        out.push(Span::styled("◆".to_string(), st));
+    }
+    out
 }

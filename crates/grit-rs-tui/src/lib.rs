@@ -1542,6 +1542,7 @@ mod tests {
             is_last: true,
             has_children: false,
             multi_parent: false,
+            date_roles: Vec::new(),
         });
         tui.selected = tui.rows.len() - 1;
         assert_eq!(tui.selected_id(), Some(0));
@@ -2416,6 +2417,8 @@ mod tests {
                     is_cursor: false,
                     is_today: false,
                     fill: None,
+                    spanning: 0,
+                    is_due: false,
                 };
                 render::calendar::draw_day_cell(
                     f,
@@ -2453,6 +2456,8 @@ mod tests {
                     is_cursor: false,
                     is_today: true,
                     fill: None,
+                    spanning: 0,
+                    is_due: false,
                 };
                 render::calendar::draw_day_cell(
                     f,
@@ -2529,5 +2534,165 @@ mod tests {
             content.contains("2/2"),
             "compteur open/total visible en étroit:\n{content}"
         );
+    }
+
+    /// Issue #62 : une tâche déclarée X + échéance Y produit des lignes
+    /// d'agenda sur les jours strictement intermédiaires (annotation
+    /// « en cours »), le jour Y porte le marqueur d'échéance, et les
+    /// compteurs restent ceux des descendants directs.
+    #[test]
+    fn agenda_interval_days_and_due_marker() {
+        let app = App::open_in_memory().unwrap();
+        let (task, _) = app.add_child("Dossier", "2020-11-10").unwrap();
+        app.add_child("Rapport", "2020-11-15").unwrap();
+        // échéance : rôle `due` par défaut (la tâche a déjà une déclarée).
+        app.link("2020-11-15", &task.to_string()).unwrap();
+        let tui = Tui::new(app, "2020-11-10".to_string());
+        let items = tui.agenda_items();
+        let days: Vec<&state::AgendaDay> = items
+            .iter()
+            .filter_map(|it| match it {
+                state::AgendaItem::Date(d) => Some(d),
+                _ => None,
+            })
+            .collect();
+        // 10 (direct) + 11..14 (intervalle) + 15 (direct + échéance) = 6 jours.
+        assert_eq!(days.len(), 6, "{days:?}");
+        assert_eq!(days[0].day, "2020-11-10");
+        assert!(
+            days[0].direct.is_some() && !days[0].is_due && days[0].spanning.is_empty(),
+            "jour X : direct seulement: {:?}",
+            days[0]
+        );
+        for d in &days[1..5] {
+            assert!(
+                d.direct.is_none(),
+                "jour intermédiaire sans nœud date: {d:?}"
+            );
+            assert_eq!(d.spanning.len(), 1, "une tâche en cours: {d:?}");
+            assert_eq!(d.spanning[0].due, "2020-11-15");
+            assert_eq!(d.spanning[0].id, task);
+            assert!(!d.is_due);
+        }
+        assert_eq!(days[5].day, "2020-11-15");
+        assert!(
+            days[5].direct.is_some() && days[5].is_due && days[5].spanning.is_empty(),
+            "jour Y : direct + marqueur échéance: {:?}",
+            days[5]
+        );
+    }
+
+    /// Issue #62 : rendu de l'agenda — annotation « dont N en cours
+    /// (échéance JJ/MM) · #id » sur les jours intermédiaires et marqueur
+    /// « (échéance) » sur le jour Y, compteurs directs inchangés.
+    #[test]
+    fn agenda_interval_rendering_fr() {
+        grit_rs_core::i18n::init(Some("fr"));
+        let app = App::open_in_memory().unwrap();
+        let (task, _) = app.add_child("Dossier", "2020-11-10").unwrap();
+        app.add_child("Rapport", "2020-11-15").unwrap();
+        app.link("2020-11-15", &task.to_string()).unwrap();
+        let mut tui = Tui::new(app, "2020-11-10".to_string());
+        let backend = TestBackend::new(160, 32);
+        let mut term = Terminal::new(backend).unwrap();
+        term.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = term.backend().to_string();
+        // Jour intermédiaire : annotation complète.
+        let line = content
+            .lines()
+            .find(|l| l.contains("2020-11-11"))
+            .expect("ligne du jour intermédiaire");
+        assert!(line.contains("dont 1 en cours"), "annotation: {line}");
+        assert!(line.contains("(échéance 15/11)"), "échéance: {line}");
+        assert!(
+            line.contains(&format!("#{}", task)),
+            "id de la tâche: {line}"
+        );
+        // Jour Y : marqueur « (échéance) » + compteurs des descendants directs.
+        let line = content
+            .lines()
+            .find(|l| l.contains("2020-11-15"))
+            .expect("ligne du jour d'échéance");
+        assert!(line.contains("(échéance)"), "marqueur échéance: {line}");
+        assert!(line.contains("2/2"), "compteurs directs: {line}");
+    }
+
+    /// Issue #62 : badge ⇄ étendu dans l'arbre — dans l'arbre du jour X on ne
+    /// montre que l'échéance Y, dans l'arbre du jour Y que la déclarée X
+    /// (la date de la vue est exclue du badge).
+    #[test]
+    fn tree_badge_extended_interval() {
+        grit_rs_core::i18n::init(Some("fr"));
+        let app = App::open_in_memory().unwrap();
+        let (task, _) = app.add_child("Dossier", "2020-11-10").unwrap();
+        app.add_child("Rapport", "2020-11-15").unwrap();
+        app.link("2020-11-15", &task.to_string()).unwrap();
+        let mut tui = Tui::new(app, "2020-11-10".to_string());
+        // Arbre du jour X (déclarée) : le badge montre l'échéance Y.
+        let backend = TestBackend::new(120, 32);
+        let mut term = Terminal::new(backend).unwrap();
+        term.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = term.backend().to_string();
+        let line = content
+            .lines()
+            .find(|l| l.contains("Dossier"))
+            .expect("ligne de la tâche dans l'arbre du jour X");
+        assert!(line.contains('⇄'), "badge présent: {line}");
+        assert!(line.contains("15/11"), "échéance affichée: {line}");
+        assert!(!line.contains("10/11"), "date de la vue exclue: {line}");
+        // Arbre du jour Y (échéance) : le badge montre la déclarée X.
+        tui.set_view("2020-11-15");
+        let backend = TestBackend::new(120, 32);
+        let mut term = Terminal::new(backend).unwrap();
+        term.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = term.backend().to_string();
+        let line = content
+            .lines()
+            .find(|l| l.contains("Dossier"))
+            .expect("ligne de la tâche dans l'arbre du jour Y");
+        assert!(line.contains('⇄'), "badge présent: {line}");
+        assert!(line.contains("10/11"), "déclarée affichée: {line}");
+        assert!(!line.contains("15/11"), "date de la vue exclue: {line}");
+    }
+
+    /// Issue #62 : marqueurs calendrier ○ (tâches d'intervalle en cours) et
+    /// ◆ (jour d'échéance) aux côtés des ● des tâches directes.
+    #[test]
+    fn calendar_interval_markers() {
+        use grit_rs_core::date;
+        theme::init(None, None);
+        let backend = TestBackend::new(12, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let style = render::calendar::DayCellStyle {
+                    open: 1,
+                    total: 2,
+                    num_st: ratatui::style::Style::default(),
+                    is_cursor: false,
+                    is_today: false,
+                    fill: None,
+                    spanning: 2,
+                    is_due: true,
+                };
+                render::calendar::draw_day_cell(
+                    f,
+                    Rect::new(0, 0, 10, 4),
+                    date::ymd_i32(2020, 11, 3).unwrap(),
+                    &style,
+                );
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let mut s = String::new();
+        for y in 0..4 {
+            for x in 0..10 {
+                s.push_str(buf[(x, y)].symbol());
+            }
+            s.push('\n');
+        }
+        assert!(s.contains('●'), "tâches directes: {s:?}");
+        assert!(s.contains("○○"), "tâches d'intervalle: {s:?}");
+        assert!(s.contains('◆'), "jour d'échéance: {s:?}");
     }
 }

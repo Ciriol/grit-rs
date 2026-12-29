@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Declared/due link roles & interval agenda** (issue #62): a task can be
+  « declared » on day X (parent link, role `declared`) and « due » on day Y
+  (role `due`), X ≤ Y validated at link creation (at most one declared + one
+  due per task, localized error otherwise). The task appears in every day of
+  [X, Y]: on the bounds as a direct descendant (usual open/total counters),
+  on strict intermediate days as an agenda annotation (« dont N en cours
+  (échéance JJ/MM) · #id ») and as dim `○` calendar markers; the due day
+  carries a `◆` calendar marker and an « (échéance) » agenda marker. Roles
+  live in the schema v2 `meta` table (key `link_role:<origin>:<dest>`): no
+  migration, interop with the Go original preserved, orphan keys cleaned up
+  on unlink/move/remove, roles follow moved links. CLI: `link --role
+  declared|due` (default `due` when the task already has a declaration, else
+  `declared`; `add -p <date>` = `declared`) and `stat` prints the role-tagged
+  dates. TUI: extended `⇄` tree badge (explicit roles in wide panels, compact
+  `⇄ JJ/MM→JJ/MM` in narrow ones, view date excluded so the tree of day Y
+  shows only the other date).
+- **Multi-parent badge in the tree view** (issue #59): a dim `⇄ N` badge
+  surfaces DAG relations without opening the graph mod.
+- **Week strip calendar under 90 columns** (issue #60): the month grid folds
+  into a 7-day strip in narrow terminals.
+- **Centered mod tabs, view node moved left in the header** (issue #60).
+
+### Changed
+
+- **Calendar day cells unboxed, agenda progress bars dimmed** (issue #61):
+  day cells render without borders (`●` dots for open tasks, root-color fill
+  kept), agenda bars and counters are dim and right-aligned.
+
+### Fixed
+
+- **Footer hints filtered to terminal width** (issue #57): hints are dropped
+  from the tail instead of overflowing narrow terminals.
+
 ## [4.4.0] - 2026-12-21
 
 ### Added

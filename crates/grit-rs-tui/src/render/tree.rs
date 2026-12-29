@@ -73,7 +73,75 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             Style::default()
         };
         spans.push(Span::styled(n.name.clone(), name_style));
-        if n.parents.len() > 1 {
+        // issue #62 : badge ⇄ étendu pour les tâches d'intervalle (déclarée X
+        // + échéance Y). Variante A (rôles explicites) si la largeur le
+        // permet, sinon variante B (compacte), sinon repli sur le badge #59.
+        // Dans l'arbre d'un jour date, la date de la vue est exclue : on ne
+        // montre que l'autre date.
+        let interval = row.date_roles.iter().any(|(_, r)| *r == LinkRole::Declared)
+            && row.date_roles.iter().any(|(_, r)| *r == LinkRole::Due);
+        if interval {
+            let roles: Vec<&(String, LinkRole)> = row
+                .date_roles
+                .iter()
+                .filter(|(d, _)| !(view_is_date && d.as_str() == view_date.as_str()))
+                .collect();
+            let declared = roles
+                .iter()
+                .find(|(_, r)| *r == LinkRole::Declared)
+                .map(|(d, _)| d.as_str());
+            let due = roles
+                .iter()
+                .find(|(_, r)| *r == LinkRole::Due)
+                .map(|(d, _)| d.as_str());
+            // largeur dispo : panneau − bordures − spans déjà posés − suffixe
+            // (id + marqueur de repli).
+            let base_w: usize = spans.iter().map(|s| s.width()).sum();
+            let id_w = Line::from(Span::raw(format!(" {}", text::id_label(n)))).width();
+            let collapse_w = if row.has_children && tui.collapsed.contains(&row.id) {
+                2
+            } else {
+                0
+            };
+            let avail = (area.width as usize).saturating_sub(2 + base_w + id_w + collapse_w);
+            let fits = |s: &str| Line::from(Span::raw(s.to_string())).width() <= avail;
+            let mut badge: Option<String> = None;
+            if let (Some(x), Some(y)) = (declared, due) {
+                let a = format!(
+                    " ⇄ {} {} · {} {}",
+                    t!("role-declared"),
+                    short_date(x),
+                    t!("role-due"),
+                    short_date(y)
+                );
+                let b = format!(" ⇄ {}→{}", short_date(x), short_date(y));
+                if fits(&a) {
+                    badge = Some(a);
+                } else if fits(&b) {
+                    badge = Some(b);
+                }
+            } else if let Some((d, r)) = roles.first() {
+                let a = format!(
+                    " ⇄ {} {}",
+                    grit_rs_core::i18n::t(r.label_key()),
+                    short_date(d.as_str())
+                );
+                let b = format!(" ⇄ {}", short_date(d.as_str()));
+                if fits(&a) {
+                    badge = Some(a);
+                } else if fits(&b) {
+                    badge = Some(b);
+                }
+            }
+            if let Some(b) = badge {
+                spans.push(Span::styled(b, theme::dim()));
+            } else if n.parents.len() > 1 {
+                spans.push(Span::styled(
+                    format!(" ⇄ {}", n.parents.len()),
+                    theme::dim(),
+                ));
+            }
+        } else if n.parents.len() > 1 {
             // issue #59 : badge discret « ⇄ N » (N = nombre de parents) pour
             // surface les relations DAG sans ouvrir le mod graphe ; basé sur
             // le nœud (pas sur row.multi_parent) pour couvrir aussi les

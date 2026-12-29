@@ -24,7 +24,7 @@ use ratatui::widgets::{
 
 use crate::state::{AgendaItem, Focus, Mod, Mode, PalCmd, Tui};
 use crate::theme;
-use grit_rs_core::model::{DAY_START_OFFSET_HOURS, Status, today};
+use grit_rs_core::model::{DAY_START_OFFSET_HOURS, LinkRole, Status, today};
 use grit_rs_core::store::DateStat;
 use grit_rs_core::t;
 use grit_rs_core::text;
@@ -71,6 +71,17 @@ fn fit_header_right(mut spans: Vec<Span>, max_w: usize) -> Vec<Span> {
         spans.pop();
     }
     spans
+}
+
+/// Issue #62 : date ISO « 2027-01-04 » → « 04/01 » pour les badges et
+/// annotations compacts (tree ⇄ étendu, agenda « échéance »).
+pub(crate) fn short_date(iso: &str) -> String {
+    let b = iso.as_bytes();
+    if b.len() == 10 && b[4] == b'-' && b[7] == b'-' {
+        format!("{}/{}", &iso[8..10], &iso[5..7])
+    } else {
+        iso.to_string()
+    }
 }
 
 pub(crate) fn draw_header(tui: &Tui, frame: &mut Frame, area: Rect) {
