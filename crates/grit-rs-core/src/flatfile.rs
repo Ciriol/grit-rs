@@ -168,6 +168,7 @@ impl Storage for FlatFileStore {
         delete_node_recursive(id: NodeId) -> Result<Vec<crate::store::NodeRow>, StoreError>,
         set_node_uid(id: NodeId, uid: Option<&str>) -> Result<(), StoreError>,
         meta_set(key: &str, value: &str) -> Result<(), StoreError>,
+        meta_delete(key: &str) -> Result<(), StoreError>,
         move_node_link(node: NodeId, origin: NodeId, target: NodeId, target_date: Option<&str>) -> Result<(), StoreError>,
         delete_link(origin: NodeId, dest: NodeId) -> Result<(), StoreError>,
         replace_all(g: &Graph, uids: &[(NodeId, String)], meta: &[(String, String)]) -> Result<(), StoreError>,

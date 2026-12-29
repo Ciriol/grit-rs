@@ -298,3 +298,13 @@ tui-set-readonly = Read-only
 tui-prompt-db = Database file (applied at next launch):
 tui-cfg-saved = saved in config: { $key } = { $value } (applied at next launch)
 cli-migrated = migrated { $nodes } nodes to backend "{ $backend }" ({ $dest })
+
+# issue #62 — declared/due link roles & [X,Y] interval
+role-declared = declared
+role-due = due
+err-link-role-cardinality = a task can have at most one declaration date and one due date
+err-link-date-order = declaration date { $x } must not be after due date { $y }
+err-link-role-invalid = invalid link role: { $role }
+tui-agenda-ongoing = including { $count } ongoing
+tui-agenda-due-mark = (due)
+cli-stat-dates = dates: { $list }
