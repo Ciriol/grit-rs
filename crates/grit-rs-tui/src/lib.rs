@@ -875,7 +875,7 @@ mod tests {
             s
         }
         let mut tui = tui_with_data(); // vue = 2020-11-10
-        // header : logo + 3 onglets de mods + date de la vue au centre
+        // header H2 (issue #60) : logo + date de la vue à gauche, onglets centrés
         let header = header_line(&mut tui);
         let names = [
             state::Mod::Dashboard.name(),
@@ -886,8 +886,11 @@ mod tests {
             assert!(header.contains(tab), "header:\n{header}");
         }
         let pos_date = header.find("2020-11-10").unwrap();
-        let pos_tabs = header.find(&names[2]).unwrap();
-        assert!(pos_date > pos_tabs, "date après les onglets:\n{header}");
+        let pos_tabs = header.find(&names[0]).unwrap();
+        assert!(
+            pos_date < pos_tabs,
+            "date avant les onglets (H2):\n{header}"
+        );
         assert_eq!(tui.active_mod(), state::Mod::Dashboard);
         // Tab cycle : dashboard -> graph -> settings -> dashboard
         handle_key(&mut tui, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
@@ -2273,5 +2276,55 @@ mod tests {
             n2 += row.matches('⇄').count();
         }
         assert_eq!(n2, 0, "aucun badge attendu sans multi-parent");
+    }
+
+    /// Issue #60 variante H2 : onglets de mods centrés, nœud de vue à gauche
+    /// près du logo, zone droite filtrée à la largeur (plus de débordement).
+    #[test]
+    fn header_h2_tabs_centered_and_right_zone_filtered() {
+        grit_rs_core::i18n::init(Some("fr"));
+        let header_row = |tui: &mut Tui, w: u16| -> String {
+            let backend = TestBackend::new(w, 30);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|f| render::draw(tui, f)).unwrap();
+            let buf = terminal.backend().buffer();
+            let mut s = String::new();
+            for x in 0..buf.area.width {
+                s.push_str(buf[(x, 0)].symbol());
+            }
+            s.trim_end().to_string()
+        };
+        let mut tui = tui_with_data(); // vue = 2020-11-10, focus Tree
+        // 120 cols : tout visible, ordre H2 (logo < date < onglets < focus)
+        let row = header_row(&mut tui, 120);
+        let i_logo = row.find("grit-rs").unwrap();
+        let i_date = row.find("2020-11-10").unwrap();
+        let i_tabs = row.find("dashboard").unwrap();
+        let i_focus = row.find(" arbre ").unwrap();
+        assert!(
+            i_logo < i_date && i_date < i_tabs && i_tabs < i_focus,
+            "ordre H2: {row:?}"
+        );
+        assert!(row.contains("tri:"), "tri visible à 120 cols: {row:?}");
+        assert!(row.contains("aide"), "aide visible à 120 cols: {row:?}");
+        // onglets centrés : centre du bloc onglets proche du centre du terminal
+        let tabs_center = i_tabs + "dashboard  graphe  réglages".len() / 2;
+        assert!(
+            (50..=70).contains(&tabs_center),
+            "onglets pas centrés (centre {tabs_center}): {row:?}"
+        );
+        // 70 cols : zone droite filtrée — aide et tri retirés, focus conservé,
+        // fin de ligne sur un span complet (pas de coupure en plein mot)
+        let row70 = header_row(&mut tui, 70);
+        assert!(!row70.contains("aide"), "aide filtrée à 70 cols: {row70:?}");
+        assert!(!row70.contains("tri:"), "tri filtré à 70 cols: {row70:?}");
+        assert!(
+            row70.contains("arbre"),
+            "focus conservé à 70 cols: {row70:?}"
+        );
+        assert!(
+            row70.ends_with("arbre"),
+            "fin de ligne sur span complet: {row70:?}"
+        );
     }
 }
