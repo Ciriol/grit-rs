@@ -2327,4 +2327,52 @@ mod tests {
             "fin de ligne sur span complet: {row70:?}"
         );
     }
+
+    /// Issue #60 variante N1 : sous ~90 cols, l'arbre occupe toute la hauteur
+    /// à gauche et la colonne droite affiche la bande semaine + l'agenda (le
+    /// mois est replié) ; au-delà, le layout large est inchangé.
+    #[test]
+    fn dashboard_narrow_week_strip_below_90_cols() {
+        use grit_rs_core::date;
+        grit_rs_core::i18n::init(Some("fr"));
+        let mut tui = tui_with_data();
+        tui.cal_cursor = Tui::parse_view_date("2020-11-10");
+        // large (100 cols) : la grille mensuelle est rendue
+        let backend = TestBackend::new(100, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        assert!(
+            tui.cal_cells.len() > 7,
+            "grille mensuelle attendue à 100 cols: {} cellules",
+            tui.cal_cells.len()
+        );
+        // étroit (80 cols) : bande semaine = 7 cellules, semaine du curseur
+        let backend = TestBackend::new(80, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        assert_eq!(
+            tui.cal_cells.len(),
+            7,
+            "bande semaine = 7 cellules à 80 cols: {:?}",
+            tui.cal_cells.len()
+        );
+        // semaine du 2020-11-10 (mardi) en week_start lundi : 09 → 15 nov
+        let first = tui.cal_cells[0].1;
+        let last = tui.cal_cells[6].1;
+        assert_eq!(date::format_date(&first).to_string(), "2020-11-09");
+        assert_eq!(date::format_date(&last).to_string(), "2020-11-15");
+        // l'agenda est rendu dans la colonne droite et le mois est replié
+        let buf = terminal.backend().buffer();
+        let mut all = String::new();
+        for y in 0..buf.area.height {
+            for x in 0..buf.area.width {
+                all.push_str(buf[(x, y)].symbol());
+            }
+        }
+        assert!(all.contains("agenda"), "agenda présent à 80 cols");
+        assert!(
+            !all.contains("novembre 2020"),
+            "titre du mois absent à 80 cols (replié)"
+        );
+    }
 }

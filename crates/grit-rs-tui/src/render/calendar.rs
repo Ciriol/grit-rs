@@ -169,6 +169,120 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     }
 }
 
+/// Bande « 1 semaine » (issue #60 variante N1) : remplace le calendrier
+/// mensuel sous ~90 cols. 7 cellules (lun..dim selon week_start) avec le
+/// numéro du jour aligné à droite, les points des tâches ouvertes (style C1
+/// de l'issue #61, fond SURFACE0 si le jour a des tâches) et les pilules
+/// aujourd'hui (MAUVE) / curseur (SURFACE1 + CYAN). Pousse les cellules dans
+/// tui.cal_cells pour le hit-testing souris (clear d'abord : en mode étroit
+/// les cellules du mois ne sont plus dessinées).
+pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
+    let cursor = tui.cal_cursor;
+    let week_monday = tui.week_monday;
+    let stats = tui.cal_week_stats();
+    let mut by_date: HashMap<String, &DateStat> = HashMap::new();
+    for s in &stats {
+        by_date.insert(s.date.clone(), s);
+    }
+    let week_start = Tui::week_anchor(cursor, week_monday);
+    let today_d = date::parse_date(&today()).expect("today() is a valid date");
+    let title = format!(
+        "{} → {}",
+        date::format_date(&week_start),
+        date::format_date(&(week_start + Duration::days(6)))
+    );
+    let block = pane_block(
+        theme::ICON_CALENDAR,
+        theme::CYAN(),
+        title,
+        tui.focus == Focus::Calendar,
+    );
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    tui.cal_cells.clear();
+    if inner.width < 7 || inner.height < 2 {
+        return;
+    }
+    let mut days: Vec<String> = (0..7)
+        .map(|i| grit_rs_core::i18n::t(&format!("day-{i}")))
+        .collect();
+    if !week_monday {
+        days.rotate_right(1);
+    }
+    let head = Rect {
+        x: inner.x,
+        y: inner.y,
+        width: inner.width,
+        height: 1,
+    };
+    let hcols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(head);
+    for (i, d) in days.iter().enumerate() {
+        frame.render_widget(
+            Paragraph::new(d.clone())
+                .alignment(Alignment::Center)
+                .style(theme::dim()),
+            hcols[i],
+        );
+    }
+    let grid = Rect {
+        x: inner.x,
+        y: inner.y + 1,
+        width: inner.width,
+        height: inner.height.saturating_sub(1),
+    };
+    let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(grid);
+    for dow in 0..7usize {
+        let d = week_start + Duration::days(dow as i64);
+        let cell = cols[dow];
+        tui.cal_cells.push((cell, d));
+        let key = date::format_date(&d).to_string();
+        let (open, total) = by_date
+            .get(&key)
+            .map(|s| (s.open, s.total))
+            .unwrap_or((0, 0));
+        let in_month = d.month() == cursor.month() && d.year() == cursor.year();
+        let mut num_st = if in_month {
+            Style::default()
+        } else {
+            theme::dim()
+        };
+        if d == today_d {
+            num_st = Style::default()
+                .fg(theme::BASE())
+                .bg(theme::MAUVE())
+                .add_modifier(Modifier::BOLD);
+        } else if d == cursor {
+            num_st = Style::default()
+                .fg(theme::CYAN())
+                .bg(theme::SURFACE1())
+                .add_modifier(Modifier::BOLD);
+        }
+        let fill_st = if total > 0 && d != today_d && d != cursor {
+            Style::default().bg(theme::SURFACE0())
+        } else {
+            Style::default()
+        };
+        let num = format!("{:>width$}", d.day(), width = cell.width as usize);
+        let dots = if open == 0 {
+            String::new()
+        } else if open <= 3 {
+            "●".repeat(open as usize)
+        } else {
+            format!("{}+{}", "●".repeat(3), open - 3)
+        };
+        let lines = vec![
+            Line::from(Span::styled(num, num_st)),
+            Line::from(Span::styled(
+                dots,
+                Style::default()
+                    .fg(theme::GREEN())
+                    .add_modifier(Modifier::DIM),
+            )),
+        ];
+        frame.render_widget(Paragraph::new(lines).style(fill_st), cell);
+    }
+}
+
 /// Dessine un jour du mois courant sous forme de carré : bordure arrondie
 /// (CYAN pour aujourd'hui, BLUE pour le curseur, SURFACE1 sinon), numéro du
 /// jour en haut à gauche à l'intérieur du carré, compteur de tâches

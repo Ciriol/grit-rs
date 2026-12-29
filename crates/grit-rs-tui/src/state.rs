@@ -1279,6 +1279,14 @@ impl Tui {
         first - Duration::days(offset)
     }
 
+    /// First day of the cursor's week (monday or sunday according to
+    /// week_start) — used by the « 1 week » strip (issue #60 variante N1).
+    pub fn week_anchor(cursor: Date, week_monday: bool) -> Date {
+        let wd = cursor.weekday().number_days_from_monday() as i64; // Mon=0 .. Sun=6
+        let offset = if week_monday { wd } else { (wd + 1) % 7 };
+        cursor - Duration::days(offset)
+    }
+
     /// Move the calendar cursor by `d` days.
     pub fn cal_move_days(&mut self, days: i64) {
         self.cal_cursor += Duration::days(days);
@@ -1555,6 +1563,14 @@ impl Tui {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
         let from = date::format_date(&anchor).to_string();
         let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
+        self.app.date_stats(&from, &to).unwrap_or_default()
+    }
+
+    /// Stats of the 7 days of the cursor's week (issue #60 variante N1 strip).
+    pub fn cal_week_stats(&self) -> Vec<DateStat> {
+        let anchor = Self::week_anchor(self.cal_cursor, self.week_monday);
+        let from = date::format_date(&anchor).to_string();
+        let to = date::format_date(&(anchor + Duration::days(6))).to_string();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
