@@ -73,6 +73,16 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             Style::default()
         };
         spans.push(Span::styled(n.name.clone(), name_style));
+        if n.parents.len() > 1 {
+            // issue #59 : badge discret « ⇄ N » (N = nombre de parents) pour
+            // surface les relations DAG sans ouvrir le mod graphe ; basé sur
+            // le nœud (pas sur row.multi_parent) pour couvrir aussi les
+            // lignes de profondeur 0 où le guide pointillé n'apparaît pas
+            spans.push(Span::styled(
+                format!(" ⇄ {}", n.parents.len()),
+                theme::dim(),
+            ));
+        }
         spans.push(Span::styled(
             format!(" {}", text::id_label(n)),
             theme::dim(),

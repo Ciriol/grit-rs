@@ -2221,4 +2221,57 @@ mod tests {
             assert_eq!(row, expected.trim_end(), "{w}: rendu != fit_hints");
         }
     }
+
+    /// Issue #59 : badge discret « ⇄ N » (N = nombre de parents) sur les
+    /// nœuds multi-parents dans l'arbre ; absent pour les nœuds à parent
+    /// unique.
+    #[test]
+    fn tree_multi_parent_badge_shows_parent_count() {
+        grit_rs_core::i18n::init(Some("en"));
+        let app = App::open_in_memory().unwrap();
+        app.add_child("Get groceries", "2020-11-10").unwrap(); // parent unique (la date)
+        let proj = app.add_root("Proj").unwrap();
+        let (task, _) = app.add_child("Task", "2020-11-10").unwrap();
+        app.link(&proj.to_string(), &task.to_string()).unwrap(); // 2e parent
+        let mut tui = Tui::new(app, "2020-11-10".to_string());
+
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut rows: Vec<String> = Vec::new();
+        for y in 0..buf.area.height {
+            let mut row = String::new();
+            for x in 0..buf.area.width {
+                row.push_str(buf[(x, y)].symbol());
+            }
+            rows.push(row);
+        }
+        // « Task » a 2 parents (la date + Proj) : visible sous la date ET sous
+        // Proj dans la section racines sans date → 2 badges « ⇄ 2 »
+        let badges: usize = rows.iter().map(|r| r.matches("⇄ 2").count()).sum();
+        assert_eq!(badges, 2, "attendu 2 badges ⇄ 2, lignes: {rows:?}");
+        // « Get groceries » (parent unique) : aucun badge sur sa ligne
+        let groceries = rows.iter().find(|r| r.contains("Get groceries")).unwrap();
+        assert!(!groceries.contains('⇄'), "badge inattendu: {groceries:?}");
+
+        // contrôle : sans 2e parent, aucun badge nulle part
+        let app2 = App::open_in_memory().unwrap();
+        app2.add_child("Get groceries", "2020-11-10").unwrap();
+        app2.add_child("Task", "2020-11-10").unwrap();
+        let mut tui2 = Tui::new(app2, "2020-11-10".to_string());
+        let backend2 = TestBackend::new(110, 32);
+        let mut terminal2 = Terminal::new(backend2).unwrap();
+        terminal2.draw(|f| render::draw(&mut tui2, f)).unwrap();
+        let buf2 = terminal2.backend().buffer();
+        let mut n2 = 0;
+        for y in 0..buf2.area.height {
+            let mut row = String::new();
+            for x in 0..buf2.area.width {
+                row.push_str(buf2[(x, y)].symbol());
+            }
+            n2 += row.matches('⇄').count();
+        }
+        assert_eq!(n2, 0, "aucun badge attendu sans multi-parent");
+    }
 }
