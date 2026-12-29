@@ -53,17 +53,31 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     0
                 };
                 let bar = format!("{}{}", "▰".repeat(filled), "▱".repeat(5 - filled));
-                list_items.push(ListItem::new(Line::from(vec![
-                    Span::styled(
-                        format!("{} ", r.name),
-                        Style::default()
-                            .fg(theme::UNDATED_ROOT())
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(format!("({}) ", r.id), theme::dim()),
-                    Span::styled(bar, st),
-                    Span::styled(format!(" {}/{}", r.open, r.total), st),
-                ])));
+                // Issue #61 : métadonnées en retrait — barre et compteur en
+                // dim, alignés à droite du panneau pour garder le focus sur
+                // les titres.
+                let meta_st = st.add_modifier(Modifier::DIM);
+                let count = format!(" {}/{}", r.open, r.total);
+                let name_span = Span::styled(
+                    format!("{} ", r.name),
+                    Style::default()
+                        .fg(theme::UNDATED_ROOT())
+                        .add_modifier(Modifier::BOLD),
+                );
+                let id_span = Span::styled(format!("({}) ", r.id), theme::dim());
+                // 2 colonnes réservées au symbole de surbrillance (« > ») de la
+                // List ; en panneau étroit le préfixe est raccourci pour garder
+                // la barre et le compteur visibles (issue #60b/#61).
+                let mut prefix = vec![name_span, id_span];
+                let fixed = 1 + bar.chars().count() + count.chars().count();
+                let avail = (inner.width as usize).saturating_sub(2 + fixed);
+                let prefix_w = fit_prefix(&mut prefix, avail);
+                let pad = (inner.width as usize)
+                    .saturating_sub(2 + prefix_w + bar.chars().count() + count.chars().count());
+                prefix.push(Span::raw(" ".repeat(pad)));
+                prefix.push(Span::styled(bar, meta_st));
+                prefix.push(Span::styled(count, meta_st));
+                list_items.push(ListItem::new(Line::from(prefix)));
             }
             AgendaItem::Date(r) => {
                 let st = if r.open > 0 {
@@ -96,20 +110,33 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                 let date_st = Style::default()
                     .fg(theme::DATE_ROOT())
                     .add_modifier(Modifier::BOLD);
-                list_items.push(ListItem::new(Line::from(vec![
-                    Span::styled(format!("{dow} "), theme::dim()),
-                    Span::styled(format!("{} ", r.date), date_st),
-                    Span::styled(
-                        if rel.is_empty() {
-                            String::new()
-                        } else {
-                            format!("({rel}) ")
-                        },
-                        Style::default().fg(theme::MAUVE()),
-                    ),
-                    Span::styled(bar, st),
-                    Span::styled(format!(" {}/{}", r.open, r.total), st),
-                ])));
+                // Issue #61 : barre et compteur en dim, alignés à droite.
+                let meta_st = st.add_modifier(Modifier::DIM);
+                let count = format!(" {}/{}", r.open, r.total);
+                let dow_span = Span::styled(format!("{dow} "), theme::dim());
+                let date_span = Span::styled(format!("{} ", r.date), date_st);
+                let rel_span = Span::styled(
+                    if rel.is_empty() {
+                        String::new()
+                    } else {
+                        format!("({rel}) ")
+                    },
+                    Style::default().fg(theme::MAUVE()),
+                );
+                // 2 colonnes réservées au symbole de surbrillance (« > ») de la
+                // List ; en panneau étroit le préfixe est raccourci (le suffixe
+                // « (aujourd'hui) » saute en premier) pour garder barre et
+                // compteur visibles (issue #60b/#61).
+                let mut prefix = vec![dow_span, date_span, rel_span];
+                let fixed = 1 + bar.chars().count() + count.chars().count();
+                let avail = (inner.width as usize).saturating_sub(2 + fixed);
+                let prefix_w = fit_prefix(&mut prefix, avail);
+                let pad = (inner.width as usize)
+                    .saturating_sub(2 + prefix_w + bar.chars().count() + count.chars().count());
+                prefix.push(Span::raw(" ".repeat(pad)));
+                prefix.push(Span::styled(bar, meta_st));
+                prefix.push(Span::styled(count, meta_st));
+                list_items.push(ListItem::new(Line::from(prefix)));
             }
         }
     }
@@ -133,4 +160,29 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let sel = tui.agenda_sel.min(items.len() - 1);
     let mut state = ListState::default().with_selected(Some(sel));
     frame.render_stateful_widget(list, area, &mut state);
+}
+
+/// Issue #60b/#61 : ajuste le préfixe d'une ligne d'agenda pour laisser la
+/// place à la barre et au compteur dans un panneau étroit. Les spans de fin
+/// (moins importants) sont retirés un à un, puis le span restant est tronqué
+/// avec « … ». Renvoie la largeur du préfixe ajusté.
+fn fit_prefix(spans: &mut Vec<Span>, avail: usize) -> usize {
+    let width = |s: &[Span]| Line::from(s.to_vec()).width();
+    while spans.len() > 1 && width(spans) > avail {
+        spans.pop();
+    }
+    if spans.len() == 1 && width(spans) > avail {
+        let last = spans.last_mut().expect("un span");
+        let target = avail.saturating_sub(1); // 1 colonne pour « … »
+        let mut truncated = String::new();
+        for c in last.content.chars() {
+            let candidate = format!("{truncated}{c}");
+            if Line::from(Span::raw(candidate.clone())).width() > target {
+                break;
+            }
+            truncated = candidate;
+        }
+        last.content = format!("{truncated}…").into();
+    }
+    width(spans)
 }

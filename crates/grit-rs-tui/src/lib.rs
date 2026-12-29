@@ -1778,10 +1778,13 @@ mod tests {
     }
 
     #[test]
-    fn calendar_days_are_boxed() {
-        use grit_rs_core::date::{self, Date};
+    fn calendar_days_c1_unboxed() {
+        use grit_rs_core::date;
         grit_rs_core::i18n::init(Some("fr"));
-        let mut tui = tui_with_data(); // curseur = 2020-11-10
+        theme::init(None, None);
+        // curseur déplacé sur le 12 pour que le 10 ne soit pas le curseur
+        let mut tui = tui_with_data(); // vue = 2020-11-10
+        tui.cal_cursor = date::parse_date("2020-11-12").unwrap();
         let backend = TestBackend::new(110, 32);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
@@ -1789,50 +1792,67 @@ mod tests {
         let d = date::parse_date("2020-11-10").unwrap();
         let (cell, cd) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
         assert_eq!(*cd, d);
-        assert_eq!(cell.height, 3, "carré de 3 lignes");
-        // jour avec tâches : bordure en DATE_ROOT (couleur de la racine date),
-        // coin arrondi
-        assert_eq!(buf[(cell.x, cell.y)].symbol(), "╭");
-        assert_eq!(buf[(cell.x, cell.y)].fg, theme::DATE_ROOT());
-        // numéro en haut à gauche à l'intérieur, fond = couleur de remplissage
-        let tl = buf[(cell.x + 1, cell.y + 1)].clone();
+        assert_eq!(cell.height, 3, "cellule de 3 lignes");
+        // issue #61 C1 : plus de bordure — le coin n'est pas un « ╭ » et le
+        // fond porte la couleur de la racine date (remplissage v2.6.0).
+        assert_ne!(buf[(cell.x, cell.y)].symbol(), "╭");
+        assert_eq!(buf[(cell.x, cell.y)].bg, theme::DATE_ROOT());
+        // numéro « 10 » aligné à droite sur la 1re ligne, lisible sur le fond
+        let row0: String = (cell.x..cell.x + cell.width)
+            .map(|x| buf[(x, cell.y)].symbol().to_string())
+            .collect();
         assert!(
-            tl.symbol().starts_with('1'),
-            "numéro 10 attendu, vu {:?}",
-            tl.symbol()
+            row0.trim_end().ends_with("10"),
+            "numéro right-aligné: {row0:?}"
         );
-        assert_eq!(tl.bg, theme::DATE_ROOT());
-        assert_eq!(tl.fg, theme::BASE()); // texte lisible sur fond coloré
-        // compteur au milieu du carré : tâches restantes seules ("5", pas "5/5")
-        let mid_line: String = (cell.x..cell.x + cell.width)
+        let num_cell = buf[(cell.x + cell.width - 1, cell.y)].clone();
+        assert_eq!(num_cell.bg, theme::DATE_ROOT());
+        assert_eq!(num_cell.fg, theme::BASE()); // texte lisible sur fond coloré
+        // points des tâches ouvertes sur la 2e ligne (remplace le compteur)
+        let row1: String = (cell.x..cell.x + cell.width)
             .map(|x| buf[(x, cell.y + 1)].symbol().to_string())
             .collect();
-        assert!(mid_line.contains('5'), "{mid_line}");
-        assert!(!mid_line.contains('/'), "{mid_line}");
-        // jour du mois sans tâche : cadre neutre SURFACE1
+        assert!(row1.contains('●'), "points des ouvertes: {row1:?}");
+        assert!(!row1.contains('/'), "{row1:?}");
+        // jour du mois sans tâche : pas de cadre ni de remplissage racine
         let d2 = date::parse_date("2020-11-11").unwrap();
         let (cell2, _) = tui.cal_cells.iter().find(|(_, x)| *x == d2).unwrap();
-        assert_eq!(buf[(cell2.x, cell2.y)].symbol(), "╭");
-        assert_eq!(buf[(cell2.x, cell2.y)].fg, theme::SURFACE1());
-        // jour hors mois (2020-10-26) : pas de cadre, numéro atténué au milieu
+        assert_ne!(buf[(cell2.x, cell2.y)].symbol(), "╭");
+        assert_eq!(
+            buf[(cell2.x, cell2.y)].bg,
+            ratatui::style::Color::Reset,
+            "pas de remplissage sans tâche"
+        );
+        // jour hors mois (2020-10-26) : numéro atténué aligné à droite
         let d3 = date::parse_date("2020-10-26").unwrap();
         let (cell3, _) = tui.cal_cells.iter().find(|(_, x)| *x == d3).unwrap();
-        assert_ne!(buf[(cell3.x, cell3.y)].symbol(), "╭");
-        let mid = buf[(cell3.x, cell3.y + 1)].clone();
+        let row0_3: String = (cell3.x..cell3.x + cell3.width)
+            .map(|x| buf[(x, cell3.y)].symbol().to_string())
+            .collect();
         assert!(
-            mid.symbol().starts_with('2'),
-            "numéro 26 attendu, vu {:?}",
-            mid.symbol()
+            row0_3.trim_end().ends_with("26"),
+            "numéro 26 right-aligné: {row0_3:?}"
         );
-        assert_eq!(mid.fg, theme::OVERLAY());
-        // aujourd'hui : bordure du carré en CYAN (curseur déplacé ailleurs)
+        assert_eq!(
+            buf[(cell3.x + cell3.width - 1, cell3.y)].fg,
+            theme::OVERLAY()
+        );
+        // aujourd'hui : pilule MAUVE sur le numéro (curseur déplacé ailleurs,
+        // dans le mois réel pour que le jour soit dans la grille)
         let today_d = date::parse_date(&today()).unwrap();
         tui.cal_cursor = today_d + date::Duration::days(1);
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
         let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
-        assert_eq!(buf[(cellt.x, cellt.y)].symbol(), "╭");
-        assert_eq!(buf[(cellt.x, cellt.y)].fg, theme::CYAN());
+        let mut saw_mauve = false;
+        for y in cellt.y..cellt.y + cellt.height {
+            for x in cellt.x..cellt.x + cellt.width {
+                if buf[(x, y)].bg == theme::MAUVE() {
+                    saw_mauve = true;
+                }
+            }
+        }
+        assert!(saw_mauve, "pilule MAUVE pour aujourd'hui");
     }
 
     #[test]
@@ -1850,11 +1870,11 @@ mod tests {
         let buf = terminal.backend().buffer();
         let d = date::parse_date("2020-11-10").unwrap();
         let (cell, _) = tui.cal_cells.iter().find(|(_, x)| *x == d).unwrap();
-        // split diagonal : coin haut-gauche en DATE_ROOT, coin bas-droit en
-        // UNDATED_ROOT (bordure en fg)
-        assert_eq!(buf[(cell.x, cell.y)].fg, theme::DATE_ROOT());
+        // split diagonal (issue #61 : plus de bordure, le remplissage est en
+        // fond) : coin haut-gauche en DATE_ROOT, coin bas-droit en UNDATED_ROOT
+        assert_eq!(buf[(cell.x, cell.y)].bg, theme::DATE_ROOT());
         assert_eq!(
-            buf[(cell.x + cell.width - 1, cell.y + cell.height - 1)].fg,
+            buf[(cell.x + cell.width - 1, cell.y + cell.height - 1)].bg,
             theme::UNDATED_ROOT()
         );
         // intérieur rempli en bg (une des deux couleurs)
@@ -1902,10 +1922,12 @@ mod tests {
         for y in 0..buf.area.height {
             for x in 0..buf.area.width {
                 let c = &buf[(x, y)];
-                if c.fg == theme::DATE_ROOT() {
+                // issue #61 : les couleurs racines du calendrier passent en fond
+                // (bg) sans bordure ; l'agenda garde le fg — accepter les deux.
+                if c.fg == theme::DATE_ROOT() || c.bg == theme::DATE_ROOT() {
                     saw_date_root = true;
                 }
-                if c.fg == theme::UNDATED_ROOT() {
+                if c.fg == theme::UNDATED_ROOT() || c.bg == theme::UNDATED_ROOT() {
                     saw_undated_root = true;
                 }
             }
@@ -2373,6 +2395,139 @@ mod tests {
         assert!(
             !all.contains("novembre 2020"),
             "titre du mois absent à 80 cols (replié)"
+        );
+    }
+
+    /// Issue #61 C1 : cellule de jour sans bordure, numéro aligné à droite,
+    /// points des ouvertes, fond SURFACE0, pilule MAUVE pour aujourd'hui.
+    #[test]
+    fn calendar_day_cell_c1_no_border_dots_and_today_pill() {
+        use grit_rs_core::date;
+        theme::init(None, None);
+        // cellule normale avec 2 ouvertes / 5 total
+        let backend = TestBackend::new(12, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let style = render::calendar::DayCellStyle {
+                    open: 2,
+                    total: 5,
+                    num_st: ratatui::style::Style::default(),
+                    is_cursor: false,
+                    is_today: false,
+                    fill: None,
+                };
+                render::calendar::draw_day_cell(
+                    f,
+                    Rect::new(0, 0, 10, 4),
+                    date::ymd_i32(2020, 11, 3).unwrap(),
+                    &style,
+                );
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let mut s = String::new();
+        for y in 0..4 {
+            for x in 0..10 {
+                s.push_str(buf[(x, y)].symbol());
+            }
+            s.push('\n');
+        }
+        assert!(
+            !s.contains('╭') && !s.contains('│') && !s.contains('╰') && !s.contains('─'),
+            "cellule sans bordure: {s:?}"
+        );
+        assert!(s.contains("●●"), "points des ouvertes: {s:?}");
+        assert!(s.contains('3'), "numéro du jour: {s:?}");
+        assert_eq!(buf[(0, 0)].bg, theme::SURFACE0(), "fond C1: {s:?}");
+
+        // pilule MAUVE pour aujourd'hui (numéro aligné à droite en x=9)
+        let backend = TestBackend::new(12, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let style = render::calendar::DayCellStyle {
+                    open: 1,
+                    total: 3,
+                    num_st: ratatui::style::Style::default(),
+                    is_cursor: false,
+                    is_today: true,
+                    fill: None,
+                };
+                render::calendar::draw_day_cell(
+                    f,
+                    Rect::new(0, 0, 10, 4),
+                    date::ymd_i32(2020, 11, 3).unwrap(),
+                    &style,
+                );
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        assert_eq!(buf[(9, 0)].bg, theme::MAUVE(), "pilule today");
+        assert_eq!(buf[(9, 0)].fg, theme::BASE(), "texte lisible sur pilule");
+    }
+
+    /// Issue #61 C1 : la grille mensuelle ne dessine plus de boîtes par jour
+    /// et conserve le hit-testing (cal_cells).
+    #[test]
+    fn calendar_month_grid_c1_no_day_boxes() {
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let mut tui = tui_with_data();
+        tui.cal_cursor = Tui::parse_view_date("2020-11-10");
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        assert!(!tui.cal_cells.is_empty(), "hit-testing conservé");
+        let buf = terminal.backend().buffer();
+        // intérieur du panneau calendrier (colonne droite) : plus aucun
+        // caractère de bordure de cellule
+        let x0 = 110 * 58 / 100 + 2; // après la bordure du panneau calendrier
+        let mut interior = String::new();
+        for y in 2..30 {
+            for x in x0..108 {
+                interior.push_str(buf[(x, y)].symbol());
+            }
+        }
+        assert!(
+            !interior.contains('╭') && !interior.contains('│') && !interior.contains('╰'),
+            "grille sans boîtes de jour"
+        );
+        // les tâches du 2020-11-10 (démo) produisent des points ●
+        assert!(interior.contains('●'), "points des ouvertes présents");
+    }
+
+    #[test]
+    fn agenda_narrow_keeps_progress_bar_visible() {
+        // issue #60b/#61 : en panneau étroit (<90 cols), un préfixe long
+        // (« ma 2026-12-29 (aujourd'hui) ») ne doit pas clipper la barre et
+        // le compteur de l'agenda — le préfixe est raccourci à la place.
+        grit_rs_core::i18n::init(Some("fr"));
+        let app = App::open_in_memory().unwrap();
+        let today = today();
+        app.add_child("Take out the trash", &today).unwrap();
+        app.add_child("Do the laundry", &today).unwrap();
+        let mut tui = Tui::new(app, today.clone());
+        tui.cal_cursor = Tui::parse_view_date(&today);
+        let backend = TestBackend::new(80, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let content: String = (0..24)
+            .map(|y| {
+                (0..80)
+                    .map(|x| buf[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            content.contains("▱▱▱▱▱"),
+            "barre de progression visible en étroit:\n{content}"
+        );
+        assert!(
+            content.contains("2/2"),
+            "compteur open/total visible en étroit:\n{content}"
         );
     }
 }
