@@ -2039,7 +2039,7 @@ mod tests {
         handle_key(&mut tui, key('S'));
         assert!(matches!(tui.mode, Mode::Settings { sel: 0 }));
         let rows = tui.settings_rows();
-        assert_eq!(rows.len(), 11);
+        assert_eq!(rows.len(), 12);
         // the overlay renders with its title and rows
         let backend = TestBackend::new(100, 30);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -2063,7 +2063,8 @@ mod tests {
         assert_eq!(tui.app.meta_get("lang").unwrap().as_deref(), Some("fr"));
         grit_rs_core::i18n::init(Some("en"));
         // toggles persist: week start (row 6), hide completed (7), sort (8), pane (9),
-        // holidays (10, actif par défaut → le toggle le désactive)
+        // holidays (10, actif par défaut → le toggle le désactive), pays des fêtes
+        // (11, cycle France → UK → US, un Enter = UK)
         // rows: 0 theme, 1 lang, 2 db, 3 backend, 4 readonly, 5 backup, 6 week_start, ...
         let mut cur = 1usize; // sel is on the lang row after the previous step
         for (row, key_meta, expect) in [
@@ -2072,6 +2073,7 @@ mod tests {
             (8, "sort_mode", "id"),
             (9, "show_stat", "1"),
             (10, "show_holidays", "0"),
+            (11, "holiday_country", "uk"),
         ] {
             for _ in cur..row {
                 handle_key(&mut tui, key('j'));
@@ -2089,6 +2091,11 @@ mod tests {
         assert_eq!(tui.sort_mode, grit_rs_core::text::SortMode::Id);
         assert!(tui.show_stat);
         assert!(!tui.show_holidays);
+        assert_eq!(
+            tui.holiday_country,
+            grit_rs_core::holidays::Country::Uk,
+            "cycle pays FR → UK"
+        );
         // Esc closes the overlay
         handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(matches!(tui.mode, Mode::Normal));
@@ -2099,6 +2106,7 @@ mod tests {
         assert_eq!(tui2.sort_mode, grit_rs_core::text::SortMode::Id);
         assert!(tui2.show_stat);
         assert!(!tui2.show_holidays);
+        assert_eq!(tui2.holiday_country, grit_rs_core::holidays::Country::Uk);
     }
 
     #[test]
@@ -2230,6 +2238,49 @@ mod tests {
         assert_eq!(buf[(0, 0)].symbol(), "\u{f1bb}");
         assert_eq!(buf[(0, 0)].fg, theme::holiday_color(Holiday::Christmas));
         assert_eq!(buf[(9, 0)].symbol(), "5"); // numéro toujours aligné à droite
+    }
+
+    #[test]
+    fn calendar_holiday_country_switch_changes_the_set() {
+        use grit_rs_core::date;
+        use grit_rs_core::holidays::Country;
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let app = App::open_in_memory().unwrap();
+        app.add_child("tâche", "2026-07-10").unwrap();
+        let mut tui = Tui::new(app, "2026-07-10".to_string());
+        // 160 cols : le titre avec le nom complet de la fête doit tenir.
+        let backend = TestBackend::new(160, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+
+        // Défaut France : drapeau FR (U+F024) sur le 14 juillet, pas de drapeau US.
+        tui.cal_cursor = date::parse_date("2026-07-14").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{f024}'), "drapeau FR absent: {content}");
+        assert!(!content.contains('\u{ef20}'), "drapeau US inattendu");
+        assert!(content.contains("Fête nationale"), "titre FR: {content}");
+
+        // Bascule US : le 4 juillet porte le drapeau US (U+EF20), le 14 juillet
+        // n'est plus marqué, et le titre nomme la fête US.
+        tui.holiday_country = Country::Us;
+        tui.cal_cursor = date::parse_date("2026-07-04").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{ef20}'), "drapeau US absent: {content}");
+        assert!(!content.contains('\u{f024}'), "drapeau FR encore présent");
+        assert!(
+            content.contains("Indépendance"),
+            "titre US attendu: {content}"
+        );
+
+        // Retour France : le drapeau FR réapparaît.
+        tui.holiday_country = Country::France;
+        tui.cal_cursor = date::parse_date("2026-07-14").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{f024}'), "drapeau FR absent au retour");
+        assert!(!content.contains('\u{ef20}'), "drapeau US encore présent");
     }
 
     #[test]

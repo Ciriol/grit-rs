@@ -348,6 +348,22 @@ pub fn holiday_icon(h: grit_rs_core::holidays::Holiday) -> &'static str {
         Holiday::AllSaints => "\u{eedb}",       // fa-hands_praying
         Holiday::Armistice => "\u{ed99}",       // fa-dove (paix)
         Holiday::Christmas => "\u{f1bb}",       // fa-tree (sapin)
+        // --- Royaume-Uni ---
+        Holiday::GoodFriday => "\u{eec3}",   // fa-cross
+        Holiday::UkEarlyMay => "\u{f06c}",   // fa-leaf
+        Holiday::UkSpringBank => "\u{ee82}", // fa-spa (floraison)
+        Holiday::UkSummerBank => "\u{f185}", // fa-sun_o
+        Holiday::BoxingDay => "\u{f06b}",    // fa-gift
+        // --- États-Unis ---
+        Holiday::UsMlk => "\u{ed99}",          // fa-dove (paix)
+        Holiday::UsPresidents => "\u{eed0}",   // fa-landmark
+        Holiday::UsMemorial => "\u{f004}",     // fa-heart (souvenir)
+        Holiday::UsJuneteenth => "\u{eefd}",   // fa-hand_fist (liberté)
+        Holiday::UsIndependence => "\u{ef20}", // fa-flag_usa
+        Holiday::UsLabor => "\u{eeff}",        // fa-hammer
+        Holiday::UsColumbus => "\u{f21a}",     // fa-ship
+        Holiday::UsVeterans => "\u{f132}",     // fa-shield
+        Holiday::UsThanksgiving => "\u{eef9}", // fa-drumstick_bite (dinde)
     }
 }
 
@@ -368,6 +384,20 @@ pub fn holiday_color(h: grit_rs_core::holidays::Holiday) -> Color {
         Holiday::AllSaints => MAUVE(),
         Holiday::Armistice => CYAN(),
         Holiday::Christmas => GREEN(),
+        Holiday::GoodFriday => MAUVE(),
+        Holiday::UkEarlyMay => GREEN(),
+        Holiday::UkSpringBank => CYAN(),
+        Holiday::UkSummerBank => YELLOW(),
+        Holiday::BoxingDay => RED(),
+        Holiday::UsMlk => CYAN(),
+        Holiday::UsPresidents => BLUE(),
+        Holiday::UsMemorial => RED(),
+        Holiday::UsJuneteenth => MAUVE(),
+        Holiday::UsIndependence => RED(),
+        Holiday::UsLabor => YELLOW(),
+        Holiday::UsColumbus => CYAN(),
+        Holiday::UsVeterans => GREEN(),
+        Holiday::UsThanksgiving => YELLOW(),
     }
 }
 

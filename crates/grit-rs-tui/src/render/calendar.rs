@@ -6,13 +6,14 @@ use grit_rs_core::holidays::{self, Holiday};
 
 /// Map date → fête légale pour les années données ; vide quand `show_holidays`
 /// est désactivé. Une grille calendrier chevauche au plus deux années.
+/// Le pays vient du réglage `holiday_country` (indépendant de la langue).
 fn holidays_map(tui: &Tui, years: &[i32]) -> HashMap<Date, Holiday> {
     let mut map = HashMap::new();
     if !tui.show_holidays {
         return map;
     }
     for &y in years {
-        for (d, h) in holidays::holidays_of_year(y) {
+        for (d, h) in holidays::holidays_of_year(tui.holiday_country, y) {
             map.insert(d, h);
         }
     }
@@ -20,14 +21,16 @@ fn holidays_map(tui: &Tui, years: &[i32]) -> HashMap<Date, Holiday> {
 }
 
 /// Suffixe de titre « · <icône> <nom> » quand le curseur calendrier tombe sur
-/// une fête légale (nom localisé via la clé i18n de la fête).
+/// une fête du pays choisi (nom localisé via la clé i18n de la fête).
+/// L'espace initiale est portée par le suffixe : Fluent rogne les espaces
+/// finales des valeurs, on ne peut pas compter sur celle de la clé de titre.
 fn holiday_title_suffix(tui: &Tui) -> String {
     if !tui.show_holidays {
         return String::new();
     }
-    match holidays::holiday_on(tui.cal_cursor) {
+    match holidays::holiday_on(tui.holiday_country, tui.cal_cursor) {
         Some(h) => format!(
-            "· {} {}",
+            " · {} {}",
             theme::holiday_icon(h),
             grit_rs_core::i18n::t(h.name_key())
         ),
@@ -59,7 +62,6 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     );
     let suffix = holiday_title_suffix(tui);
     if !suffix.is_empty() {
-        // La clé i18n se termine par une espace : elle sépare le suffixe.
         title.push_str(&suffix);
         title.push(' ');
     }
@@ -226,7 +228,6 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     );
     let suffix = holiday_title_suffix(tui);
     if !suffix.is_empty() {
-        title.push(' ');
         title.push_str(&suffix);
     }
     let block = pane_block(

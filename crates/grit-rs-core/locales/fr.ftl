@@ -110,6 +110,26 @@ holiday-assumption = Assomption
 holiday-all-saints = Toussaint
 holiday-armistice = Armistice 1918
 holiday-christmas = Noël
+# Royaume-Uni (bank holidays Angleterre & Pays de Galles)
+holiday-good-friday = Vendredi saint
+holiday-uk-early-may = Férié de début mai (UK)
+holiday-uk-spring-bank = Férié de fin mai (UK)
+holiday-uk-summer-bank = Férié d'août (UK)
+holiday-boxing-day = Boxing Day
+# États-Unis (fêtes fédérales)
+holiday-us-mlk = Jour de Martin Luther King
+holiday-us-presidents = Jour des présidents (US)
+holiday-us-memorial = Memorial Day
+holiday-us-juneteenth = Juneteenth
+holiday-us-independence = Jour de l'Indépendance (US)
+holiday-us-labor = Labor Day (US)
+holiday-us-columbus = Jour de Colomb
+holiday-us-veterans = Journée des vétérans (US)
+holiday-us-thanksgiving = Thanksgiving
+# Pays du réglage « fêtes » (indépendant de la langue de l'interface)
+country-france = France
+country-uk = Royaume-Uni
+country-us = États-Unis
 tui-agenda-title =  agenda — { $count ->
     [one] 1 jour
    *[other] { $count } jours
@@ -297,6 +317,7 @@ tui-set-hide = Masquer terminées
 tui-set-sort = Tri
 tui-set-pane = Panneau bas
 tui-set-holidays = Jours fériés
+tui-set-holiday-country = Pays des fêtes
 tui-val-on = oui
 tui-val-off = non
 tui-val-monday = lundi

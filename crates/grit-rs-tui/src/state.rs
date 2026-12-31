@@ -465,6 +465,8 @@ pub enum SettingKind {
     BottomPane,
     /// Public holidays row (calendar icons/colors toggle).
     Holidays,
+    /// Holidays country row (cycles FR → UK → US).
+    HolidayCountry,
 }
 
 /// A rendered settings row: localized label, current value, action.
@@ -525,6 +527,9 @@ pub struct Tui {
     /// Affiche les jours fériés légaux français dans le calendrier (icône +
     /// couleur) ; persisté dans le meta `show_holidays`, actif par défaut.
     pub show_holidays: bool,
+    /// Pays dont on affiche les fêtes dans le calendrier (indépendant de la
+    /// langue) ; persisté dans le meta `holiday_country`, défaut France.
+    pub holiday_country: grit_rs_core::holidays::Country,
     /// ? (see source).
     pub graph_layout: Option<grit_rs_core::graphviz::Layout>,
     /// ? (see source).
@@ -575,6 +580,13 @@ impl Tui {
         let show_stat = app.meta_get("show_stat").ok().flatten().as_deref() == Some("1");
         // Fêtes légales : actives par défaut, désactivables via meta "0".
         let show_holidays = app.meta_get("show_holidays").ok().flatten().as_deref() != Some("0");
+        // Pays des fêtes : indépendant de la langue, défaut France.
+        let holiday_country = app
+            .meta_get("holiday_country")
+            .ok()
+            .flatten()
+            .map(|s| grit_rs_core::holidays::Country::from_meta(&s))
+            .unwrap_or(grit_rs_core::holidays::Country::France);
         let sort_mode = match app.meta_get("sort_mode").ok().flatten().as_deref() {
             Some("id") => SortMode::Id,
             Some("status") => SortMode::Status,
@@ -600,6 +612,7 @@ impl Tui {
             message: None,
             show_stat,
             show_holidays,
+            holiday_country,
             armed: None,
             sort_mode,
             hide_completed,
@@ -1484,6 +1497,11 @@ impl Tui {
                     t!("tui-val-off")
                 },
             },
+            SettingRow {
+                kind: SettingKind::HolidayCountry,
+                label: t!("tui-set-holiday-country"),
+                value: grit_rs_core::i18n::t(self.holiday_country.name_key()),
+            },
         ]
     }
 
@@ -1582,6 +1600,15 @@ impl Tui {
                 self.show_holidays = !self.show_holidays;
                 let v = if self.show_holidays { "1" } else { "0" };
                 if let Err(e) = self.app.meta_set("show_holidays", v) {
+                    self.error(e.to_string());
+                }
+            }
+            SettingKind::HolidayCountry => {
+                self.holiday_country = self.holiday_country.next();
+                if let Err(e) = self
+                    .app
+                    .meta_set("holiday_country", self.holiday_country.as_str())
+                {
                     self.error(e.to_string());
                 }
             }
