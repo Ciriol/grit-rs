@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/tui-dashboard.png" alt="tableau de bord TUI de grit-rs" width="990">
+  <img src="assets/tui-dashboard.png" alt="tableau de bord TUI de grit-rs" width="1350">
 </p>
 
 Les tâches sont les nœuds d'un **DAG** (parent → enfant) : un nœud peut avoir
