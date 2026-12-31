@@ -1,3 +1,4 @@
 target/
 dist/
 packaging/bin/
+site/assets/shots/*.svg

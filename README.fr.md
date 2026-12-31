@@ -5,7 +5,8 @@
 
 <p align="center">
   <b>Gestionnaire de tâches personnel basé sur les multitrees — réimplémenté en Rust, avec TUI</b><br>
-  <i>Port de <a href="https://github.com/climech/grit">grit</a> (Go, par climech)</i>
+  <i>Port de <a href="https://github.com/climech/grit">grit</a> (Go, par climech)</i><br>
+  <a href="https://ciriol.github.io/grit-rs/fr/"><b>Site web</b> (EN · FR · JA)</a> — panels, captures d'écran, référence des commandes
 </p>
 
 <p align="center">

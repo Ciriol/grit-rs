@@ -4,7 +4,8 @@
 
 <p align="center">
   <b>Multitree-based personal task manager — reimplemented in Rust, with a TUI</b><br>
-  <i>Port of <a href="https://github.com/climech/grit">grit</a> (Go, by climech)</i>
+  <i>Port of <a href="https://github.com/climech/grit">grit</a> (Go, by climech)</i><br>
+  <a href="https://ciriol.github.io/grit-rs/"><b>Website</b> (EN · FR · JA)</a> — panels, screenshots, command reference
 </p>
 
 <p align="center">
