@@ -5,7 +5,7 @@
 //! (`via` vide), comme après un import `.dot`.
 
 use crate::graphviz::{Box2, layout_capped};
-use crate::model::{Graph, NodeId, Status};
+use crate::model::{Graph, NodeId, Status, is_date_node};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
@@ -109,8 +109,8 @@ fn finish_truncated(mut lines: Vec<String>, s: &str) -> Vec<String> {
 /// Couleur de remplissage : nœuds date en jaune clair, sinon selon le statut
 /// (mêmes couleurs que l'export DOT).
 fn node_fill(g: &Graph, id: NodeId) -> Option<&'static str> {
-    let n = g.get(id).expect("node présent");
-    if n.is_date_node() {
+    let _n = g.get(id).expect("node présent");
+    if is_date_node(g, id) {
         Some("#ffffe0") // lightyellow
     } else {
         match g.status(id) {
@@ -140,11 +140,11 @@ pub fn to_gtui_full(g: &Graph) -> String {
     let mut plain: Vec<NodeId> = Vec::new();
     let mut dates: Vec<NodeId> = Vec::new();
     for id in g.all_ids() {
-        let Some(n) = g.get(id) else { continue };
-        if !n.parents.is_empty() {
+        let Some(_n) = g.get(id) else { continue };
+        if !g.parents(id).is_empty() {
             continue;
         }
-        if n.is_date_node() {
+        if is_date_node(g, id) {
             dates.push(id);
         } else {
             plain.push(id);
@@ -260,8 +260,8 @@ fn emit(g: &Graph, boxes: &[Box2]) -> String {
     let placed: HashSet<NodeId> = boxes.iter().map(|b| b.id).collect();
     let mut edges: Vec<(NodeId, NodeId)> = Vec::new();
     for b in boxes {
-        if let Some(n) = g.get(b.id) {
-            for &c in &n.children {
+        if let Some(_n) = g.get(b.id) {
+            for &c in g.children(b.id) {
                 if placed.contains(&c) {
                     edges.push((b.id, c));
                 }
@@ -302,7 +302,7 @@ fn emit(g: &Graph, boxes: &[Box2]) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
     use crate::model::Node;

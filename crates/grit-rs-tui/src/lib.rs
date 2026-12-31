@@ -17,7 +17,7 @@ use ratatui::backend::CrosstermBackend;
 
 use grit_rs_core::app::App;
 use grit_rs_core::config::BackendConfig;
-use grit_rs_core::model::today;
+use grit_rs_core::date::today_or_utc;
 use grit_rs_core::plugin::PluginError;
 use grit_rs_core::t;
 
@@ -34,7 +34,7 @@ pub fn run(cfg: &BackendConfig, lang_override: Option<&str>) -> Result<(), Plugi
     {
         grit_rs_core::i18n::init(Some(&l));
     }
-    let mut tui = Tui::new(app, today());
+    let mut tui = Tui::new(app, today_or_utc());
     tui.lang_explicit = lang_override.map(str::to_string);
     tui.info(t!("tui-welcome"));
 
@@ -57,7 +57,7 @@ pub fn dump_frame_ansi() -> String {
     let db = std::env::temp_dir().join(format!("grit-rs-dump-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db).expect("demo db");
-    let today = today();
+    let today = today_or_utc();
     let (trash, _) = app
         .add_child("Take out the trash", &today)
         .expect("demo db accepts adds");
@@ -132,5 +132,5 @@ fn event_loop(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests;

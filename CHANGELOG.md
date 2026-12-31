@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded `mirt-core` 0.17.0 → **0.18.0** and migrated grit-rs to its new
+  graph API: adjacency now lives in `Graph` (`parents(id)` / `children(id)`)
+  instead of `Node` payloads, component merges copy links explicitly, and the
+  date helpers expose their new fallible `Result` API (interactive callers use
+  the explicit `today_or_utc` fallback). **Breaking for users of
+  the public `grit-rs-core` re-exports**: downstream code using `Node.parents`,
+  `Node.children`, `Node::is_root/is_leaf`, or the old infallible date helpers
+  must migrate. grit's own domain rules deliberately retain strict
+  `YYYY-MM-DD` date names, so semantic-zoom names such as `2026` or `2026-W03`
+  remain valid task names and are not auto-deleted as date roots. mirt's own
+  `DateRooted` constraint also recognizes those wider names: legacy databases
+  containing them as non-root nodes may need a one-time rename before links
+  can be rebuilt. Flat-file JSON now follows mirt 0.18's five-field node
+  payload; older grit-rs binaries cannot read newly written flat files
+  (downgrade incompatibility).
+
 ### Fixed
 
 - Combined `postgres`+`mysql` cargo features build: the MySQL row conversion

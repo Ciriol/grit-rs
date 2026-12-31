@@ -12,7 +12,7 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let title = t!(
         "tui-agenda-title",
         "count" => date_count,
-        "date" => date::format_date(&tui.cal_cursor).to_string()
+        "date" => date::format_date(&tui.cal_cursor).unwrap_or_default()
     );
     let block = pane_block(
         theme::ICON_AGENDA,
@@ -87,7 +87,7 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     .unwrap_or(0);
                 let dow = grit_rs_core::i18n::t(&format!("day-{wd}"));
                 // étiquette relative vs aujourd'hui
-                let today_d = date::parse_date(&today()).expect("today() is a valid date");
+                let today_d = date::parse_date(&today_or_utc()).expect("today() is a valid date");
                 let rel = match date::parse_date(day) {
                     Some(dd) if dd == today_d => t!("tui-agenda-today"),
                     Some(dd) if dd == today_d + Duration::days(1) => t!("tui-agenda-tomorrow"),

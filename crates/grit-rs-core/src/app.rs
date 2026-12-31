@@ -9,8 +9,8 @@ use crate::config::BackendConfig;
 use crate::date::{self, Duration};
 use crate::flatfile::FlatFileStore;
 use crate::model::{
-    Graph, LinkRole, Node, NodeId, TreeSpec, is_date_name, link_role_key, validate_node_alias,
-    validate_node_name,
+    Graph, LinkRole, Node, NodeId, TreeSpec, is_date_name, is_date_node, link_role_key,
+    validate_node_alias, validate_node_name,
 };
 use crate::store::{DateParentKinds, DateStat, NodeRow, OpenMode, Storage, Store, StoreError};
 use crate::t;
@@ -717,13 +717,13 @@ impl App {
         let id = self.resolve_id(selector)?;
         let g = self.full_graph()?;
         let roles = self.roles_map()?;
-        let Some(n) = g.get(id) else {
+        if g.get(id).is_none() {
             return Err(AppError::NotFound(t!("err-node-not-found")));
-        };
-        Ok(n.parents
+        }
+        Ok(g.parents(id)
             .iter()
             .filter_map(|p| g.get(*p).map(|pn| (pn, *p)))
-            .filter(|(pn, _)| pn.is_date_node())
+            .filter(|(_, pid)| is_date_node(&g, *pid))
             .map(|(pn, pid)| (pn.name.clone(), roles.get(&(pid, id)).copied()))
             .collect())
     }
@@ -732,16 +732,14 @@ impl App {
     fn role_date_parents(g: &Graph, roles: &RolesMap, id: NodeId) -> DateRolePair {
         let mut declared = None;
         let mut due = None;
-        if let Some(n) = g.get(id) {
-            for p in &n.parents {
-                if let Some(pn) = g.get(*p)
-                    && pn.is_date_node()
-                {
-                    match roles.get(&(*p, id)) {
-                        Some(LinkRole::Declared) => declared = Some((*p, pn.name.clone())),
-                        Some(LinkRole::Due) => due = Some((*p, pn.name.clone())),
-                        None => {}
-                    }
+        for p in g.parents(id) {
+            if let Some(pn) = g.get(*p)
+                && is_date_node(g, *p)
+            {
+                match roles.get(&(*p, id)) {
+                    Some(LinkRole::Declared) => declared = Some((*p, pn.name.clone())),
+                    Some(LinkRole::Due) => due = Some((*p, pn.name.clone())),
+                    None => {}
                 }
             }
         }
@@ -753,10 +751,10 @@ impl App {
         let g = self.full_graph()?;
         let roles = self.roles_map()?;
         let mut out: DateRolesMap = HashMap::new();
-        for (id, n) in g.nodes() {
-            for p in &n.parents {
+        for id in g.nodes().keys() {
+            for p in g.parents(*id) {
                 if let Some(pn) = g.get(*p)
-                    && pn.is_date_node()
+                    && is_date_node(&g, *p)
                     && let Some(role) = roles.get(&(*p, *id))
                 {
                     out.entry(*id).or_default().push((pn.name.clone(), *role));
@@ -815,9 +813,9 @@ impl App {
                 continue;
             };
             e -= Duration::days(1);
-            let start = date::format_date(&d).to_string();
+            let start = date::format_date(&d).unwrap_or_default();
             let start = start.as_str().max(from);
-            let end = date::format_date(&e).to_string();
+            let end = date::format_date(&e).unwrap_or_default();
             let end = end.as_str().min(to);
             if start > end {
                 continue;
@@ -827,7 +825,7 @@ impl App {
             };
             let mut guard = 0;
             loop {
-                let ds = date::format_date(&d).to_string();
+                let ds = date::format_date(&d).unwrap_or_default();
                 if ds.as_str() > end || guard >= 400 {
                     break;
                 }
@@ -925,7 +923,7 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
     use std::io::Cursor;
@@ -967,7 +965,7 @@ mod tests {
         let proj = a.add_root("project").unwrap();
         a.link(&proj.to_string(), &bread.to_string()).unwrap();
         let g = a.get_graph(&proj.to_string()).unwrap().unwrap();
-        assert_eq!(g.get(bread).unwrap().parents.len(), 2);
+        assert_eq!(g.parents(bread).len(), 2);
         // checking proj completes its descendant bread
         a.check(&proj.to_string()).unwrap();
         let g = a.get_graph(&groceries.to_string()).unwrap().unwrap();
@@ -1035,7 +1033,7 @@ mod tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests2 {
     use super::*;
 
@@ -1080,7 +1078,7 @@ mod tests2 {
         a.move_node(&t.to_string(), &date_id.to_string(), &proj.to_string())
             .unwrap();
         let g = a.get_graph(&proj.to_string()).unwrap().unwrap();
-        assert_eq!(g.get(t).unwrap().parents, vec![proj]);
+        assert_eq!(g.parents(t), vec![proj]);
         // date node emptied and auto-deleted
         assert!(a.store.get_node(date_id).unwrap().is_none());
         // move to another date
@@ -1088,7 +1086,7 @@ mod tests2 {
             .unwrap();
         let g = a.get_graph("2020-11-12").unwrap().unwrap();
         let d = g.root_ids()[0];
-        assert_eq!(g.get(t).unwrap().parents, vec![d]);
+        assert_eq!(g.parents(t), vec![d]);
         // moving under own descendant is a cycle -> error
         let (sub, _) = a.add_child("sub", &t.to_string()).unwrap();
         assert!(
@@ -1110,7 +1108,7 @@ mod tests2 {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests_roles {
     //! issue #62 — rôles déclarée/échéance & intervalle [X, Y].
     use super::*;

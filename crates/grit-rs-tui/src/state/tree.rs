@@ -36,7 +36,7 @@ impl Tui {
 
         fn walk(c: &mut WalkCtx, id: NodeId, depth: usize, guides: &mut Vec<bool>) {
             let g = c.g;
-            let Some(n) = g.get(id) else { return };
+            let Some(_n) = g.get(id) else { return };
             if let Some(v) = c.visible
                 && !v.contains(&id)
             {
@@ -51,13 +51,13 @@ impl Tui {
                 depth,
                 guides: guides.clone(),
                 is_last,
-                has_children: !n.children.is_empty(),
-                multi_parent: n.parents.len() > 1,
+                has_children: !g.children(id).is_empty(),
+                multi_parent: g.parents(id).len() > 1,
                 date_roles: c.roles.get(&id).cloned().unwrap_or_default(),
             });
-            if !n.children.is_empty() && (c.visible.is_some() || !c.collapsed.contains(&id)) {
-                for (i, &ch) in n.children.iter().enumerate() {
-                    guides.push(i < n.children.len() - 1);
+            if !g.children(id).is_empty() && (c.visible.is_some() || !c.collapsed.contains(&id)) {
+                for (i, &ch) in g.children(id).iter().enumerate() {
+                    guides.push(i < g.children(id).len() - 1);
                     walk(c, ch, depth + 1, guides);
                     guides.pop();
                 }

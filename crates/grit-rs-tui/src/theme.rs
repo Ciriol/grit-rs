@@ -456,7 +456,7 @@ pub fn status_style(s: Status) -> Style {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
 

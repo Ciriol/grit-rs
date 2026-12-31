@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 use grit_rs_core::app::App;
-use grit_rs_core::model::{LinkRole, NodeId, today};
+use grit_rs_core::date::today_or_utc;
+use grit_rs_core::model::{LinkRole, NodeId};
 use grit_rs_core::plugin::{CliPlugin, PluginError};
 use grit_rs_core::t;
 use grit_rs_core::text;
@@ -222,7 +223,7 @@ fn run_core(
 ) -> Result<(), PluginError> {
     let color = color_on();
     let cmd = CoreCommands::from_arg_matches(matches)?;
-    let today = today();
+    let today = today_or_utc();
     match cmd {
         CoreCommands::Add {
             predecessor,
@@ -340,8 +341,7 @@ fn run_core(
                         .map_err(|e| PluginError::Msg(err_msg(&e)))?
                         .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
                     let id = view_root_id(app, sel)?;
-                    let mut children: Vec<NodeId> =
-                        g.get(id).map(|n| n.children.clone()).unwrap_or_default();
+                    let mut children: Vec<NodeId> = g.children(id).to_vec();
                     children.sort_by(|a, b| {
                         text::natural_cmp(
                             &g.get(*a).map(|n| n.name.clone()).unwrap_or_default(),
@@ -665,8 +665,8 @@ fn run_core(
                 .map_err(|e| PluginError::Msg(err_msg(&e)))?
                 .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
             let id = view_root_id(app, &node)?;
-            let parents = g.get(id).map(|n| n.parents.len()).unwrap_or(0);
-            let children = g.get(id).map(|n| n.children.len()).unwrap_or(0);
+            let parents = g.parents(id).len();
+            let children = g.children(id).len();
             if parents + children > 0 {
                 print!("{}", text::neighbors_string(&g, id, color));
             }

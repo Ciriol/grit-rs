@@ -1,6 +1,6 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
-use grit_rs_core::model::today;
+use grit_rs_core::date::today_or_utc;
 use grit_rs_core::t;
 
 use crate::state::{Armed, ConfirmAction, ConfirmState, InputAction, InputState, Mode, Tui};
@@ -73,7 +73,7 @@ pub(crate) fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool
         }
         KeyCode::Char('m') => {
             if let Some(id) = tui.selected_id() {
-                let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                let origin = tui.graph.parents(id).first().copied();
                 tui.arm(Armed::Move { node: id, origin });
             }
         }
@@ -121,7 +121,7 @@ pub(crate) fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool
             let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);
             tui.mode = Mode::Dates { items, selected };
         }
-        KeyCode::Char('T') => tui.set_view(&today()),
+        KeyCode::Char('T') => tui.set_view(&today_or_utc()),
         KeyCode::Char(',') => tui.step_date(false),
         KeyCode::Char('.') => tui.step_date(true),
         _ => {}

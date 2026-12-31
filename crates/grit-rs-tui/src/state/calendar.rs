@@ -8,7 +8,7 @@ impl Tui {
         let mut dates: Vec<String> = self.app.date_node_names().unwrap_or_default();
         dates.sort();
         dates.reverse(); // most recent first
-        let t = today();
+        let t = today_or_utc();
         if !dates.contains(&t) {
             dates.insert(0, t);
         }
@@ -81,7 +81,7 @@ impl Tui {
 
     /// Reset the cursor to today.
     pub fn cal_today(&mut self) {
-        self.cal_cursor = Self::parse_view_date(&today());
+        self.cal_cursor = Self::parse_view_date(&today_or_utc());
         self.cal_agenda_snap();
     }
 
@@ -98,7 +98,7 @@ impl Tui {
     /// pane; mouse: click on a day cell). If a link/unlink/move is armed, the
     /// cursor's date is the target instead: the armed action is applied to it.
     pub fn cal_open_day(&mut self) {
-        let d = date::format_date(&self.cal_cursor).to_string();
+        let d = date::format_date(&self.cal_cursor).unwrap_or_default();
         if self.armed.is_some() {
             self.perform_armed_on_date(&d);
             return;
@@ -109,7 +109,7 @@ impl Tui {
 
     /// Adds a task under the cursor's date.
     pub fn cal_add(&mut self) {
-        let d = date::format_date(&self.cal_cursor).to_string();
+        let d = date::format_date(&self.cal_cursor).unwrap_or_default();
         self.set_view(&d);
         self.mode = Mode::Input(InputState::new(
             t!("tui-new-task-for-date", "date" => d),
@@ -122,16 +122,16 @@ impl Tui {
     /// from the grid anchor).
     pub fn cal_month_stats(&self) -> Vec<DateStat> {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
-        let from = date::format_date(&anchor).to_string();
-        let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
+        let from = date::format_date(&anchor).unwrap_or_default();
+        let to = date::format_date(&((anchor) + Duration::days(41))).unwrap_or_default();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
     /// Stats of the 7 days of the cursor's week (issue #60 variante N1 strip).
     pub fn cal_week_stats(&self) -> Vec<DateStat> {
         let anchor = Self::week_anchor(self.cal_cursor, self.week_monday);
-        let from = date::format_date(&anchor).to_string();
-        let to = date::format_date(&(anchor + Duration::days(6))).to_string();
+        let from = date::format_date(&anchor).unwrap_or_default();
+        let to = date::format_date(&(anchor + Duration::days(6))).unwrap_or_default();
         self.app.date_stats(&from, &to).unwrap_or_default()
     }
 
@@ -140,8 +140,8 @@ impl Tui {
     /// the cursor never shifts the rows).
     fn agenda_window(&self) -> (String, String) {
         let from_d = Self::parse_view_date(&self.view);
-        let from = date::format_date(&from_d).to_string();
-        let to = date::format_date(&(from_d + Duration::days(30))).to_string();
+        let from = date::format_date(&from_d).unwrap_or_default();
+        let to = date::format_date(&(from_d + Duration::days(30))).unwrap_or_default();
         (from, to)
     }
 
@@ -196,8 +196,8 @@ impl Tui {
     /// the visible month grid, for coloring the day cells.
     pub fn cal_month_kinds(&self) -> Vec<DateParentKinds> {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
-        let from = date::format_date(&anchor).to_string();
-        let to = date::format_date(&((anchor) + Duration::days(41))).to_string();
+        let from = date::format_date(&anchor).unwrap_or_default();
+        let to = date::format_date(&((anchor) + Duration::days(41))).unwrap_or_default();
         self.app.date_parent_kinds(&from, &to).unwrap_or_default()
     }
 
@@ -205,8 +205,8 @@ impl Tui {
     /// over the visible month grid, as (day → spanning task count, due days).
     pub fn cal_month_intervals(&self) -> (HashMap<String, usize>, HashSet<String>) {
         let anchor = Self::month_anchor(self.cal_cursor, self.week_monday);
-        let from = date::format_date(&anchor).to_string();
-        let to = date::format_date(&(anchor + Duration::days(41))).to_string();
+        let from = date::format_date(&anchor).unwrap_or_default();
+        let to = date::format_date(&(anchor + Duration::days(41))).unwrap_or_default();
         Self::interval_maps(&self.app, &from, &to)
     }
 
@@ -214,8 +214,8 @@ impl Tui {
     /// cursor's week (narrow week strip).
     pub fn cal_week_intervals(&self) -> (HashMap<String, usize>, HashSet<String>) {
         let anchor = Self::week_anchor(self.cal_cursor, self.week_monday);
-        let from = date::format_date(&anchor).to_string();
-        let to = date::format_date(&(anchor + Duration::days(6))).to_string();
+        let from = date::format_date(&anchor).unwrap_or_default();
+        let to = date::format_date(&(anchor + Duration::days(6))).unwrap_or_default();
         Self::interval_maps(&self.app, &from, &to)
     }
 
@@ -278,7 +278,7 @@ impl Tui {
     /// Snaps the agenda selection to the row matching the cursor.
     pub fn cal_agenda_snap(&mut self) {
         let items = self.agenda_items();
-        let cs = date::format_date(&self.cal_cursor).to_string();
+        let cs = date::format_date(&self.cal_cursor).unwrap_or_default();
         self.agenda_sel = items
             .iter()
             .position(|it| matches!(it, AgendaItem::Date(r) if r.day == cs))

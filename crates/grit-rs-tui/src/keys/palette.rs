@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 
-use grit_rs_core::model::today;
+use grit_rs_core::date::today_or_utc;
 use grit_rs_core::t;
 
 use crate::state::{
@@ -128,7 +128,7 @@ pub(crate) fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
         }
         PalCmd::Move => {
             if let Some(id) = tui.selected_id() {
-                let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                let origin = tui.graph.parents(id).first().copied();
                 tui.arm(Armed::Move { node: id, origin });
             }
         }
@@ -168,7 +168,7 @@ pub(crate) fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
                 InputAction::ViewNode,
             ))
         }
-        PalCmd::Today => tui.set_view(&today()),
+        PalCmd::Today => tui.set_view(&today_or_utc()),
         PalCmd::Dates => {
             let items = tui.date_list();
             let selected = items.iter().position(|d| *d == tui.view).unwrap_or(0);

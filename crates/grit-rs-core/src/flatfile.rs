@@ -46,11 +46,7 @@ impl FlatFileStore {
                 .map_err(|e| StoreError::Corrupt(format!("invalid JSON store: {e}")))?;
             let mut g = Graph::new();
             for n in &doc.nodes {
-                g.add_node(Node {
-                    parents: Vec::new(),
-                    children: Vec::new(),
-                    ..n.clone()
-                });
+                g.add_node(n.clone());
             }
             for (o, d) in &doc.links {
                 g.link(*o, *d).map_err(StoreError::Link)?;
@@ -86,9 +82,9 @@ impl FlatFileStore {
             version: 1,
             nodes: g.nodes().values().cloned().collect(),
             links: g
-                .nodes()
-                .values()
-                .flat_map(|n| n.children.iter().map(|&c| (n.id, c)).collect::<Vec<_>>())
+                .all_ids()
+                .into_iter()
+                .flat_map(|id| g.children(id).iter().map(|&c| (id, c)).collect::<Vec<_>>())
                 .collect(),
             uids,
             meta: self.inner.meta_all()?,
@@ -214,6 +210,32 @@ mod tests {
             Err(StoreError::ReadOnly)
         ));
         assert_eq!(std::fs::read_to_string(&f).unwrap(), before);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn flat_loads_legacy_node_payload() {
+        let dir = std::env::temp_dir().join(format!("grit-flat-legacy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("tasks.json");
+        std::fs::write(
+            &f,
+            r#"{
+  "version": 1,
+  "nodes": [
+    {"id": 1, "name": "root", "alias": null, "created": 0, "completed": null, "parents": [], "children": [2]},
+    {"id": 2, "name": "child", "alias": null, "created": 0, "completed": null, "parents": [1], "children": []}
+  ],
+  "links": [[1, 2]],
+  "uids": [],
+  "meta": []
+}"#,
+        )
+        .unwrap();
+        let store = FlatFileStore::open(&f).unwrap();
+        let graph = store.full_graph().unwrap();
+        assert_eq!(graph.children(1), &[2]);
+        assert_eq!(graph.parents(2), &[1]);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

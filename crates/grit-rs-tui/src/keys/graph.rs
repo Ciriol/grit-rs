@@ -82,7 +82,7 @@ pub(crate) fn handle_graph(tui: &mut Tui, key: KeyEvent) -> bool {
                 .as_ref()
                 .and_then(|l| l.boxes.get(sel).map(|b| b.id))
             {
-                let origin = tui.graph.get(id).and_then(|n| n.parents.first().copied());
+                let origin = tui.graph.parents(id).first().copied();
                 tui.arm(Armed::Move { node: id, origin });
             }
         }
