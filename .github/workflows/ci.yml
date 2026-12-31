@@ -17,15 +17,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: rustfmt
-        run: cargo fmt --check
+        # --all explicite : couvre les crates membres (cargo fmt seul le fait
+        # déjà aujourd'hui, on l'explicite pour ne pas régresser silencieusement)
+        run: cargo fmt --all --check
       - name: clippy
-        run: cargo clippy --all-targets -- -D warnings
+        # --workspace indispensable : sans lui, la commande à la racine ne lint
+        # que le package racine — le code de test et les exemples des crates
+        # membres n'étaient jamais vérifiés (134 erreurs de dette accumulées
+        # malgré une CI verte, corrigées le 2026-12-31).
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
-        run: cargo test --all-targets
+        # --workspace : sans lui, seuls les 17 tests e2e du package racine
+        # tournaient ; les 143 tests unitaires des crates membres (core, tui,
+        # cli) n'étaient jamais exécutés en CI.
+        run: cargo test --workspace --all-targets
       - name: build release
         run: cargo build --release
       - name: package check
-        run: cargo package --list >/dev/null
+        run: cargo package --workspace --list >/dev/null
 
   # MSRV : rust-version de Cargo.toml (1.89 — plancher imposé par rusqlite 0.43)
   msrv:
@@ -35,7 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.89.0
       - name: test on MSRV (--locked)
-        run: cargo test --all-targets --locked
+        # --workspace : même gap que le job test (voir ci-dessus)
+        run: cargo test --workspace --all-targets --locked
 
   # audit des dépendances (RustSec) à chaque PR
   audit:
