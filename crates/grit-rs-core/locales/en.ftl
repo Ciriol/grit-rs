@@ -126,10 +126,27 @@ holiday-us-labor = Labor Day
 holiday-us-columbus = Columbus Day
 holiday-us-veterans = Veterans Day
 holiday-us-thanksgiving = Thanksgiving
+# Japon (国民の祝日)
+holiday-jp-coming-of-age = Coming of Age Day
+holiday-jp-national-foundation = National Foundation Day
+holiday-jp-emperors-birthday = Emperor's Birthday
+holiday-jp-vernal-equinox = Vernal Equinox Day
+holiday-jp-showa = Shōwa Day
+holiday-jp-constitution = Constitution Memorial Day
+holiday-jp-greenery = Greenery Day
+holiday-jp-childrens = Children's Day
+holiday-jp-marine = Marine Day
+holiday-jp-mountain = Mountain Day
+holiday-jp-respect-aged = Respect for the Aged Day
+holiday-jp-autumnal-equinox = Autumnal Equinox Day
+holiday-jp-sports = Sports Day
+holiday-jp-culture = Culture Day
+holiday-jp-labor-thanksgiving = Labor Thanksgiving Day
 # Pays du réglage « fêtes » (indépendant de la langue de l'interface)
 country-france = France
 country-uk = United Kingdom
 country-us = United States
+country-japan = Japan
 tui-agenda-title =  agenda — { $count ->
     [one] 1 day
    *[other] { $count } days

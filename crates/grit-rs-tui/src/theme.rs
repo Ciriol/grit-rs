@@ -327,11 +327,18 @@ pub const ICON_SETTINGS: &str = "\u{f013}"; // fa-cog
 /// Confirmation.
 pub const ICON_CONFIRM: &str = "\u{f071}"; // fa-exclamation-triangle
 
-// --- Fêtes légales françaises : icône Nerd Font + couleur d'accent ---
+// --- Fêtes légales : icône Nerd Font + couleur d'accent ---
 // Codepoints BMP vérifiés dans InputMono Nerd Font (recherche par nom de
 // glyphe) : fa-champagne_glasses, fa-egg, fa-briefcase, fa-medal, fa-church,
-// fa-fire, fa-flag, fa-star, fa-hands_praying, fa-dove, fa-tree.
+// fa-fire, fa-flag, fa-star, fa-hands_praying, fa-dove, fa-tree, fa-cross,
+// fa-leaf, fa-spa, fa-sun_o, fa-gift, fa-landmark, fa-heart, fa-hand_fist,
+// fa-flag_usa, fa-hammer, fa-ship, fa-shield, fa-drumstick_bite, et pour le
+// Japon : fa-user_graduate, fa-torii_gate, fa-crown, fa-seedling, fa-child,
+// fa-fish, fa-mountain, fa-hand_holding_heart, fa-person_running,
+// fae-palette_color, fa-handshake_angle.
 // Les dates viennent de grit_rs_core::holidays ; ici, présentation seule.
+// Un seul pays est affiché à la fois (réglage) : les réutilisations
+// d'icônes entre pays ne créent pas de collision visuelle.
 
 /// Icône Nerd Font d'une fête légale (cellule calendrier, haut à gauche).
 pub fn holiday_icon(h: grit_rs_core::holidays::Holiday) -> &'static str {
@@ -364,6 +371,22 @@ pub fn holiday_icon(h: grit_rs_core::holidays::Holiday) -> &'static str {
         Holiday::UsColumbus => "\u{f21a}",     // fa-ship
         Holiday::UsVeterans => "\u{f132}",     // fa-shield
         Holiday::UsThanksgiving => "\u{eef9}", // fa-drumstick_bite (dinde)
+        // --- Japon ---
+        Holiday::JpComingOfAge => "\u{edcb}", // fa-user_graduate (cérémonie)
+        Holiday::JpNationalFoundation => "\u{eee6}", // fa-torii_gate
+        Holiday::JpEmperorsBirthday => "\u{eeeb}", // fa-crown
+        Holiday::JpVernalEquinox => "\u{ee82}", // fa-spa (floraison, sakura)
+        Holiday::JpShowa => "\u{f1bb}",       // fa-tree
+        Holiday::JpConstitution => "\u{eed0}", // fa-landmark
+        Holiday::JpGreenery => "\u{eda7}",    // fa-seedling
+        Holiday::JpChildrens => "\u{f1ae}",   // fa-child
+        Holiday::JpMarine => "\u{ee41}",      // fa-fish
+        Holiday::JpMountain => "\u{ef08}",    // fa-mountain
+        Holiday::JpRespectForAged => "\u{ed9b}", // fa-hand_holding_heart
+        Holiday::JpAutumnalEquinox => "\u{f06c}", // fa-leaf (momiji)
+        Holiday::JpSports => "\u{ef0c}",      // fa-person_running
+        Holiday::JpCulture => "\u{e22b}",     // fae-palette_color
+        Holiday::JpLaborThanksgiving => "\u{ed9f}", // fa-handshake_angle
     }
 }
 
@@ -398,6 +421,21 @@ pub fn holiday_color(h: grit_rs_core::holidays::Holiday) -> Color {
         Holiday::UsColumbus => CYAN(),
         Holiday::UsVeterans => GREEN(),
         Holiday::UsThanksgiving => YELLOW(),
+        Holiday::JpComingOfAge => CYAN(),
+        Holiday::JpNationalFoundation => RED(),
+        Holiday::JpEmperorsBirthday => YELLOW(),
+        Holiday::JpVernalEquinox => GREEN(),
+        Holiday::JpShowa => BLUE(),
+        Holiday::JpConstitution => CYAN(),
+        Holiday::JpGreenery => GREEN(),
+        Holiday::JpChildrens => YELLOW(),
+        Holiday::JpMarine => BLUE(),
+        Holiday::JpMountain => GREEN(),
+        Holiday::JpRespectForAged => CYAN(),
+        Holiday::JpAutumnalEquinox => RED(), // momiji rouge
+        Holiday::JpSports => YELLOW(),
+        Holiday::JpCulture => BLUE(),
+        Holiday::JpLaborThanksgiving => GREEN(),
     }
 }
 

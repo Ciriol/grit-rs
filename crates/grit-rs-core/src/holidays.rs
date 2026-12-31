@@ -5,9 +5,13 @@
 //! (icônes, couleurs) vit côté TUI.
 //!
 //! Pays supportés : France (11 fêtes légales, art. L3133-1), Royaume-Uni
-//! (bank holidays Angleterre & Pays de Galles), États-Unis (fêtes fédérales).
+//! (bank holidays Angleterre & Pays de Galles), États-Unis (fêtes fédérales),
+//! Japon (16 国民の祝日).
 //! Limitation v1 : pas de jour de report (« substitute day » UK, « observed
-//! day » US) — l'icône marque la date réelle de la fête.
+//! day » US, 振替休日 JP) ni de jour intercalaire (国民の休日 JP) — l'icône
+//! marque la date réelle de la fête. Équinoxes JP : approximation
+//! astronomique usuelle (±1 jour sur 1900–2150). Anniversaire de l'empereur :
+//! 23 février figé (empereur régnant) — à revoir en cas de succession.
 
 use crate::date::{self, Date, Duration, Weekday};
 
@@ -20,18 +24,21 @@ pub enum Country {
     Uk,
     /// États-Unis (fêtes fédérales).
     Us,
+    /// Japon (国民の祝日).
+    Japan,
 }
 
 impl Country {
     /// Tous les pays supportés, dans l'ordre de cycle des settings.
-    pub const ALL: [Country; 3] = [Country::France, Country::Uk, Country::Us];
+    pub const ALL: [Country; 4] = [Country::France, Country::Uk, Country::Us, Country::Japan];
 
-    /// Code stocké dans le meta `holiday_country` ("fr" | "uk" | "us").
+    /// Code stocké dans le meta `holiday_country` ("fr" | "uk" | "us" | "jp").
     pub fn as_str(&self) -> &'static str {
         match self {
             Country::France => "fr",
             Country::Uk => "uk",
             Country::Us => "us",
+            Country::Japan => "jp",
         }
     }
 
@@ -40,6 +47,7 @@ impl Country {
         match s {
             "uk" => Country::Uk,
             "us" => Country::Us,
+            "jp" => Country::Japan,
             _ => Country::France,
         }
     }
@@ -50,6 +58,7 @@ impl Country {
             Country::France => "country-france",
             Country::Uk => "country-uk",
             Country::Us => "country-us",
+            Country::Japan => "country-japan",
         }
     }
 
@@ -58,7 +67,8 @@ impl Country {
         match self {
             Country::France => Country::Uk,
             Country::Uk => Country::Us,
-            Country::Us => Country::France,
+            Country::Us => Country::Japan,
+            Country::Japan => Country::France,
         }
     }
 }
@@ -121,6 +131,37 @@ pub enum Holiday {
     UsVeterans,
     /// Thanksgiving (4e jeudi de novembre).
     UsThanksgiving,
+    // --- Japon (国民の祝日) ---
+    /// 成人の日 — Coming of Age Day (2e lundi de janvier).
+    JpComingOfAge,
+    /// 建国記念の日 — National Foundation Day (11 février).
+    JpNationalFoundation,
+    /// 天皇誕生日 — Emperor's Birthday (23 février, empereur régnant).
+    JpEmperorsBirthday,
+    /// 春分の日 — Vernal Equinox Day (autour du 20 mars, approximation).
+    JpVernalEquinox,
+    /// 昭和の日 — Shōwa Day (29 avril).
+    JpShowa,
+    /// 憲法記念日 — Constitution Memorial Day (3 mai).
+    JpConstitution,
+    /// みどりの日 — Greenery Day (4 mai).
+    JpGreenery,
+    /// こどもの日 — Children's Day (5 mai).
+    JpChildrens,
+    /// 海の日 — Marine Day (3e lundi de juillet).
+    JpMarine,
+    /// 山の日 — Mountain Day (11 août).
+    JpMountain,
+    /// 敬老の日 — Respect for the Aged Day (3e lundi de septembre).
+    JpRespectForAged,
+    /// 秋分の日 — Autumnal Equinox Day (autour du 23 septembre, approximation).
+    JpAutumnalEquinox,
+    /// スポーツの日 — Sports Day (2e lundi d'octobre).
+    JpSports,
+    /// 文化の日 — Culture Day (3 novembre).
+    JpCulture,
+    /// 勤労感謝の日 — Labor Thanksgiving Day (23 novembre).
+    JpLaborThanksgiving,
 }
 
 /// Toutes les variantes, tous pays confondus.
@@ -150,6 +191,21 @@ pub const ALL: &[Holiday] = &[
     Holiday::UsColumbus,
     Holiday::UsVeterans,
     Holiday::UsThanksgiving,
+    Holiday::JpComingOfAge,
+    Holiday::JpNationalFoundation,
+    Holiday::JpEmperorsBirthday,
+    Holiday::JpVernalEquinox,
+    Holiday::JpShowa,
+    Holiday::JpConstitution,
+    Holiday::JpGreenery,
+    Holiday::JpChildrens,
+    Holiday::JpMarine,
+    Holiday::JpMountain,
+    Holiday::JpRespectForAged,
+    Holiday::JpAutumnalEquinox,
+    Holiday::JpSports,
+    Holiday::JpCulture,
+    Holiday::JpLaborThanksgiving,
 ];
 
 impl Holiday {
@@ -158,13 +214,19 @@ impl Holiday {
         use Country::*;
         use Holiday::*;
         match self {
-            NewYear | Christmas => &[France, Uk, Us],
+            NewYear => &[France, Uk, Us, Japan],
+            Christmas => &[France, Uk, Us],
             EasterMonday => &[France, Uk],
             LabourDay | Victory1945 | Ascension | PentecostMonday | NationalDay | Assumption
             | AllSaints | Armistice => &[France],
             GoodFriday | UkEarlyMay | UkSpringBank | UkSummerBank | BoxingDay => &[Uk],
             UsMlk | UsPresidents | UsMemorial | UsJuneteenth | UsIndependence | UsLabor
             | UsColumbus | UsVeterans | UsThanksgiving => &[Us],
+            JpComingOfAge | JpNationalFoundation | JpEmperorsBirthday | JpVernalEquinox
+            | JpShowa | JpConstitution | JpGreenery | JpChildrens | JpMarine | JpMountain
+            | JpRespectForAged | JpAutumnalEquinox | JpSports | JpCulture | JpLaborThanksgiving => {
+                &[Japan]
+            }
         }
     }
 
@@ -197,6 +259,21 @@ impl Holiday {
             UsColumbus => "holiday-us-columbus",
             UsVeterans => "holiday-us-veterans",
             UsThanksgiving => "holiday-us-thanksgiving",
+            JpComingOfAge => "holiday-jp-coming-of-age",
+            JpNationalFoundation => "holiday-jp-national-foundation",
+            JpEmperorsBirthday => "holiday-jp-emperors-birthday",
+            JpVernalEquinox => "holiday-jp-vernal-equinox",
+            JpShowa => "holiday-jp-showa",
+            JpConstitution => "holiday-jp-constitution",
+            JpGreenery => "holiday-jp-greenery",
+            JpChildrens => "holiday-jp-childrens",
+            JpMarine => "holiday-jp-marine",
+            JpMountain => "holiday-jp-mountain",
+            JpRespectForAged => "holiday-jp-respect-aged",
+            JpAutumnalEquinox => "holiday-jp-autumnal-equinox",
+            JpSports => "holiday-jp-sports",
+            JpCulture => "holiday-jp-culture",
+            JpLaborThanksgiving => "holiday-jp-labor-thanksgiving",
         }
     }
 
@@ -229,6 +306,21 @@ impl Holiday {
             UsLabor => nth_weekday(year, 9, Weekday::Monday, 1),
             UsColumbus => nth_weekday(year, 10, Weekday::Monday, 2),
             UsThanksgiving => nth_weekday(year, 11, Weekday::Thursday, 4),
+            JpComingOfAge => nth_weekday(year, 1, Weekday::Monday, 2),
+            JpNationalFoundation => fixed(2, 11),
+            JpEmperorsBirthday => fixed(2, 23),
+            JpVernalEquinox => fixed(3, equinox_day(year, true)),
+            JpShowa => fixed(4, 29),
+            JpConstitution => fixed(5, 3),
+            JpGreenery => fixed(5, 4),
+            JpChildrens => fixed(5, 5),
+            JpMarine => nth_weekday(year, 7, Weekday::Monday, 3),
+            JpMountain => fixed(8, 11),
+            JpRespectForAged => nth_weekday(year, 9, Weekday::Monday, 3),
+            JpAutumnalEquinox => fixed(9, equinox_day(year, false)),
+            JpSports => nth_weekday(year, 10, Weekday::Monday, 2),
+            JpCulture => fixed(11, 3),
+            JpLaborThanksgiving => fixed(11, 23),
         }
     }
 }
@@ -251,6 +343,28 @@ pub fn easter_sunday(year: i32) -> Date {
     let month = (h + l - 7 * m + 114) / 31;
     let day = (h + l - 7 * m + 114) % 31 + 1;
     date::ymd_i32(year, month as u32, day as u32).expect("computus donne une date valide")
+}
+
+/// Jour du mois de l'équinoxe de `year` (`vernal` = printemps en mars,
+/// sinon automne en septembre) — approximation astronomique usuelle utilisée
+/// pour 春分の日 / 秋分の日 :
+/// `jour = int(C + 0.242194 × (Y − 1980) − int((Y − R) ÷ 4))`, avec C et R
+/// dépendant de la période. La division entière est tronquante (sémantique
+/// Rust), ce qui correspond à la formule publiée. Précise à ±1 jour sur
+/// 1900–2150 ; hors plage, la fourchette la plus proche est utilisée.
+fn equinox_day(year: i32, vernal: bool) -> u32 {
+    let (c_vernal, c_autumnal, r) = match year {
+        1900..=1979 => (20.8357, 23.9588, 1983),
+        1980..=2099 => (20.8431, 23.2488, 1980),
+        _ => (21.8510, 24.2488, 1980), // 2100–2150, et approximation au-delà
+    };
+    let c = if vernal { c_vernal } else { c_autumnal };
+    let day = (c + 0.242194 * (year - 1980) as f64 - ((year - r) / 4) as f64).trunc();
+    debug_assert!(
+        (19.0..=24.0).contains(&day),
+        "équinoxe {year} hors plage attendue: {day}"
+    );
+    day as u32
 }
 
 /// N-ième `weekday` du mois (`n` ≥ 1).
@@ -371,6 +485,69 @@ mod tests {
     }
 
     #[test]
+    fn japan_holidays_2026() {
+        // Calendrier japonais 2026 (国民の祝日, sans 振替休日 ni 国民の休日).
+        assert_eq!(Holiday::NewYear.date_in(2026), ymd(2026, 1, 1));
+        assert_eq!(Holiday::JpComingOfAge.date_in(2026), ymd(2026, 1, 12)); // 2e lundi
+        assert_eq!(
+            Holiday::JpNationalFoundation.date_in(2026),
+            ymd(2026, 2, 11)
+        );
+        assert_eq!(Holiday::JpEmperorsBirthday.date_in(2026), ymd(2026, 2, 23));
+        assert_eq!(Holiday::JpVernalEquinox.date_in(2026), ymd(2026, 3, 20));
+        assert_eq!(Holiday::JpShowa.date_in(2026), ymd(2026, 4, 29));
+        assert_eq!(Holiday::JpConstitution.date_in(2026), ymd(2026, 5, 3));
+        assert_eq!(Holiday::JpGreenery.date_in(2026), ymd(2026, 5, 4));
+        assert_eq!(Holiday::JpChildrens.date_in(2026), ymd(2026, 5, 5));
+        assert_eq!(Holiday::JpMarine.date_in(2026), ymd(2026, 7, 20)); // 3e lundi
+        assert_eq!(Holiday::JpMountain.date_in(2026), ymd(2026, 8, 11));
+        assert_eq!(Holiday::JpRespectForAged.date_in(2026), ymd(2026, 9, 21)); // 3e lundi
+        assert_eq!(Holiday::JpAutumnalEquinox.date_in(2026), ymd(2026, 9, 23));
+        assert_eq!(Holiday::JpSports.date_in(2026), ymd(2026, 10, 12)); // 2e lundi
+        assert_eq!(Holiday::JpCulture.date_in(2026), ymd(2026, 11, 3));
+        assert_eq!(
+            Holiday::JpLaborThanksgiving.date_in(2026),
+            ymd(2026, 11, 23)
+        );
+        let v = holidays_of_year(Country::Japan, 2026);
+        assert_eq!(v.len(), 16, "{v:?}");
+    }
+
+    #[test]
+    fn japan_holidays_2025_spot_checks() {
+        assert_eq!(Holiday::JpComingOfAge.date_in(2025), ymd(2025, 1, 13));
+        assert_eq!(Holiday::JpMarine.date_in(2025), ymd(2025, 7, 21));
+        assert_eq!(Holiday::JpRespectForAged.date_in(2025), ymd(2025, 9, 15));
+        assert_eq!(Holiday::JpSports.date_in(2025), ymd(2025, 10, 13));
+    }
+
+    #[test]
+    fn equinoxes_match_known_dates_jst() {
+        // Équinoxes réels (heure du Japon) 2022–2028, vérifiés contre les
+        // éphémérides : le jour JST peut différer du jour UTC.
+        for (year, vernal, autumnal) in [
+            (2022, 21, 23),
+            (2023, 21, 23),
+            (2024, 20, 22),
+            (2025, 20, 23),
+            (2026, 20, 23),
+            (2027, 21, 23),
+            (2028, 20, 22),
+        ] {
+            assert_eq!(
+                Holiday::JpVernalEquinox.date_in(year),
+                ymd(year, 3, vernal),
+                "équinoxe de printemps {year}"
+            );
+            assert_eq!(
+                Holiday::JpAutumnalEquinox.date_in(year),
+                ymd(year, 9, autumnal),
+                "équinoxe d'automne {year}"
+            );
+        }
+    }
+
+    #[test]
     fn nth_and_last_weekday_edge_cases() {
         // Mois commençant un lundi : delta = 0 (mai 2028 commence un lundi).
         assert_eq!(Holiday::UkEarlyMay.date_in(2028), ymd(2028, 5, 1));
@@ -395,11 +572,21 @@ mod tests {
             Some(Holiday::UsIndependence)
         );
         assert_eq!(holiday_on(Country::France, ymd(2026, 7, 4)), None);
-        // Fêtes partagées : NewYear et Christmas partout, EasterMonday FR+UK.
+        // Fêtes partagées : NewYear partout (métropole comprise), Christmas
+        // FR/UK/US seulement (pas de Noël légal au Japon), EasterMonday FR+UK.
         for c in Country::ALL {
             assert_eq!(holiday_on(c, ymd(2026, 1, 1)), Some(Holiday::NewYear));
+        }
+        for c in [Country::France, Country::Uk, Country::Us] {
             assert_eq!(holiday_on(c, ymd(2026, 12, 25)), Some(Holiday::Christmas));
         }
+        assert_eq!(holiday_on(Country::Japan, ymd(2026, 12, 25)), None);
+        // 山の日 (11 août) : Japon uniquement (l'Assomption FR tombe le 15).
+        assert_eq!(
+            holiday_on(Country::Japan, ymd(2026, 8, 11)),
+            Some(Holiday::JpMountain)
+        );
+        assert_eq!(holiday_on(Country::France, ymd(2026, 8, 11)), None);
         assert_eq!(
             holiday_on(Country::Uk, ymd(2026, 4, 6)),
             Some(Holiday::EasterMonday)
@@ -432,13 +619,16 @@ mod tests {
         assert_eq!(Country::from_meta("fr"), Country::France);
         assert_eq!(Country::from_meta("uk"), Country::Uk);
         assert_eq!(Country::from_meta("us"), Country::Us);
+        assert_eq!(Country::from_meta("jp"), Country::Japan);
         assert_eq!(Country::from_meta("xx"), Country::France); // défaut
         assert_eq!(Country::France.as_str(), "fr");
         assert_eq!(Country::Uk.as_str(), "uk");
         assert_eq!(Country::Us.as_str(), "us");
+        assert_eq!(Country::Japan.as_str(), "jp");
         assert_eq!(Country::France.next(), Country::Uk);
         assert_eq!(Country::Uk.next(), Country::Us);
-        assert_eq!(Country::Us.next(), Country::France);
+        assert_eq!(Country::Us.next(), Country::Japan);
+        assert_eq!(Country::Japan.next(), Country::France);
     }
 
     #[test]
@@ -450,6 +640,11 @@ mod tests {
             "holiday-us-thanksgiving"
         );
         assert_eq!(Holiday::BoxingDay.name_key(), "holiday-boxing-day");
+        assert_eq!(
+            Holiday::JpVernalEquinox.name_key(),
+            "holiday-jp-vernal-equinox"
+        );
         assert_eq!(Country::France.name_key(), "country-france");
+        assert_eq!(Country::Japan.name_key(), "country-japan");
     }
 }
