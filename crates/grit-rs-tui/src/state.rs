@@ -463,6 +463,8 @@ pub enum SettingKind {
     SortMode,
     /// Bottom pane row.
     BottomPane,
+    /// Public holidays row (calendar icons/colors toggle).
+    Holidays,
 }
 
 /// A rendered settings row: localized label, current value, action.
@@ -520,6 +522,9 @@ pub struct Tui {
     pub sort_mode: SortMode,
     /// ? (see source).
     pub hide_completed: bool,
+    /// Affiche les jours fériés légaux français dans le calendrier (icône +
+    /// couleur) ; persisté dans le meta `show_holidays`, actif par défaut.
+    pub show_holidays: bool,
     /// ? (see source).
     pub graph_layout: Option<grit_rs_core::graphviz::Layout>,
     /// ? (see source).
@@ -568,6 +573,8 @@ impl Tui {
         let week_monday = app.meta_get("week_start").ok().flatten().as_deref() != Some("sunday");
         let hide_completed = app.meta_get("hide_completed").ok().flatten().as_deref() == Some("1");
         let show_stat = app.meta_get("show_stat").ok().flatten().as_deref() == Some("1");
+        // Fêtes légales : actives par défaut, désactivables via meta "0".
+        let show_holidays = app.meta_get("show_holidays").ok().flatten().as_deref() != Some("0");
         let sort_mode = match app.meta_get("sort_mode").ok().flatten().as_deref() {
             Some("id") => SortMode::Id,
             Some("status") => SortMode::Status,
@@ -592,6 +599,7 @@ impl Tui {
             last_mod: Mod::Dashboard,
             message: None,
             show_stat,
+            show_holidays,
             armed: None,
             sort_mode,
             hide_completed,
@@ -1467,6 +1475,15 @@ impl Tui {
                     t!("tui-val-agenda")
                 },
             },
+            SettingRow {
+                kind: SettingKind::Holidays,
+                label: t!("tui-set-holidays"),
+                value: if self.show_holidays {
+                    t!("tui-val-on")
+                } else {
+                    t!("tui-val-off")
+                },
+            },
         ]
     }
 
@@ -1558,6 +1575,13 @@ impl Tui {
                 self.show_stat = !self.show_stat;
                 let v = if self.show_stat { "1" } else { "0" };
                 if let Err(e) = self.app.meta_set("show_stat", v) {
+                    self.error(e.to_string());
+                }
+            }
+            SettingKind::Holidays => {
+                self.show_holidays = !self.show_holidays;
+                let v = if self.show_holidays { "1" } else { "0" };
+                if let Err(e) = self.app.meta_set("show_holidays", v) {
                     self.error(e.to_string());
                 }
             }
