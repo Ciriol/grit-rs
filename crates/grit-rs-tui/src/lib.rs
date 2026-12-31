@@ -1914,9 +1914,17 @@ mod tests {
             theme::OVERLAY()
         );
         // aujourd'hui : pilule MAUVE sur le numéro (curseur déplacé ailleurs,
-        // dans le mois réel pour que le jour soit dans la grille)
+        // dans le mois réel pour que le jour soit dans la grille). Le curseur
+        // doit rester dans le mois d'aujourd'hui (la pilule MAUVE n'est dessinée
+        // que pour les jours « in_month ») : on recule d'un jour, sauf le 1er
+        // du mois où l'on avance. (Fix : `today + 1` basculait dans le mois
+        // suivant les derniers jours du mois et faisait échouer le test.)
         let today_d = date::parse_date(&today()).unwrap();
-        tui.cal_cursor = today_d + date::Duration::days(1);
+        tui.cal_cursor = if today_d.day() == 1 {
+            today_d + date::Duration::days(1)
+        } else {
+            today_d - date::Duration::days(1)
+        };
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
         let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();
