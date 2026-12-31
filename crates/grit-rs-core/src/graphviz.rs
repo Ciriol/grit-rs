@@ -155,7 +155,17 @@ pub fn mask_char(m: u8) -> char {
 const BOX_H: usize = 3;
 const ROW_GAP: usize = 2;
 const COL_GAP: usize = 6;
-const MAX_LABEL: usize = 42;
+/// Default maximum label length for node boxes in the ASCII layout.
+pub const MAX_LABEL: usize = 42;
+
+/// Label style for node boxes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelStyle {
+    /// Full label: `name (id)` or `name (id:alias)`.
+    Full,
+    /// Compact label: just `(id)` — small boxes, whole-DB view stays readable.
+    IdsOnly,
+}
 
 /// Computes a left-to-right layered layout of the sub-DAG rooted at `root`.
 /// Layers = longest-path depth from the root; order inside a layer is refined
@@ -164,10 +174,255 @@ pub fn layout(g: &Graph, root: NodeId) -> Layout {
     layout_capped(g, root, MAX_LABEL)
 }
 
+/// Same as [`layout`], but with compact ID-only labels (`(id)`).
+pub fn layout_ids(g: &Graph, root: NodeId) -> Layout {
+    layout_styled(g, root, MAX_LABEL, LabelStyle::IdsOnly)
+}
+
 /// Same as [`layout`], but labels are truncated to `max_label` chars (the box
 /// width follows the truncated label). Used by the `.gtui` export, which wraps
 /// long labels on several lines and needs wider boxes than the ASCII view.
 pub fn layout_capped(g: &Graph, root: NodeId, max_label: usize) -> Layout {
+    layout_styled(g, root, max_label, LabelStyle::Full)
+}
+
+/// Same as [`layout_capped`], with an explicit label style.
+pub fn layout_styled(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> Layout {
+    layout_impl(g, root, max_label, style)
+}
+
+/// Computes a layout of the **whole graph** (every root and its subtree), in
+/// two columns like [`crate::gtui::to_gtui_full`]:
+/// - left column: non-date roots, top to bottom;
+/// - right column: date roots, most recent on top.
+///
+/// Each node is placed only once; cross-tree edges are preserved.
+pub fn layout_full(g: &Graph) -> Layout {
+    layout_full_styled(g, MAX_LABEL, LabelStyle::Full)
+}
+
+/// Same as [`layout_full`], but with compact ID-only labels (`(id)`).
+pub fn layout_full_ids(g: &Graph) -> Layout {
+    layout_full_styled(g, MAX_LABEL, LabelStyle::IdsOnly)
+}
+
+/// Same as [`layout_full`], with explicit label cap and style.
+pub fn layout_full_styled(g: &Graph, max_label: usize, style: LabelStyle) -> Layout {
+    let mut plain: Vec<NodeId> = Vec::new();
+    let mut dates: Vec<NodeId> = Vec::new();
+    for id in g.all_ids() {
+        let Some(n) = g.get(id) else { continue };
+        if !n.parents.is_empty() {
+            continue;
+        }
+        if n.is_date_node() {
+            dates.push(id);
+        } else {
+            plain.push(id);
+        }
+    }
+    plain.sort_unstable();
+    dates.sort_unstable(); // YYYY-MM-DD names: lexicographic = chronological
+
+    // First pass: compute each root's sub-layout and stack them to find the
+    // total dimensions and each node's final position.
+    struct Placed {
+        layout: Layout,
+        x_off: usize,
+        y_off: usize,
+    }
+    let mut sub_layouts: Vec<Placed> = Vec::new();
+    let mut placed: HashSet<NodeId> = HashSet::new();
+    let mut total_w = 0usize;
+    let mut total_h = 0usize;
+
+    // Left column: non-date roots, top to bottom.
+    let mut y_off = 0usize;
+    let mut left_w = 0usize;
+    for r in &plain {
+        let lay = layout_impl(g, *r, max_label, style);
+        let h = lay.boxes.iter().map(|b| b.y + b.h).max().unwrap_or(0);
+        left_w = left_w.max(lay.w);
+        // Only keep boxes for nodes not already placed (dedup across trees).
+        let keep: Vec<Box2> = lay
+            .boxes
+            .iter()
+            .filter(|b| !placed.contains(&b.id))
+            .copied()
+            .collect();
+        for b in &keep {
+            placed.insert(b.id);
+        }
+        sub_layouts.push(Placed {
+            layout: lay,
+            x_off: 0,
+            y_off,
+        });
+        y_off += h + 3;
+    }
+    total_w = total_w.max(left_w);
+    total_h = total_h.max(y_off);
+
+    // Right column: date roots, most recent on top (chronological bottom-up).
+    let x_off = if plain.is_empty() {
+        0
+    } else {
+        left_w + COL_GAP
+    };
+    let mut y_off = 0usize;
+    for r in dates.iter().rev() {
+        let lay = layout_impl(g, *r, max_label, style);
+        let h = lay.boxes.iter().map(|b| b.y + b.h).max().unwrap_or(0);
+        let w = lay.w;
+        let keep: Vec<Box2> = lay
+            .boxes
+            .iter()
+            .filter(|b| !placed.contains(&b.id))
+            .copied()
+            .collect();
+        for b in &keep {
+            placed.insert(b.id);
+        }
+        sub_layouts.push(Placed {
+            layout: lay,
+            x_off,
+            y_off,
+        });
+        y_off += h + 3;
+        total_w = total_w.max(x_off + w);
+    }
+    total_h = total_h.max(y_off);
+
+    if sub_layouts.is_empty() {
+        return Layout {
+            w: 1,
+            h: 1,
+            cells: vec![Cell::empty()],
+            boxes: Vec::new(),
+        };
+    }
+
+    // Second pass: allocate the combined grid and copy cells from each sub-
+    // layout (only for nodes that were kept = first occurrence).
+    let w = total_w + 2;
+    let h = total_h + 1;
+    let mut combined = Layout {
+        w,
+        h,
+        cells: vec![Cell::empty(); w * h],
+        boxes: Vec::new(),
+    };
+
+    // Re-track which nodes were kept per sub-layout (same dedup order).
+    let mut placed2: HashSet<NodeId> = HashSet::new();
+    for p in &sub_layouts {
+        for b in &p.layout.boxes {
+            if placed2.insert(b.id) {
+                // This box is kept: copy its cells and register the box.
+                let nb = Box2 {
+                    x: b.x + p.x_off,
+                    y: b.y + p.y_off,
+                    ..*b
+                };
+                combined.boxes.push(nb);
+                // Copy all cells of this box from the sub-layout.
+                for dy in 0..b.h {
+                    for dx in 0..b.w {
+                        let src = p.layout.at(b.x + dx, b.y + dy);
+                        let dst = combined.at_mut(b.x + dx + p.x_off, b.y + dy + p.y_off);
+                        *dst = src.clone();
+                    }
+                }
+            }
+        }
+        // Also copy edge cells (non-box cells with masks/arrows) that belong
+        // to this sub-layout's intra-tree edges. We copy any cell that has a
+        // mask or arrow and is not part of an already-copied box.
+        for y in 0..p.layout.h {
+            for x in 0..p.layout.w {
+                let src = p.layout.at(x, y);
+                if src.mask == 0 && !src.arrow && src.text == ' ' {
+                    continue;
+                }
+                // Skip cells already covered by a kept box (copied above).
+                let gx = x + p.x_off;
+                let gy = y + p.y_off;
+                if gx >= combined.w || gy >= combined.h {
+                    continue;
+                }
+                let dst = combined.at_mut(gx, gy);
+                // Only copy if the destination is still empty (don't overwrite
+                // box cells from earlier sub-layouts).
+                if dst.mask == 0 && !dst.arrow && dst.text == ' ' && dst.node.is_none() {
+                    *dst = src.clone();
+                }
+            }
+        }
+    }
+
+    // Third pass: draw cross-tree edges (edges where parent and child are in
+    // different sub-layouts). These weren't drawn by any layout_impl call.
+    let box_of: HashMap<NodeId, Box2> = combined.boxes.iter().map(|b| (b.id, *b)).collect();
+    let boxes_snapshot = combined.boxes.clone();
+    for b in &boxes_snapshot {
+        let Some(node) = g.get(b.id) else { continue };
+        for &c in &node.children {
+            let Some(cb) = box_of.get(&c).copied() else {
+                continue;
+            };
+            // Skip if this edge was already drawn intra-tree (both boxes are
+            // close: same column region). We detect cross-tree edges by
+            // checking if the child's box was already connected — simpler:
+            // just draw all edges; intra-tree ones will overlay harmlessly.
+            // Actually, to avoid double-drawing artifacts, only draw edges
+            // where the child is in a different column block.
+            // Heuristic: if |b.x - cb.x| > COL_GAP * 2, it's cross-tree.
+            // But this is fragile. Better: draw all edges and let masks OR.
+            let (x1, y1) = (b.x + b.w - 1, b.cy());
+            let (x2, y2) = (cb.x, cb.cy());
+            // Skip if child is to the left (backward edge) — shouldn't happen
+            // in a DAG layout but guard anyway.
+            if x2 <= x1 {
+                continue;
+            }
+            let mid = (x1 + x2) / 2;
+            for x in x1..=mid {
+                combined.add_mask(x, y1, LEFT | RIGHT);
+            }
+            let (ya, yb) = (y1.min(y2), y1.max(y2));
+            for y in ya..=yb {
+                combined.add_mask(mid, y, UP | DOWN);
+            }
+            for x in mid..=x2 {
+                combined.add_mask(x, y2, LEFT | RIGHT);
+            }
+            let cell = combined.at_mut(x2, y2);
+            cell.mask |= RIGHT;
+            cell.arrow = true;
+        }
+    }
+
+    // Re-assign corners last so they stay rounded.
+    for b in &boxes_snapshot {
+        if b.x < combined.w && b.y < combined.h {
+            combined.at_mut(b.x, b.y).mask = TL;
+        }
+        if b.x + b.w - 1 < combined.w && b.y < combined.h {
+            combined.at_mut(b.x + b.w - 1, b.y).mask = TR;
+        }
+        if b.x < combined.w && b.y + b.h - 1 < combined.h {
+            combined.at_mut(b.x, b.y + b.h - 1).mask = BL;
+        }
+        if b.x + b.w - 1 < combined.w && b.y + b.h - 1 < combined.h {
+            combined.at_mut(b.x + b.w - 1, b.y + b.h - 1).mask = BR;
+        }
+    }
+
+    combined
+}
+
+/// Internal implementation of the layered layout, parameterized by label style.
+fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> Layout {
     // subgraph = root + descendants
     let mut sub: HashSet<NodeId> = HashSet::from([root]);
     sub.extend(g.descendant_ids(root));
@@ -307,9 +562,12 @@ pub fn layout_capped(g: &Graph, root: NodeId, max_label: usize) -> Layout {
     // box sizes
     let label_of = |n: NodeId| -> String {
         let node = g.get(n).expect("node id comes from the graph");
-        let mut s = match &node.alias {
-            Some(a) => format!("{} ({}:{})", node.name, node.id, a),
-            None => format!("{} ({})", node.name, node.id),
+        let mut s = match style {
+            LabelStyle::Full => match &node.alias {
+                Some(a) => format!("{} ({}:{})", node.name, node.id, a),
+                None => format!("{} ({})", node.name, node.id),
+            },
+            LabelStyle::IdsOnly => format!("({})", node.id),
         };
         if s.chars().count() > max_label {
             s = s.chars().take(max_label - 1).collect::<String>() + "…";
@@ -603,5 +861,69 @@ mod tests {
         let dot1 = to_dot(&g, 1);
         assert!(!dot1.contains("\"9\" ["), "{dot1}");
         assert!(dot1.contains("\"1\" -> \"2\";"), "{dot1}");
+    }
+
+    #[test]
+    fn layout_ids_only_uses_compact_labels() {
+        let g = sample();
+        let lay = layout_ids(&g, 1);
+        let s = lay.render();
+        // ID-only labels: just `(id)`, no node names
+        assert!(s.contains("(1)"), "{s}");
+        assert!(s.contains("(2)"), "{s}");
+        assert!(!s.contains("textbook"), "{s}");
+        assert!(!s.contains("Chapter 1"), "{s}");
+        // boxes are narrower than full-label boxes
+        let full = layout(&g, 1);
+        let id_box = lay.boxes.iter().find(|b| b.id == 1).unwrap();
+        let full_box = full.boxes.iter().find(|b| b.id == 1).unwrap();
+        assert!(id_box.w < full_box.w, "id box should be narrower");
+    }
+
+    #[test]
+    fn layout_full_covers_all_roots() {
+        let g = sample();
+        let lay = layout_full(&g);
+        let s = lay.render();
+        // Both roots (1=textbook, 9=date) and their descendants are present
+        for id in [1, 2, 3, 4, 5, 6, 7, 9] {
+            assert!(
+                lay.boxes.iter().any(|b| b.id == id),
+                "node {id} missing from layout_full"
+            );
+        }
+        // Cross-link 6->3 is preserved (arrow present)
+        assert!(s.contains('▶'), "{s}");
+        // Date root (9) is in the right column (x > plain root's x)
+        let b1 = lay.boxes.iter().find(|b| b.id == 1).unwrap();
+        let b9 = lay.boxes.iter().find(|b| b.id == 9).unwrap();
+        assert!(b9.x > b1.x, "date root should be in right column");
+    }
+
+    #[test]
+    fn layout_full_ids_combines_both() {
+        let g = sample();
+        let lay = layout_full_ids(&g);
+        let s = lay.render();
+        // All nodes present with ID-only labels
+        for id in [1, 2, 3, 4, 5, 6, 7, 9] {
+            assert!(lay.boxes.iter().any(|b| b.id == id), "node {id} missing");
+            assert!(s.contains(&format!("({id})")), "label ({id}) missing: {s}");
+        }
+        // No full names
+        assert!(!s.contains("textbook"), "{s}");
+        assert!(!s.contains("2020-11-10"), "{s}");
+    }
+
+    #[test]
+    fn layout_full_dedup_shared_nodes() {
+        let g = sample();
+        // Node 3 has two parents (2 and 6) — it should appear only once
+        let lay = layout_full(&g);
+        let count = lay.boxes.iter().filter(|b| b.id == 3).count();
+        assert_eq!(count, 1, "node 3 should appear exactly once");
+        // Same for node 5 (parents 4 and 6)
+        let count5 = lay.boxes.iter().filter(|b| b.id == 5).count();
+        assert_eq!(count5, 1, "node 5 should appear exactly once");
     }
 }

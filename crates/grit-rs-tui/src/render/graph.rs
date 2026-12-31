@@ -44,13 +44,16 @@ pub(crate) fn draw_graph(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         } => (sel, scroll_x, scroll_y),
         _ => (0, 0, 0),
     };
+    let title = match (tui.graph_show_all, tui.graph_ids_only) {
+        (true, true) => t!("tui-graph-title-all-ids"),
+        (true, false) => t!("tui-graph-title-all"),
+        (false, true) => t!("tui-graph-title-ids", "root" => tui.graph_root),
+        (false, false) => t!("tui-graph-title", "root" => tui.graph_root),
+    };
     let block = Block::default()
         .title(Line::from(vec![
             icon_chip(theme::ICON_GRAPH, theme::MAUVE()),
-            Span::raw(format!(
-                " {}",
-                t!("tui-graph-title", "root" => tui.graph_root)
-            )),
+            Span::raw(format!(" {}", title)),
         ]))
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

@@ -415,6 +415,42 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                         .max(1);
                     sel = sel.min(n - 1);
                 }
+                KeyCode::Char('a') => {
+                    // Toggle whole-database view vs current root's sub-DAG.
+                    tui.graph_show_all = !tui.graph_show_all;
+                    tui.refresh_graph();
+                    let n = tui
+                        .graph_layout
+                        .as_ref()
+                        .map(|l| l.boxes.len())
+                        .unwrap_or(1)
+                        .max(1);
+                    sel = sel.min(n - 1);
+                    sx = 0;
+                    sy = 0;
+                    if tui.graph_show_all {
+                        tui.info(t!("tui-graph-show-all-on"));
+                    } else {
+                        tui.info(t!("tui-graph-show-all-off", "root" => tui.graph_root));
+                    }
+                }
+                KeyCode::Char('i') => {
+                    // Toggle ID-only labels vs full names.
+                    tui.graph_ids_only = !tui.graph_ids_only;
+                    tui.refresh_graph();
+                    let n = tui
+                        .graph_layout
+                        .as_ref()
+                        .map(|l| l.boxes.len())
+                        .unwrap_or(1)
+                        .max(1);
+                    sel = sel.min(n - 1);
+                    if tui.graph_ids_only {
+                        tui.info(t!("tui-graph-ids-only-on"));
+                    } else {
+                        tui.info(t!("tui-graph-ids-only-off"));
+                    }
+                }
                 KeyCode::Char(' ') | KeyCode::Char('x') => {
                     let id = tui
                         .graph_layout
@@ -1518,6 +1554,45 @@ mod tests {
     }
 
     #[test]
+    fn graph_view_toggle_all_and_ids() {
+        let mut tui = tui_with_data();
+        tui.selected = 0;
+        handle_key(&mut tui, key('w'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        // Default: sub-DAG of the selected root, full labels
+        assert!(!tui.graph_show_all);
+        assert!(!tui.graph_ids_only);
+        let n_sub = tui.graph_layout.as_ref().unwrap().boxes.len();
+
+        // Press 'a': toggle whole-database view
+        handle_key(&mut tui, key('a'));
+        assert!(tui.graph_show_all);
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        let n_all = tui.graph_layout.as_ref().unwrap().boxes.len();
+        // Whole-DB view has at least as many boxes as the sub-DAG
+        assert!(n_all >= n_sub, "all={n_all} sub={n_sub}");
+
+        // Press 'i': toggle ID-only labels
+        handle_key(&mut tui, key('i'));
+        assert!(tui.graph_ids_only);
+        // Layout is rebuilt; boxes still present
+        assert!(!tui.graph_layout.as_ref().unwrap().boxes.is_empty());
+
+        // Press 'a' again: back to sub-DAG
+        handle_key(&mut tui, key('a'));
+        assert!(!tui.graph_show_all);
+        assert!(tui.graph_ids_only); // ids_only is independent
+
+        // Press 'i' again: back to full labels
+        handle_key(&mut tui, key('i'));
+        assert!(!tui.graph_ids_only);
+
+        // Esc returns to normal mode
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
+    }
+
+    #[test]
     fn tree_pane_shows_undated_roots_below_separator() {
         grit_rs_core::i18n::init(Some("fr")); // French UI strings asserted below
         let mut tui = tui_with_data(); // view = 2020-11-10 (a date)
@@ -1839,9 +1914,17 @@ mod tests {
             theme::OVERLAY()
         );
         // aujourd'hui : pilule MAUVE sur le numéro (curseur déplacé ailleurs,
-        // dans le mois réel pour que le jour soit dans la grille)
+        // dans le mois réel pour que le jour soit dans la grille). Le curseur
+        // doit rester dans le mois d'aujourd'hui (la pilule MAUVE n'est dessinée
+        // que pour les jours « in_month ») : on recule d'un jour, sauf le 1er
+        // du mois où l'on avance. (Fix : `today + 1` basculait dans le mois
+        // suivant les derniers jours du mois et faisait échouer le test.)
         let today_d = date::parse_date(&today()).unwrap();
-        tui.cal_cursor = today_d + date::Duration::days(1);
+        tui.cal_cursor = if today_d.day() == 1 {
+            today_d + date::Duration::days(1)
+        } else {
+            today_d - date::Duration::days(1)
+        };
         terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
         let buf = terminal.backend().buffer();
         let (cellt, _) = tui.cal_cells.iter().find(|(_, x)| *x == today_d).unwrap();

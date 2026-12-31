@@ -552,6 +552,11 @@ pub struct Tui {
     pub graph_collapsed: HashSet<NodeId>,
     /// Graph view filter: only open (uncompleted) tasks are rendered.
     pub graph_filter_open: bool,
+    /// Graph view scope: show the whole database (all roots) instead of just
+    /// `graph_root`'s sub-DAG.
+    pub graph_show_all: bool,
+    /// Graph view label style: show only node IDs `(id)` instead of full names.
+    pub graph_ids_only: bool,
     /// Graph pane inner area (rendered) for mouse hit-testing.
     pub graph_area: Rect,
 }
@@ -604,6 +609,8 @@ impl Tui {
             lang_explicit: None,
             graph_collapsed: HashSet::new(),
             graph_filter_open: false,
+            graph_show_all: false,
+            graph_ids_only: false,
             graph_area: Rect::default(),
         };
         tui.reload();
@@ -1152,23 +1159,48 @@ impl Tui {
         }
     }
 
+    /// Computes the graph layout according to the current view options
+    /// (`graph_show_all`, `graph_ids_only`, `graph_filter_open`, collapsed).
+    fn compute_graph_layout(&self) -> grit_rs_core::graphviz::Layout {
+        use grit_rs_core::graphviz::{LabelStyle, layout_full_styled, layout_styled};
+        let g = self.graph_view_graph();
+        let style = if self.graph_ids_only {
+            LabelStyle::IdsOnly
+        } else {
+            LabelStyle::Full
+        };
+        if self.graph_show_all {
+            layout_full_styled(&g, grit_rs_core::graphviz::MAX_LABEL, style)
+        } else {
+            layout_styled(
+                &g,
+                self.graph_root,
+                grit_rs_core::graphviz::MAX_LABEL,
+                style,
+            )
+        }
+    }
+
     /// Enters the graph view for the currently selected node (or the view root).
     pub fn enter_graph(&mut self) {
         let root = self.selected_id().unwrap_or(self.view_id);
-        if self.graph.get(root).is_none() {
+        if !self.graph_show_all && self.graph.get(root).is_none() {
             self.error(t!("err-node-not-found"));
             return;
         }
         self.graph_root = root;
-        let g = self.graph_view_graph();
-        self.graph_layout = Some(grit_rs_core::graphviz::layout(&g, root));
+        self.graph_layout = Some(self.compute_graph_layout());
         self.last_mod = Mod::Graph;
         self.mode = Mode::Graph {
             sel: 0,
             scroll_x: 0,
             scroll_y: 0,
         };
-        self.info(t!("tui-graph-view-info", "root" => root));
+        if self.graph_show_all {
+            self.info(t!("tui-graph-view-info-all"));
+        } else {
+            self.info(t!("tui-graph-view-info", "root" => root));
+        }
     }
 
     /// The mod currently shown as active in the header tabs.
@@ -1208,8 +1240,7 @@ impl Tui {
     /// Rebuilds the graph layout after a mutation.
     pub fn refresh_graph(&mut self) {
         if self.graph_layout.is_some() {
-            let g = self.graph_view_graph();
-            self.graph_layout = Some(grit_rs_core::graphviz::layout(&g, self.graph_root));
+            self.graph_layout = Some(self.compute_graph_layout());
         }
     }
 
@@ -1536,6 +1567,9 @@ impl Tui {
     /// The graph as shown in the graph view: pruned by the collapsed
     /// subtrees and, when `graph_filter_open` is set, by completed subtrees
     /// (a completed node has all its children completed by backprop).
+    /// In sub-DAG mode (`graph_show_all == false`), `graph_root` is always
+    /// kept even when completed; in whole-DB mode every completed node is
+    /// filtered.
     pub fn graph_view_graph(&self) -> Graph {
         let mut g = self.graph.clone();
         if self.graph_filter_open {
@@ -1543,7 +1577,10 @@ impl Tui {
                 .nodes()
                 .keys()
                 .copied()
-                .filter(|&id| id != self.graph_root && self.graph.status(id) == Status::Completed)
+                .filter(|&id| {
+                    (self.graph_show_all || id != self.graph_root)
+                        && self.graph.status(id) == Status::Completed
+                })
                 .collect();
             // `Graph::nodes` is private in mirt-core 0.6: rebuild via the
             // public `filter` (keeps links whose both endpoints are kept).
