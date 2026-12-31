@@ -5,13 +5,13 @@ Full CLI reference of `grit-rs`.
 | Command | Description |
 |---|---|
 | `grit-rs` / `tui` | TUI on today's tree |
-| `add [-p PRED \| -r] [-a ALIAS] NAME...` | new task (under PRED, default today) / root / alias |
+| `add [-p PRED \| -r] [-a ALIAS] [--due DAY] [--at INSTANT --until INSTANT] [--category NAME] NAME...` | new task (under PRED, default today) / root / alias, with optional due date, meeting instants or category |
 | `tree [-i] [-u] [-C] [--progress] [NODE]` | tree; `-i` sort by id, `-u` unfinished first, `-C` hide checked, `--progress` prune checked subtrees |
 | `ls [NODE\|all]` | children of a node (default: undated roots); `all` = every node (`*` = root) |
 | `find TEXT` | search by name (case-insensitive) |
 | `lsd` | date nodes |
 | `check` / `uncheck NODE...` | check / uncheck (automatic propagation) |
-| `link ORIGIN TARGETS...` / `unlink ORIGIN TARGET` | cross-links |
+| `link [--role declared\|due\|occurrence\|start\|end] ORIGIN TARGETS...` / `unlink ORIGIN TARGET` | cross-links with optional date role |
 | `move NODE ORIGIN TARGET` | move a node from one parent to another |
 | `rename NODE NAME...` | rename |
 | `alias ID ALIAS` / `unalias ID` | alias |
@@ -37,3 +37,37 @@ A node is selected by its **id** (`(42)`), its **date** (`2020-11-10`) or its
 `LC_MESSAGES` / `LANG`, else English. Messages are localized with Mozilla
 Fluent (`locales/en.ftl`, `locales/fr.ftl`, `locales/ja.ftl`, embedded in the
 binary; English is the fallback).
+
+## Flexible dates, categories and meetings
+
+Date roots are explicit graph nodes, not a global reservation of date-shaped
+task names. Supported stamps are bounded years (`2026`), ISO weeks (`2026-W03`,
+exact days (`2026-01-15`) and sub-day instants (`2026-01-15T14:30`). Deep-time
+and open/approximate GEDCOM ranges are rejected. A bare four-digit year is
+ambiguous with a numeric id: an existing id wins; otherwise it denotes a year
+in a date context.
+
+```console
+# Reusable category under a date, then a task below that category
+$ grit-rs add -p 2026-07-01 --category Vacances "Summer trip"
+
+# Declared on the 15th, due on the 16th, meeting from 14:30 to 15:30
+$ grit-rs add -p 2026-01-15 --due 2026-01-16 \
+    --at 2026-01-15T14:30 --until 2026-01-15T15:30 Planning
+
+# Additional occurrence of task 42 (occurrence cardinality is unbounded)
+$ grit-rs link --role occurrence 2026-02-01 42
+```
+
+- `--due` requires an exact `YYYY-MM-DD` day. `--at` and `--until` must be
+  provided together, on the same day, with start ≤ end.
+- `declared`/`due` keep at most one of each and validate their order.
+  `occurrence` allows multiple date parents. `start`/`end` allow one meeting
+  pair per task.
+- Categories follow `date → category → task`. Reusing a category on several
+  dates is allowed, but a task below a shared category shares its completion
+  state across those dates. A direct date→task link that would form a diamond
+  with date→category→task is rejected before any write.
+- Agenda and calendar queries project weeks/years/instants onto calendar days
+  and deduplicate descendants, so a meeting linked to both its day and its
+  instants is counted once. Meeting rows show their start/end times.

@@ -35,6 +35,7 @@ err-alias-empty = invalid alias (empty)
 err-alias-too-long = invalid alias (too long)
 err-date-name-empty = invalid date node name: empty string
 err-date-name = invalid date node name: { $date }
+err-date-name-conflict = “{ $date }” already exists as a task, not as a date root
 err-date-range = invalid date range: { $from }..{ $to }
 
 ## ----- CLI messages -----
@@ -252,6 +253,10 @@ pal-quit = quit (q)
 ## ----- TUI: prompts, confirms, messages -----
 tui-welcome = welcome to grit-rs — ? for help
 tui-prompt-add-child = new child task:
+tui-prompt-add-due = due date (YYYY-MM-DD, empty to skip):
+tui-prompt-add-at = meeting start (YYYY-MM-DDTHH:MM, empty to skip):
+tui-prompt-add-until = meeting end (same day, empty to skip):
+tui-prompt-add-category = category (empty to skip):
 tui-prompt-add-root = new root:
 tui-prompt-rename = new name:
 tui-prompt-alias = alias (empty to remove):
@@ -362,10 +367,23 @@ cli-migrated = migrated { $nodes } nodes to backend "{ $backend }" ({ $dest })
 # issue #62 — declared/due link roles & [X,Y] interval
 role-declared = declared
 role-due = due
+role-occurrence = occurrence
+role-start = start
+role-end = end
 err-link-role-cardinality = a task can have at most one declaration date and one due date
+err-link-instant-cardinality = a task can have at most one start instant and one end instant
 err-link-date-order = declaration date { $x } must not be after due date { $y }
+err-link-calendar-role = declared/due roles require a calendar date, not an instant: { $date }
+err-link-instant-role = start/end roles require a sub-day instant: { $date }
+err-link-meeting-day = meeting start { $x } and end { $y } must be on the same day
+err-link-meeting-order = meeting start { $x } must not be after end { $y }
+err-add-due-day = due date must be an exact YYYY-MM-DD day: { $date }
+err-add-meeting-pair = meeting start and end must be provided together
+err-category-parent-date = a category must be attached to a date root
+err-category-name-conflict = “{ $name }” already exists and is not a category
 err-link-role-invalid = invalid link role: { $role }
 tui-agenda-ongoing = including { $count } ongoing
 tui-agenda-due-mark = (due)
+tui-agenda-meeting = meeting
 tui-agenda-due-at = (due { $date })
 cli-stat-dates = dates: { $list }

@@ -1,8 +1,140 @@
 //! Input domain: text input, confirmations, focus and mouse handling.
 
+use grit_rs_core::date::today_or_utc;
+
 use super::*;
 
+fn optional_field(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
 impl Tui {
+    /// Start the add-child form with the selected parent. Today is only the
+    /// fallback when there is no selectable row; a mock date row remains an
+    /// explicit selected parent through the current view selector.
+    pub fn start_add_child(&mut self) {
+        let parent = match self.selected_id() {
+            Some(id) if id > 0 => id.to_string(),
+            Some(_) => self.view.clone(),
+            None => today_or_utc(),
+        };
+        self.start_add_child_for_parent(parent, t!("tui-prompt-add-child"));
+    }
+
+    /// Start the add-child form with an explicit parent (calendar cursor).
+    pub fn start_add_child_for_parent(&mut self, parent: String, prompt: String) {
+        self.add_draft = Some(AddDraft {
+            parent,
+            name: String::new(),
+            due: None,
+            at: None,
+            until: None,
+            category: None,
+        });
+        self.mode = Mode::Input(InputState::new(
+            prompt,
+            String::new(),
+            InputAction::AddChild,
+        ));
+    }
+
+    fn cancel_add(&mut self) {
+        self.add_draft = None;
+        self.mode = Mode::Normal;
+    }
+
+    fn do_add_input(&mut self, action: InputAction, text: &str) {
+        match action {
+            InputAction::AddChild => {
+                if text.is_empty() {
+                    self.cancel_add();
+                    return;
+                }
+                let Some(draft) = self.add_draft.as_mut() else {
+                    self.cancel_add();
+                    return;
+                };
+                draft.name = text.to_string();
+                self.mode = Mode::Input(InputState::new(
+                    t!("tui-prompt-add-due"),
+                    String::new(),
+                    InputAction::AddDue,
+                ));
+            }
+            InputAction::AddDue => {
+                let Some(draft) = self.add_draft.as_mut() else {
+                    self.cancel_add();
+                    return;
+                };
+                draft.due = optional_field(text);
+                self.mode = Mode::Input(InputState::new(
+                    t!("tui-prompt-add-at"),
+                    String::new(),
+                    InputAction::AddAt,
+                ));
+            }
+            InputAction::AddAt => {
+                let Some(draft) = self.add_draft.as_mut() else {
+                    self.cancel_add();
+                    return;
+                };
+                draft.at = optional_field(text);
+                self.mode = Mode::Input(InputState::new(
+                    t!("tui-prompt-add-until"),
+                    String::new(),
+                    InputAction::AddUntil,
+                ));
+            }
+            InputAction::AddUntil => {
+                let Some(draft) = self.add_draft.as_mut() else {
+                    self.cancel_add();
+                    return;
+                };
+                draft.until = optional_field(text);
+                self.mode = Mode::Input(InputState::new(
+                    t!("tui-prompt-add-category"),
+                    String::new(),
+                    InputAction::AddCategory,
+                ));
+            }
+            InputAction::AddCategory => {
+                let Some(draft) = self.add_draft.as_mut() else {
+                    self.cancel_add();
+                    return;
+                };
+                draft.category = optional_field(text);
+                let Some(draft) = self.add_draft.take() else {
+                    self.cancel_add();
+                    return;
+                };
+                let options = AddOptions {
+                    due: draft.due,
+                    at: draft.at,
+                    until: draft.until,
+                    category: draft.category,
+                };
+                match self
+                    .app
+                    .add_child_with_options(&draft.name, &draft.parent, options)
+                {
+                    Ok((id, _pid)) => {
+                        self.info(t!("tui-added", "id" => id, "name" => draft.name));
+                        self.collapsed.remove(&self.view_id);
+                        if let Some(p) = self.selected_id() {
+                            self.collapsed.remove(&p);
+                        }
+                        self.reload();
+                        self.select_id(id);
+                    }
+                    Err(e) => self.error(Self::err_text(&e)),
+                }
+                self.mode = Mode::Normal;
+            }
+            _ => {}
+        }
+    }
+
     /// Submit the current input.
     pub fn do_input(&mut self, state: &InputState) {
         let text = state.buf.trim().to_string();
@@ -17,30 +149,27 @@ impl Tui {
             }
             return;
         }
+        if matches!(
+            state.action,
+            InputAction::AddChild
+                | InputAction::AddDue
+                | InputAction::AddAt
+                | InputAction::AddUntil
+                | InputAction::AddCategory
+        ) {
+            self.do_add_input(state.action, &text);
+            return;
+        }
         if text.is_empty() {
             self.mode = Mode::Normal;
             return;
         }
         match state.action {
-            InputAction::AddChild => {
-                // a mock date row has id 0: use the view selector string instead
-                let parent = match self.selected_id() {
-                    Some(id) if id > 0 => id.to_string(),
-                    _ => self.view.clone(),
-                };
-                match self.app.add_child(&text, &parent) {
-                    Ok((id, _pid)) => {
-                        self.info(t!("tui-added", "id" => id, "name" => text));
-                        self.collapsed.remove(&self.view_id);
-                        if let Some(p) = self.selected_id() {
-                            self.collapsed.remove(&p);
-                        }
-                        self.reload();
-                        self.select_id(id);
-                    }
-                    Err(e) => self.error(Self::err_text(&e)),
-                }
-            }
+            InputAction::AddChild
+            | InputAction::AddDue
+            | InputAction::AddAt
+            | InputAction::AddUntil
+            | InputAction::AddCategory => return,
             InputAction::AddRoot => match self.app.add_root(&text) {
                 Ok(id) => {
                     self.info(t!("tui-added-root", "id" => id, "name" => text));

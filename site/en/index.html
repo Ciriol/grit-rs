@@ -80,10 +80,10 @@
     <h3>CLI reference</h3>
     <table>
       <tr><td><code>grit-rs / tui</code></td><td>open the TUI on today&#x27;s tree</td></tr>
-      <tr><td><code>add [-p PRED|-r] [-a ALIAS] NAME…</code></td><td>new task (under PRED, default today) / root / alias</td></tr>
+      <tr><td><code>add [-p PRED|-r] [--due DAY] [--at INSTANT --until INSTANT] [--category NAME] NAME…</code></td><td>new task with optional due date, meeting times or category</td></tr>
       <tr><td><code>tree [NODE] · ls [NODE|all] · find TEXT</code></td><td>browse and search</td></tr>
       <tr><td><code>check / uncheck NODE…</code></td><td>check / uncheck (automatic propagation)</td></tr>
-      <tr><td><code>link ORIGIN TARGETS… · unlink · move</code></td><td>cross-links and moves between parents</td></tr>
+      <tr><td><code>link [--role declared|due|occurrence|start|end] ORIGIN TARGETS… · unlink · move</code></td><td>cross-links with date roles, and moves between parents</td></tr>
       <tr><td><code>rename NODE NAME… · alias ID ALIAS</code></td><td>rename, set an alias</td></tr>
       <tr><td><code>remove [-r] NODE…</code></td><td>delete (recursively with -r)</td></tr>
       <tr><td><code>import [FILE] · export [NODE]</code></td><td>indented-lines import / export</td></tr>
@@ -98,7 +98,7 @@
     <table>
       <tr><td><code>j/k, ↑/↓</code></td><td>navigate</td></tr>
       <tr><td><code>space / x</code></td><td>check / uncheck</td></tr>
-      <tr><td><code>a / A</code></td><td>add a child / a root</td></tr>
+      <tr><td><code>a / A</code></td><td>add a child (name → due → start → end → category) / a root</td></tr>
       <tr><td><code>r · e</code></td><td>rename · alias (empty = remove)</td></tr>
       <tr><td><code>L / u / m then Enter</code></td><td>arm a link / unlink / move, apply on the target</td></tr>
       <tr><td><code>g / w</code></td><td>graph mod (sub-DAG or whole base with a)</td></tr>

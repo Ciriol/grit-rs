@@ -2,6 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 
+use grit_rs_core::model::GritGraphExt;
 use grit_rs_core::t;
 
 use crate::state::{Armed, Mode, Tui};

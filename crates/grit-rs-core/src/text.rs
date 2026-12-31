@@ -6,7 +6,7 @@ pub use mirt_core::sort::{SortMode, natural_cmp};
 
 use crate::date;
 
-use crate::model::{DAY_START_OFFSET_HOURS, Graph, NodeId, Status, is_date_node};
+use crate::model::{DAY_START_OFFSET_HOURS, Graph, GritGraphExt, NodeId, Status, is_date_node};
 use crate::{i18n, t};
 
 const RESET: &str = "\x1b[0m";

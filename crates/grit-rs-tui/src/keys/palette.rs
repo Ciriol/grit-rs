@@ -61,13 +61,7 @@ pub(crate) fn handle_palette(tui: &mut Tui, key: KeyEvent) -> bool {
 
 pub(crate) fn run_palette_cmd(tui: &mut Tui, cmd: PalCmd) -> bool {
     match cmd {
-        PalCmd::AddChild => {
-            tui.mode = Mode::Input(InputState::new(
-                t!("tui-prompt-add-child"),
-                String::new(),
-                InputAction::AddChild,
-            ))
-        }
+        PalCmd::AddChild => tui.start_add_child(),
         PalCmd::AddRoot => {
             tui.mode = Mode::Input(InputState::new(
                 t!("tui-prompt-add-root"),

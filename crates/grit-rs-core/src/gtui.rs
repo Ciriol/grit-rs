@@ -5,7 +5,7 @@
 //! (`via` vide), comme après un import `.dot`.
 
 use crate::graphviz::{Box2, layout_capped};
-use crate::model::{Graph, NodeId, Status, is_date_node};
+use crate::model::{Graph, GritGraphExt, NodeId, Status, is_date_node};
 use std::collections::HashSet;
 use std::fmt::Write as _;
 

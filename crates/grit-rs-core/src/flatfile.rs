@@ -238,4 +238,39 @@ mod tests {
         assert_eq!(graph.parents(2), &[1]);
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn flat_roundtrip_preserves_explicit_flexible_date_roots() {
+        let dir = std::env::temp_dir().join(format!("grit-flat-flex-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tasks.json");
+        let store = FlatFileStore::open(&file).unwrap();
+        let task = store.create_node("task", None).unwrap();
+        store.create_link_from_date_node("2026-W03", task).unwrap();
+        store
+            .create_link_from_date_node("2026-01-15T14:30", task)
+            .unwrap();
+        let root = store.create_node("root", None).unwrap();
+        let ordinary = store.create_node("2026", Some(root)).unwrap();
+        drop(store);
+
+        let store = FlatFileStore::open(&file).unwrap();
+        let week = store.get_node_by_name("2026-W03").unwrap().unwrap();
+        let instant = store.get_node_by_name("2026-01-15T14:30").unwrap().unwrap();
+        let graph = store.full_graph().unwrap();
+        assert!(graph.get(week.id).unwrap().is_date_root());
+        assert!(graph.get(instant.id).unwrap().is_date_root());
+        assert!(!graph.get(ordinary).unwrap().is_date_root());
+        let other = store.create_node("other", None).unwrap();
+        assert!(matches!(
+            store.create_link(other, week.id),
+            Err(StoreError::Link(
+                crate::model::LinkError::CannotUnrootDateNode
+            ))
+        ));
+        let stats = store.date_stats("2026-01-12", "2026-01-18").unwrap();
+        assert_eq!(stats.len(), 7);
+        assert!(stats.iter().all(|stat| stat.total == 1));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
