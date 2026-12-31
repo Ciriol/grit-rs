@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">grit-rs avatar</title>
+  <desc id="desc">The grit-rs task-graph symbol centered on a dark circular avatar background.</desc>
+  <rect x="0" y="0" width="512" height="512" rx="0" fill="#1E1E2E"/>
+  <circle cx="256" cy="256" r="220" fill="#181825" stroke="#313244" stroke-width="3"/>
+  <circle cx="256" cy="256" r="188" fill="none" stroke="#45475A" stroke-width="2" opacity="0.75"/>
+  <path d="M46.000,106.000 L106.000,46.000 L176.000,46.000" fill="none" stroke="#89B4FA" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+  <path d="M366.000,466.000 L426.000,406.000 L466.000,406.000" fill="none" stroke="#CBA6F7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+  <path d="M349.750,174.750 C324.750,137.250 274.750,121.625 227.875,134.125 C168.500,149.750 137.250,199.750 143.500,259.125 C149.750,324.750 196.625,368.500 259.125,371.625 C312.250,374.750 356.000,340.375 368.500,290.375 L368.500,259.125 284.125,259.125" fill="none" stroke="#CBA6F7" stroke-width="40.625" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="227.875" cy="134.125" r="21.875" fill="#89DCEB" stroke="#181825" stroke-width="9.375"/>
+  <circle cx="143.5" cy="259.125" r="21.875" fill="#89B4FA" stroke="#181825" stroke-width="9.375"/>
+  <circle cx="259.125" cy="371.625" r="21.875" fill="#F9E2AF" stroke="#181825" stroke-width="9.375"/>
+  <path d="M271.625,309.125 L309.125,346.625 393.500,246.625" fill="none" stroke="#181825" stroke-width="56.25" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M271.625,309.125 L309.125,346.625 393.500,246.625" fill="none" stroke="#A6E3A1" stroke-width="31.25" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
