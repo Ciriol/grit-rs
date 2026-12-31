@@ -105,16 +105,48 @@ impl Config {
 
 /// Écrit le fichier de configuration avec des permissions restreintes : il
 /// peut contenir une URL de connexion avec identifiants (`user:pass@host`).
-/// Sur Unix, le fichier est ramené en 0600 (lecture/écriture propriétaire
-/// uniquement) ; sur les autres plateformes, simple écriture.
+/// Sur Unix, le fichier est créé en 0600 et ses permissions sont appliquées
+/// **avant** toute truncation ou écriture ; sur les autres plateformes, simple
+/// écriture.
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    std::fs::write(path, text)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        write_private_unix(path, text)
     }
-    Ok(())
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, text)
+    }
+}
+
+#[cfg(unix)]
+fn write_private_unix(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    write_private_unix_with(path, text, |file| {
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+    })
+}
+
+#[cfg(unix)]
+fn write_private_unix_with<F>(path: &Path, text: &str, restrict: F) -> std::io::Result<()>
+where
+    F: FnOnce(&std::fs::File) -> std::io::Result<()>,
+{
+    use std::io::{Seek, SeekFrom, Write};
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    // No truncate at open: if restricting an existing file fails, its old
+    // contents and permissions are left untouched and no new secret is written.
+    restrict(&file)?;
+    file.set_len(0)?;
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(text.as_bytes())
 }
 
 /// Fully resolved backend configuration (CLI > env > config file > default).
@@ -189,5 +221,57 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600, "config doit être en 0600, trouvé {mode:o}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_private_new_file_is_private_before_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        write_private_unix_with(&path, "secret\n", |file| {
+            let mode = file.metadata()?.permissions().mode();
+            assert_eq!(mode & 0o077, 0, "groupe/autres ont accès avant l'écriture");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "secret\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_private_tightens_an_existing_loose_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "old = true\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_private(&path, "new = true\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new = true\n");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_private_restriction_failure_preserves_old_contents() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "old = true\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let result = write_private_unix_with(&path, "new = true\n", |_| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "chmod injecté en échec",
+            ))
+        });
+        assert_eq!(
+            result.unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old = true\n");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o644, "le fichier existant ne doit pas être tronqué");
     }
 }

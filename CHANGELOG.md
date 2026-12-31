@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Configuration files are created with mode `0600` and have permissions
+  enforced on the open file descriptor **before** truncation or writing. A
+  permission failure no longer exposes newly written credentials or destroys
+  the previous contents; existing loose files are tightened as well.
 - `lsd` resolves every explicit date root independently instead of printing the
   first node of a cross-linked component repeatedly; due days and meeting
   instants now appear with their own names and ids.
