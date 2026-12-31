@@ -219,14 +219,14 @@ impl RemoteStore {
                             .bind(n.id).bind(&n.name).bind(&n.alias).bind(n.created).bind(n.completed).bind(uid)
                             .execute(&mut *tx).await.map_err(sqlx_err)?;
                     }
-                    for n in g.nodes().values() {
-                        for &c in &n.children {
+                    for id in g.all_ids() {
+                        for &c in g.children(id) {
                             sqlx::query(sqlx::AssertSqlSafe(format!(
                                 "INSERT INTO links (origin_id, dest_id) VALUES ({}, {})",
                                 ph(1),
                                 ph(2)
                             )))
-                            .bind(n.id)
+                            .bind(id)
                             .bind(c)
                             .execute(&mut *tx)
                             .await
@@ -271,10 +271,10 @@ impl RemoteStore {
                             .bind(n.id).bind(&n.name).bind(&n.alias).bind(n.created).bind(n.completed).bind(uid)
                             .execute(&mut *tx).await.map_err(sqlx_err)?;
                     }
-                    for n in g.nodes().values() {
-                        for &c in &n.children {
+                    for id in g.all_ids() {
+                        for &c in g.children(id) {
                             sqlx::query("INSERT INTO links (origin_id, dest_id) VALUES (?, ?)")
-                                .bind(n.id)
+                                .bind(id)
                                 .bind(c)
                                 .execute(&mut *tx)
                                 .await
@@ -310,8 +310,6 @@ fn node_from_pg_row(r: sqlx::postgres::PgRow, id: i64) -> Node {
         alias: r.get("node_alias"),
         created: r.get("node_created"),
         completed: r.get("node_completed"),
-        parents: Vec::new(),
-        children: Vec::new(),
     }
 }
 
@@ -324,8 +322,6 @@ fn node_from_mysql_row(r: sqlx::mysql::MySqlRow, id: i64) -> Node {
         alias: r.get("node_alias"),
         created: r.get("node_created"),
         completed: r.get("node_completed"),
-        parents: Vec::new(),
-        children: Vec::new(),
     }
 }
 

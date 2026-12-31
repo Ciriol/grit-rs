@@ -13,7 +13,7 @@ pub(crate) mod tree;
 
 use std::collections::HashMap;
 
-use grit_rs_core::date::Duration;
+use grit_rs_core::date::{Duration, today_or_utc};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -24,7 +24,7 @@ use ratatui::widgets::{
 
 use crate::state::{AgendaItem, Focus, Mod, Mode, PalCmd, Tui};
 use crate::theme;
-use grit_rs_core::model::{DAY_START_OFFSET_HOURS, LinkRole, Status, today};
+use grit_rs_core::model::{DAY_START_OFFSET_HOURS, LinkRole, Status, is_date_node};
 use grit_rs_core::store::DateStat;
 use grit_rs_core::t;
 use grit_rs_core::text;

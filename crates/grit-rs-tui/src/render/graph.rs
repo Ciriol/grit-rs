@@ -20,8 +20,7 @@ pub(crate) fn cell_style(
     };
     if c.text != ' '
         && c.node
-            .and_then(|id| tui.graph.get(id))
-            .map(|n| n.is_root())
+            .map(|id| tui.graph.parents(id).is_empty())
             .unwrap_or(false)
     {
         st = st.add_modifier(Modifier::BOLD);

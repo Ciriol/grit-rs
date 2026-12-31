@@ -111,10 +111,9 @@ impl Tui {
             g = self.graph.filter(|n| !done.contains(&n.id));
         }
         for &c in &self.graph_collapsed {
-            if let Some(children) = g.nodes().get(&c).map(|n| n.children.clone()) {
-                for ch in children {
-                    let _ = g.unlink(c, ch);
-                }
+            let children = g.children(c).to_vec();
+            for ch in children {
+                let _ = g.unlink(c, ch);
             }
         }
         g

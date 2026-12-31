@@ -54,7 +54,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     // issue #62 : tâches d'intervalle en cours (○) et jours d'échéance (◆).
     let (spanning_map, due_set) = tui.cal_month_intervals();
     let anchor = Tui::month_anchor(cursor, week_monday);
-    let today_d = date::parse_date(&today()).expect("today() is a valid date");
+    let today_d = date::parse_date(&today_or_utc()).expect("today() is a valid date");
     let mut title = t!(
         "tui-calendar-title",
         "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month() as u8)),
@@ -141,7 +141,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             if d == cursor {
                 num_st = num_st.bg(theme::SURFACE0()).add_modifier(Modifier::BOLD);
             }
-            let key = date::format_date(&d).to_string();
+            let key = date::format_date(&d).unwrap_or_default();
             let (open, total) = by_date
                 .get(&key)
                 .map(|s| (s.open, s.total))
@@ -220,11 +220,11 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     // issue #62 : tâches d'intervalle en cours (○) et jours d'échéance (◆).
     let (spanning_map, due_set) = tui.cal_week_intervals();
     let week_start = Tui::week_anchor(cursor, week_monday);
-    let today_d = date::parse_date(&today()).expect("today() is a valid date");
+    let today_d = date::parse_date(&today_or_utc()).expect("today() is a valid date");
     let mut title = format!(
         "{} → {}",
-        date::format_date(&week_start),
-        date::format_date(&(week_start + Duration::days(6)))
+        date::format_date(&week_start).unwrap_or_default(),
+        date::format_date(&(week_start + Duration::days(6))).unwrap_or_default()
     );
     let suffix = holiday_title_suffix(tui);
     if !suffix.is_empty() {
@@ -277,7 +277,7 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         let d = week_start + Duration::days(dow as i64);
         let cell = cols[dow];
         tui.cal_cells.push((cell, d));
-        let key = date::format_date(&d).to_string();
+        let key = date::format_date(&d).unwrap_or_default();
         let (open, total) = by_date
             .get(&key)
             .map(|s| (s.open, s.total))

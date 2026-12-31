@@ -6,7 +6,7 @@ pub use mirt_core::sort::{SortMode, natural_cmp};
 
 use crate::date;
 
-use crate::model::{DAY_START_OFFSET_HOURS, Graph, NodeId, Status};
+use crate::model::{DAY_START_OFFSET_HOURS, Graph, NodeId, Status, is_date_node};
 use crate::{i18n, t};
 
 const RESET: &str = "\x1b[0m";
@@ -68,7 +68,7 @@ pub fn node_line(g: &Graph, id: NodeId, color: bool, today: &str) -> String {
     } else {
         CYAN
     };
-    let name = if n.is_root() {
+    let name = if g.parents(id).is_empty() {
         paint(color, BOLD, &n.name)
     } else {
         n.name.clone()
@@ -100,7 +100,7 @@ pub fn tree_string_opts(
 ) -> String {
     let mut out = String::new();
     let view_root = g.get(root_id);
-    let view_is_date = view_root.map(|r| r.is_date_node()).unwrap_or(false);
+    let view_is_date = is_date_node(g, root_id);
     let view_date = view_root.map(|r| r.name.clone()).unwrap_or_default();
 
     struct Ctx<'a> {
@@ -114,7 +114,7 @@ pub fn tree_string_opts(
     }
 
     fn sorted_children(c: &Ctx, n: &crate::model::Node) -> Vec<NodeId> {
-        let mut ch = n.children.clone();
+        let mut ch = c.g.children(n.id).to_vec();
         match c.opts.sort {
             SortMode::Name => ch.sort_by(|a, b| {
                 natural_cmp(
@@ -161,7 +161,7 @@ pub fn tree_string_opts(
             }
             let more = stack[stack.len() - 1];
             let mut branch = if more { " ├──" } else { " └──" };
-            if n.parents.len() > 1 {
+            if c.g.parents(id).len() > 1 {
                 branch = if more { " ├··" } else { " └··" };
             }
             line.push_str(branch);
@@ -169,7 +169,11 @@ pub fn tree_string_opts(
         c.out.push_str(&line);
 
         let mut node_str = node_line(c.g, id, c.color, c.today);
-        if c.view_is_date && !n.is_completed_on_date(c.view_date, DAY_START_OFFSET_HOURS) {
+        if c.view_is_date
+            && !n
+                .is_completed_on_date(c.view_date, DAY_START_OFFSET_HOURS)
+                .unwrap_or(false)
+        {
             node_str = node_str.replacen("[x]", "[*]", 1);
         }
         c.out.push_str(&node_str);
@@ -211,7 +215,7 @@ pub fn export_lines(g: &Graph, root_id: NodeId, sort: SortMode) -> String {
         out.push_str(&"\t".repeat(depth));
         out.push_str(&n.name);
         out.push('\n');
-        let mut ch = n.children.clone();
+        let mut ch = g.children(id).to_vec();
         match sort {
             SortMode::Name => ch.sort_by(|a, b| {
                 natural_cmp(
@@ -247,11 +251,11 @@ pub fn export_lines(g: &Graph, root_id: NodeId, sort: SortMode) -> String {
 /// Neighborhood map of a node, as in the Go `Node.StringNeighbors`:
 /// `(45) ───┐` / `(150) ──┴─── (123) ──┬── (124)` …
 pub fn neighbors_string(g: &Graph, id: NodeId, color: bool) -> String {
-    let Some(n) = g.get(id) else {
+    let Some(_n) = g.get(id) else {
         return String::new();
     };
-    let pids: Vec<String> = n.parents.iter().map(|p| format!("({p})")).collect();
-    let cids: Vec<String> = n.children.iter().map(|c| format!("({c})")).collect();
+    let pids: Vec<String> = g.parents(id).iter().map(|p| format!("({p})")).collect();
+    let cids: Vec<String> = g.children(id).iter().map(|c| format!("({c})")).collect();
     let maxlen = pids.iter().map(|s| s.chars().count()).max().unwrap_or(0);
     let padleft = |s: &str| " ".repeat(maxlen.saturating_sub(s.chars().count())) + s;
 
@@ -316,27 +320,27 @@ pub fn stat_lines(g: &Graph, id: NodeId) -> Vec<String> {
         t!("stat-id", "id" => n.id),
         t!("stat-name", "name" => n.name.clone()),
         t!("stat-status", "status" => status_str),
-        t!("stat-parents", "count" => n.parents.len()),
-        t!("stat-children", "count" => n.children.len()),
+        t!("stat-parents", "count" => g.parents(id).len()),
+        t!("stat-children", "count" => g.children(id).len()),
     ];
     if let Some(alias) = &n.alias {
         lines.push(t!("stat-alias", "alias" => alias));
     }
     lines.push(t!(
         "stat-created",
-        "ts" => date::format_ts_local(n.created)
+        "ts" => date::format_ts_local(n.created).unwrap_or_default()
     ));
     if let Some(c) = n.completed {
         lines.push(t!(
             "stat-checked",
-            "ts" => date::format_ts_local(c)
+            "ts" => date::format_ts_local(c).unwrap_or_default()
         ));
     }
     lines
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
     use crate::model::Node;
@@ -386,7 +390,7 @@ mod tests {
         let mut g = sample_graph();
         // completed on 2020-11-10 at noon local -> stays [x] when viewing that date
         let day = date::parse_date("2020-11-10").unwrap();
-        let noon_ts = date::day_bounds(&day, 0).0 + 12 * 3600;
+        let noon_ts = date::day_bounds(&day, 0).expect("valid day bounds").0 + 12 * 3600;
         g.get_mut(4).unwrap().completed = Some(noon_ts);
         let s = tree_string(&g, 1, false, "2020-11-10");
         let expected = "[~] 2020-11-10 (1)\n ├──[ ] Call Dad (2)\n ├──[ ] Do the laundry (3)\n ├──[ ] Get groceries (5)\n │   ├──[ ] Bread (6)\n │   ├──[ ] Eggs (8)\n │   └──[ ] Milk (7)\n └──[x] Take out the trash (4)\n";
@@ -428,7 +432,7 @@ mod tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests_opts {
     use super::*;
     use crate::model::Node;
@@ -450,13 +454,13 @@ mod tests_opts {
     fn sort_modes() {
         let mut g = g();
         g.sort_children(SortMode::Name);
-        assert_eq!(g.get(1).unwrap().children, vec![3, 4, 2]); // aa, mm, zz
+        assert_eq!(g.children(1), vec![3, 4, 2]); // aa, mm, zz
         g.sort_children(SortMode::Id);
-        assert_eq!(g.get(1).unwrap().children, vec![2, 3, 4]);
+        assert_eq!(g.children(1), vec![2, 3, 4]);
         // status: complete node 3 -> it goes last
         g.get_mut(3).unwrap().completed = Some(1);
         g.sort_children(SortMode::Status);
-        assert_eq!(g.get(1).unwrap().children, vec![2, 4, 3]);
+        assert_eq!(g.children(1), vec![2, 4, 3]);
     }
 
     #[test]

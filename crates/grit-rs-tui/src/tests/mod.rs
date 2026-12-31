@@ -1,7 +1,7 @@
 use super::*;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use grit_rs_core::app::App;
-use grit_rs_core::model::today;
+use grit_rs_core::date::today_or_utc;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 use state::{Armed, Focus, InputAction, InputState, Mode};
@@ -264,7 +264,7 @@ fn link_armed_and_performed() {
     handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(tui.armed.is_none());
     let g = tui.app.get_graph(&root.to_string()).unwrap().unwrap();
-    assert!(g.get(target).unwrap().parents.contains(&root));
+    assert!(g.parents(target).contains(&root));
 }
 
 #[test]
@@ -302,7 +302,7 @@ fn armed_link_unlink_move_target_calendar_date() {
         .find(|(_, n)| n.name == "2020-11-12")
         .unwrap()
         .0;
-    assert!(g.get(milk).unwrap().parents.contains(&date2));
+    assert!(g.parents(milk).contains(&date2));
     // arm an unlink on Milk, Enter on the same calendar date: link removed
     tui.focus = Focus::Tree;
     tui.selected = pos;
@@ -321,7 +321,7 @@ fn armed_link_unlink_move_target_calendar_date() {
             .is_none()
     );
     let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
-    assert!(!g.get(milk).unwrap().parents.contains(&date2));
+    assert!(!g.parents(milk).contains(&date2));
     // arm a move of "Do the laundry" (parent = 2020-11-10), Enter on
     // 2020-11-12 in the calendar: node moved under that date
     let lpos = tui
@@ -353,7 +353,7 @@ fn armed_link_unlink_move_target_calendar_date() {
     handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(tui.armed.is_none());
     let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
-    assert_eq!(g.get(lid).unwrap().parents, vec![date2]);
+    assert_eq!(g.parents(lid), vec![date2]);
 }
 
 #[test]
@@ -385,7 +385,7 @@ fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
         .find(|(_, n)| n.name == "2030-01-15")
         .unwrap()
         .0;
-    assert!(g.get(milk).unwrap().parents.contains(&d));
+    assert!(g.parents(milk).contains(&d));
     // same through the dates picker overlay (t then Enter on 2020-11-12)
     tui.app.unlink("2030-01-15", &milk.to_string()).unwrap();
     handle_key(&mut tui, key('L'));
@@ -412,7 +412,7 @@ fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
         .find(|(_, n)| n.name == "2020-11-12")
         .unwrap()
         .0;
-    assert!(g.get(milk).unwrap().parents.contains(&date2));
+    assert!(g.parents(milk).contains(&date2));
 }
 
 #[test]
@@ -671,7 +671,7 @@ fn move_hide_sort_keys() {
     assert!(tui.armed.is_none());
     let g = tui.app.get_graph("2020-11-12").unwrap().unwrap();
     let date2 = g.root_ids()[0];
-    assert_eq!(g.get(lid).unwrap().parents, vec![date2]);
+    assert_eq!(g.parents(lid), vec![date2]);
     let _ = gid;
 }
 
@@ -863,7 +863,7 @@ fn dashboard_calendar_focus_navigation() {
     handle_key(&mut tui, key(']')); // +1 month (clamped day)
     assert_eq!(tui.cal_cursor, date::ymd_i32(2020, 12, 18).unwrap());
     handle_key(&mut tui, key('t')); // today
-    assert_eq!(tui.cal_cursor, Tui::parse_view_date(&today()));
+    assert_eq!(tui.cal_cursor, Tui::parse_view_date(&today_or_utc()));
     handle_key(&mut tui, key('W')); // toggle week start, persisted in meta
     assert!(!tui.week_monday);
     assert_eq!(
@@ -1083,7 +1083,7 @@ fn calendar_days_c1_unboxed() {
     // que pour les jours « in_month ») : on recule d'un jour, sauf le 1er
     // du mois où l'on avance. (Fix : `today + 1` basculait dans le mois
     // suivant les derniers jours du mois et faisait échouer le test.)
-    let today_d = date::parse_date(&today()).unwrap();
+    let today_d = date::parse_date(&today_or_utc()).unwrap();
     tui.cal_cursor = if today_d.day() == 1 {
         today_d + date::Duration::days(1)
     } else {
@@ -1554,7 +1554,7 @@ fn graph_view_mouse_collapse_filter_and_armed_link() {
     handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(tui.armed.is_none());
     let g = tui.app.get_graph(&src.to_string()).unwrap().unwrap();
-    assert!(g.get(dst).unwrap().parents.contains(&src));
+    assert!(g.parents(dst).contains(&src));
 }
 #[test]
 fn calendar_layout_stays_square_and_centered_on_large_terminals() {
@@ -1815,8 +1815,8 @@ fn dashboard_narrow_week_strip_below_90_cols() {
     // semaine du 2020-11-10 (mardi) en week_start lundi : 09 → 15 nov
     let first = tui.cal_cells[0].1;
     let last = tui.cal_cells[6].1;
-    assert_eq!(date::format_date(&first).to_string(), "2020-11-09");
-    assert_eq!(date::format_date(&last).to_string(), "2020-11-15");
+    assert_eq!(date::format_date(&first).unwrap_or_default(), "2020-11-09");
+    assert_eq!(date::format_date(&last).unwrap_or_default(), "2020-11-15");
     // l'agenda est rendu dans la colonne droite et le mois est replié
     let buf = terminal.backend().buffer();
     let mut all = String::new();
@@ -1944,7 +1944,7 @@ fn agenda_narrow_keeps_progress_bar_visible() {
     // le compteur de l'agenda — le préfixe est raccourci à la place.
     grit_rs_core::i18n::init(Some("fr"));
     let app = App::open_in_memory().unwrap();
-    let today = today();
+    let today = today_or_utc();
     app.add_child("Take out the trash", &today).unwrap();
     app.add_child("Do the laundry", &today).unwrap();
     let mut tui = Tui::new(app, today.clone());

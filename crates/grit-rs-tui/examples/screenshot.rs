@@ -18,9 +18,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use grit_rs_core::app::App;
-use grit_rs_core::date::{self, Date, Duration};
+use grit_rs_core::date::{self, Date, Duration, today_or_utc};
 use grit_rs_core::holidays::{Country, holiday_on};
-use grit_rs_core::model::today;
 use grit_rs_tui::render;
 use grit_rs_tui::state::{Focus, Mode, Tui};
 use ratatui::Terminal;
@@ -129,11 +128,11 @@ fn demo_app(lang: &str, with_holiday: bool) -> anyhow::Result<(App, Option<Date>
     let db = dir.join("graph.db");
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db)?;
-    let today = today();
+    let today = today_or_utc();
     // today() produit toujours une date ISO valide : parse_date ne peut pas échouer.
     let today_d = date::parse_date(&today).expect("today() est une date ISO valide");
-    let yesterday = date::format_date(&(today_d - Duration::days(1))).to_string();
-    let tomorrow = date::format_date(&(today_d + Duration::days(1))).to_string();
+    let yesterday = date::format_date(&(today_d - Duration::days(1))).unwrap_or_default();
+    let tomorrow = date::format_date(&(today_d + Duration::days(1))).unwrap_or_default();
     let n = demo_names(lang);
     let (trash, _) = app.add_child(n[0], &today)?;
     app.check(&trash.to_string())?;
@@ -151,7 +150,7 @@ fn demo_app(lang: &str, with_holiday: bool) -> anyhow::Result<(App, Option<Date>
             let name = holiday_on(country, d)
                 .map(|h| grit_rs_core::i18n::t(h.name_key()))
                 .expect("next_holiday ne retourne que des fêtes existantes");
-            let d_s = date::format_date(&d).to_string();
+            let d_s = date::format_date(&d).unwrap_or_default();
             app.add_child(&name, &d_s)?;
             holiday = Some(d);
         }
@@ -281,7 +280,7 @@ fn main() -> anyhow::Result<()> {
             .map(String::as_str)
             .unwrap_or("site/assets/shots");
         grit_rs_core::i18n::init(Some(lang));
-        let today = today();
+        let today = today_or_utc();
         for panel in PANELS {
             let (app, holiday) = demo_app(lang, true)?;
             let mut tui = Tui::new(app, today.clone());
@@ -309,7 +308,7 @@ fn main() -> anyhow::Result<()> {
             grit_rs_core::i18n::init(Some(l));
         }
         let (app, _) = demo_app(lang.unwrap_or("en"), false)?;
-        let today = today();
+        let today = today_or_utc();
         let mut tui = Tui::new(app, today.clone());
         tui.cal_cursor = Tui::parse_view_date(&today);
         render_svg(&mut tui, Path::new(out), w, H)?;

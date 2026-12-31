@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use grit_rs_core::date::{self, Date, Duration};
+use grit_rs_core::date::{self, Date, Duration, today_or_utc};
 use ratatui::layout::Rect;
 
 use crate::theme;
 use grit_rs_core::app::{App, AppError, Resolved, SpanningTask, UndatedRootStat};
-use grit_rs_core::model::{Graph, LinkRole, NodeId, Status, today};
+use grit_rs_core::model::{Graph, LinkRole, NodeId, Status, is_date_node};
 use grit_rs_core::store::{DateParentKinds, DateStat};
 use grit_rs_core::t;
 use grit_rs_core::text::SortMode;
@@ -677,7 +677,7 @@ impl Tui {
             }
             Ok(None) => {
                 // view root vanished (deleted) -> fall back to today
-                self.view = today();
+                self.view = today_or_utc();
                 self.view_id = match self.app.resolve(&self.view) {
                     Ok(Resolved::Id(id)) => id,
                     _ => 0,
@@ -698,11 +698,7 @@ impl Tui {
         // nodes (below a separator), like `ls` does in the CLI.
         self.undated_roots.clear();
         self.undated_marker = None;
-        let view_is_date = self
-            .graph
-            .get(self.view_id)
-            .map(|n| n.is_date_node())
-            .unwrap_or(false);
+        let view_is_date = is_date_node(&self.graph, self.view_id);
         if view_is_date {
             // Use the store root id of each undated root: `get_graph` is a
             // bidirectional BFS, so a cross-linked component may contain
@@ -710,10 +706,10 @@ impl Tui {
             // made the undated-roots list random (and duplicated) per reload.
             for (rid, g) in self.app.roots_with_ids().unwrap_or_default() {
                 self.undated_roots.push(rid);
-                for (id, n) in g.nodes() {
-                    if !self.graph.nodes().contains_key(id) {
-                        self.graph.add_node(n.clone());
-                    }
+                // mirt-core 0.18 keeps adjacency in Graph, not in cloned Nodes:
+                // merge links as well as payloads when combining root components.
+                if grit_rs_core::model::merge_graph(&mut self.graph, &g).is_err() {
+                    self.error(t!("err-link-unknown"));
                 }
             }
         }
@@ -758,6 +754,6 @@ impl Tui {
     /// Parse a view selector as a date.
     pub fn parse_view_date(view: &str) -> Date {
         date::parse_date(view)
-            .unwrap_or_else(|| date::parse_date(&today()).expect("today() is a valid date"))
+            .unwrap_or_else(|| date::parse_date(&today_or_utc()).expect("today() is a valid date"))
     }
 }

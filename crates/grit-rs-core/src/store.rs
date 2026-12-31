@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use crate::date;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::model::{Graph, LinkError, Node, NodeId, TreeSpec, is_date_name};
+use crate::model::{
+    Graph, LinkError, Node, NodeId, TreeSpec, is_date_name, merge_graph, sort_graph_by_id,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// A node row as stored in SQLite.
@@ -59,8 +61,6 @@ impl From<NodeRow> for Node {
             alias: r.alias,
             created: r.created,
             completed: r.completed,
-            parents: Vec::new(),
-            children: Vec::new(),
         }
     }
 }
@@ -331,7 +331,7 @@ impl Store {
 
     fn parent_rows_c(conn: &Connection, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
         let mut stmt = conn.prepare(&format!(
-            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.origin_id = n.node_id WHERE l.dest_id = ?1"
+            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.origin_id = n.node_id WHERE l.dest_id = ?1 ORDER BY n.node_id"
         ))?;
         let rows = stmt.query_map(params![id], row_to_node_row)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -339,7 +339,7 @@ impl Store {
 
     fn child_rows_c(conn: &Connection, id: NodeId) -> Result<Vec<NodeRow>, StoreError> {
         let mut stmt = conn.prepare(&format!(
-            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.dest_id = n.node_id WHERE l.origin_id = ?1"
+            "SELECT n.{NODE_COLS} FROM nodes n JOIN links l ON l.dest_id = n.node_id WHERE l.origin_id = ?1 ORDER BY n.node_id"
         ))?;
         let rows = stmt.query_map(params![id], row_to_node_row)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -381,13 +381,7 @@ impl Store {
                 }
             }
         }
-        for id in graph.all_ids() {
-            if let Some(n) = graph.get_mut(id) {
-                n.children.sort_unstable();
-                n.parents.sort_unstable();
-            }
-        }
-        Ok(Some(graph))
+        Ok(Some(sort_graph_by_id(&graph)?))
     }
 
     /// get_graph (see source).
@@ -412,9 +406,7 @@ impl Store {
         let mut g = Self::graph_c(conn, origin)?.ok_or(StoreError::NodeNotFound(origin))?;
         if !g.nodes().contains_key(&dest) {
             let g2 = Self::graph_c(conn, dest)?.ok_or(StoreError::NodeNotFound(dest))?;
-            for n in g2.nodes().values().cloned() {
-                g.add_node(n);
-            }
+            merge_graph(&mut g, &g2)?;
         }
         g.link(origin, dest)?;
         conn.execute(
@@ -529,6 +521,7 @@ impl Store {
 
     /// Marks the node (and all its descendants) completed, or reverts them
     /// to inactive, then propagates the change upward. Transactional.
+    #[allow(deprecated)] // payload-only edit; update_payload would fully validate each stale graph
     pub fn set_checked(&self, id: NodeId, check: bool) -> Result<(), StoreError> {
         self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
@@ -595,12 +588,13 @@ impl Store {
         self.ensure_writable()?;
         let tx = self.conn.unchecked_transaction()?;
         let mut g = Self::graph_c(&tx, id)?.ok_or(StoreError::NodeNotFound(id))?;
-        let node = g.get(id).expect("graph built from this id").clone();
+        let parents = g.parents(id).to_vec();
+        let children = g.children(id).to_vec();
         tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
         // Auto-delete any empty date nodes among the parents.
-        for &p in &node.parents {
+        for &p in &parents {
             let Some(pn) = g.get(p) else { continue };
-            if is_date_name(&pn.name) && pn.children.len() == 1 {
+            if is_date_name(&pn.name) && g.children(p).len() == 1 {
                 tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
             }
         }
@@ -611,8 +605,7 @@ impl Store {
             )?;
         }
         tx.commit()?;
-        Ok(node
-            .children
+        Ok(children
             .iter()
             .filter_map(|&c| Self::node_row_c(&self.conn, c).ok().flatten())
             .collect())
@@ -628,16 +621,16 @@ impl Store {
         tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![id])?;
         for d in g.descendant_ids(id) {
             let dn = g.get(d).expect("descendant in graph");
-            if dn.parents.len() == 1 {
+            if g.parents(d).len() == 1 {
                 tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![d])?;
                 deleted.push(dn.clone());
             }
         }
         // Auto-delete emptied date-node parents of the removed root.
-        for &p in &g.get(id).expect("graph built from this id").parents {
+        for &p in &g.parents(id).to_vec() {
             if let Some(pn) = g.get(p)
                 && is_date_name(&pn.name)
-                && pn.children.len() == 1
+                && g.children(p).len() == 1
             {
                 tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![p])?;
             }
@@ -674,13 +667,7 @@ impl Store {
             g.link(o, d)
                 .map_err(|e| StoreError::Corrupt(format!("invalid link {o}->{d}: {e}")))?;
         }
-        for id in g.all_ids() {
-            if let Some(n) = g.get_mut(id) {
-                n.children.sort_unstable();
-                n.parents.sort_unstable();
-            }
-        }
-        Ok(g)
+        sort_graph_by_id(&g).map_err(StoreError::Link)
     }
 
     /// Case-insensitive substring search on node names.
@@ -839,8 +826,8 @@ impl Store {
             let mut date_root = false;
             let mut undated_root = false;
             for d in g.descendant_ids(id) {
-                let Some(n) = g.get(d) else { continue };
-                for &p in &n.parents {
+                let Some(_n) = g.get(d) else { continue };
+                for &p in g.parents(d) {
                     // collect every root reachable from p (multi-parent trees)
                     let mut stack = vec![p];
                     let mut seen = HashSet::new();
@@ -849,14 +836,14 @@ impl Store {
                             continue;
                         }
                         let Some(pn) = g.get(cur) else { continue };
-                        if pn.parents.is_empty() {
+                        if g.parents(cur).is_empty() {
                             if is_date_name(&pn.name) {
                                 date_root = true;
                             } else {
                                 undated_root = true;
                             }
                         } else {
-                            stack.extend(pn.parents.iter().copied());
+                            stack.extend(g.parents(cur).iter().copied());
                         }
                     }
                 }
@@ -898,9 +885,7 @@ impl Store {
         };
         if !g.nodes().contains_key(&target_id) {
             let g2 = Self::graph_c(&tx, target_id)?.ok_or(StoreError::NodeNotFound(target_id))?;
-            for n in g2.nodes().values().cloned() {
-                g.add_node(n);
-            }
+            merge_graph(&mut g, &g2)?;
         }
         if target_id == origin {
             // moving to the same parent: no-op
@@ -940,11 +925,7 @@ impl Store {
             .get(origin)
             .map(|n| is_date_name(&n.name))
             .unwrap_or(false);
-        if origin_is_date
-            && g.get(origin)
-                .map(|n| n.children.is_empty())
-                .unwrap_or(false)
-        {
+        if origin_is_date && g.children(origin).is_empty() {
             tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
         }
         tx.execute(
@@ -997,10 +978,7 @@ impl Store {
             .get(origin)
             .map(|n| is_date_name(&n.name))
             .unwrap_or(false);
-        let childless = g
-            .get(origin)
-            .map(|n| n.children.is_empty())
-            .unwrap_or(false);
+        let childless = g.children(origin).is_empty();
         if is_date && childless {
             tx.execute("DELETE FROM nodes WHERE node_id = ?1", params![origin])?;
         } else {
@@ -1017,7 +995,7 @@ impl Store {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
     use crate::model::is_date_name;
@@ -1183,6 +1161,15 @@ mod tests {
     }
 
     #[test]
+    fn scaled_date_name_task_is_not_auto_deleted() {
+        let s = store();
+        let root = s.create_node("2026", None).unwrap();
+        let child = s.create_node("child", Some(root)).unwrap();
+        s.delete_node(child).unwrap();
+        assert!(s.get_node(root).unwrap().is_some());
+    }
+
+    #[test]
     fn link_validation() {
         let s = store();
         let a = s.create_node("a", None).unwrap();
@@ -1231,7 +1218,7 @@ mod tests {
         assert!(s.get_node(shared).unwrap().is_some());
         // shared now rooted under `other` only
         let g = s.get_graph(other).unwrap().unwrap();
-        assert_eq!(g.get(shared).unwrap().parents, vec![other]);
+        assert_eq!(g.parents(shared), vec![other]);
     }
 
     #[test]
@@ -1279,7 +1266,7 @@ mod tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests2 {
     use super::*;
 
@@ -1305,8 +1292,8 @@ mod tests2 {
         let other = s.create_node("other", None).unwrap();
         s.move_node_link(date, date_id, other, None).unwrap();
         let g = s.get_graph(other).unwrap().unwrap();
-        assert!(g.get(date).unwrap().parents.contains(&other));
-        assert!(!g.get(date).unwrap().parents.contains(&date_id));
+        assert!(g.parents(date).contains(&other));
+        assert!(!g.parents(date).contains(&date_id));
         // date node emptied -> auto-deleted
         assert!(s.get_node(date_id).unwrap().is_none());
     }
@@ -1325,17 +1312,17 @@ mod tests2 {
         ));
         // ...and nothing changed
         let g = s.get_graph(a).unwrap().unwrap();
-        assert!(g.get(b).unwrap().parents.contains(&a));
-        assert!(g.get(c).unwrap().parents.contains(&b));
+        assert!(g.parents(b).contains(&a));
+        assert!(g.parents(c).contains(&b));
         // move c from b to the unrelated root r: valid cross-parent move
         s.move_node_link(c, b, r, None).unwrap();
         let g = s.get_graph(r).unwrap().unwrap();
-        assert_eq!(g.get(c).unwrap().parents, vec![r]);
+        assert_eq!(g.parents(c), vec![r]);
         // move to another date
         s.move_node_link(c, r, 0, Some("2020-11-11")).unwrap();
         let d2 = s.get_node_by_name("2020-11-11").unwrap().unwrap();
         let g = s.get_graph(d2.id).unwrap().unwrap();
-        assert_eq!(g.get(c).unwrap().parents, vec![d2.id]);
+        assert_eq!(g.parents(c), vec![d2.id]);
     }
 
     #[test]
@@ -1374,8 +1361,8 @@ mod tests2 {
         let c = s.create_node("titi", Some(a)).unwrap();
         s.move_node_link(c, a, b, None).unwrap();
         let g = s.get_graph(a).unwrap().unwrap();
-        assert_eq!(g.get(c).unwrap().parents, vec![b]);
-        assert_eq!(g.get(b).unwrap().children, vec![c]);
+        assert_eq!(g.parents(c), vec![b]);
+        assert_eq!(g.children(b), vec![c]);
         assert!(!g.has_diamond());
         assert!(!g.has_back_edge());
     }
@@ -1398,8 +1385,8 @@ mod tests2 {
         ));
         // nothing changed
         let g = s.get_graph(r).unwrap().unwrap();
-        assert!(g.get(c).unwrap().parents.contains(&r));
-        assert!(g.get(c).unwrap().parents.contains(&p));
+        assert!(g.parents(c).contains(&r));
+        assert!(g.parents(c).contains(&p));
     }
 
     #[test]
@@ -1414,7 +1401,7 @@ mod tests2 {
             Err(StoreError::Link(LinkError::Cycle))
         ));
         let g = s.get_graph(a).unwrap().unwrap();
-        assert!(g.get(b).unwrap().parents.contains(&a));
+        assert!(g.parents(b).contains(&a));
     }
 
     #[test]
@@ -1692,11 +1679,11 @@ impl Store {
                 rusqlite::params![n.id, n.name, n.alias, n.created, n.completed, uid],
             )?;
         }
-        for n in g.nodes().values() {
-            for &c in &n.children {
+        for id in g.all_ids() {
+            for &c in g.children(id) {
                 tx.execute(
                     "INSERT INTO links (origin_id, dest_id) VALUES (?1, ?2)",
-                    rusqlite::params![n.id, c],
+                    rusqlite::params![id, c],
                 )?;
             }
         }
@@ -1712,7 +1699,7 @@ impl Store {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests_readonly {
     use super::*;
 

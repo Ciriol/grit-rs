@@ -13,22 +13,23 @@ pub(crate) fn draw_stat(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         .border_style(Style::default().fg(theme::SURFACE1()));
     let mut lines: Vec<Line> = Vec::new();
     if let Some(id) = tui.selected_id()
-        && let Some(n) = tui.graph.get(id)
+        && let Some(_n) = tui.graph.get(id)
     {
-        let _ = n;
         for l in text::stat_lines(&tui.graph, id) {
             lines.push(Line::from(Span::raw(l)));
         }
         let parents: Vec<String> = tui
             .graph
-            .get(id)
-            .map(|n| n.parents.iter().map(|p| format!("({p})")).collect())
-            .unwrap_or_default();
+            .parents(id)
+            .iter()
+            .map(|p| format!("({p})"))
+            .collect();
         let children: Vec<String> = tui
             .graph
-            .get(id)
-            .map(|n| n.children.iter().map(|c| format!("({c})")).collect())
-            .unwrap_or_default();
+            .children(id)
+            .iter()
+            .map(|c| format!("({c})"))
+            .collect();
         if !parents.is_empty() {
             lines.push(Line::from(Span::styled(
                 t!("tui-parents", "list" => parents.join(" ")),

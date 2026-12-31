@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Graph, NodeId, Status};
+use crate::model::{Graph, NodeId, Status, is_date_node};
 
 /// Cell mask bit: up connector.
 pub const UP: u8 = 1;
@@ -211,11 +211,11 @@ pub fn layout_full_styled(g: &Graph, max_label: usize, style: LabelStyle) -> Lay
     let mut plain: Vec<NodeId> = Vec::new();
     let mut dates: Vec<NodeId> = Vec::new();
     for id in g.all_ids() {
-        let Some(n) = g.get(id) else { continue };
-        if !n.parents.is_empty() {
+        let Some(_n) = g.get(id) else { continue };
+        if !g.parents(id).is_empty() {
             continue;
         }
-        if n.is_date_node() {
+        if is_date_node(g, id) {
             dates.push(id);
         } else {
             plain.push(id);
@@ -365,8 +365,8 @@ pub fn layout_full_styled(g: &Graph, max_label: usize, style: LabelStyle) -> Lay
     let box_of: HashMap<NodeId, Box2> = combined.boxes.iter().map(|b| (b.id, *b)).collect();
     let boxes_snapshot = combined.boxes.clone();
     for b in &boxes_snapshot {
-        let Some(node) = g.get(b.id) else { continue };
-        for &c in &node.children {
+        let Some(_node) = g.get(b.id) else { continue };
+        for &c in g.children(b.id) {
             let Some(cb) = box_of.get(&c).copied() else {
                 continue;
             };
@@ -437,7 +437,7 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
     for &n in &sub_nodes {
         let d = g
             .get(n)
-            .map(|x| x.parents.iter().filter(|p| sub.contains(p)).count())
+            .map(|_| g.parents(n).iter().filter(|p| sub.contains(p)).count())
             .unwrap_or(0);
         indeg.insert(n, d);
     }
@@ -449,8 +449,8 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
     let mut topo: Vec<NodeId> = Vec::new();
     while let Some(n) = queue.pop() {
         topo.push(n);
-        if let Some(node) = g.get(n) {
-            for &c in &node.children {
+        if let Some(_node) = g.get(n) {
+            for &c in g.children(n) {
                 if sub.contains(&c) {
                     let e = indeg.get_mut(&c).expect("child counted in indeg");
                     *e -= 1;
@@ -471,8 +471,8 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
         }
         let l = g
             .get(n)
-            .map(|x| {
-                x.parents
+            .map(|_| {
+                g.parents(n)
                     .iter()
                     .filter(|p| sub.contains(p))
                     .map(|p| layer.get(p).copied().unwrap_or(0) + 1)
@@ -504,8 +504,8 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
                 .map(|&n| {
                     let ps: Vec<usize> = g
                         .get(n)
-                        .map(|x| {
-                            x.parents
+                        .map(|_| {
+                            g.parents(n)
                                 .iter()
                                 .filter(|p| sub.contains(p))
                                 .map(|p| pos_of(&layers, *p))
@@ -534,8 +534,8 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
                 .map(|&n| {
                     let cs: Vec<usize> = g
                         .get(n)
-                        .map(|x| {
-                            x.children
+                        .map(|_| {
+                            g.children(n)
                                 .iter()
                                 .filter(|c| sub.contains(c))
                                 .map(|c| pos_of(&layers, *c))
@@ -642,8 +642,8 @@ fn layout_impl(g: &Graph, root: NodeId, max_label: usize, style: LabelStyle) -> 
 
     // draw edges parent -> child (orthogonal, left-to-right)
     for b in &boxes_snapshot {
-        let Some(node) = g.get(b.id) else { continue };
-        for &c in &node.children {
+        let Some(_node) = g.get(b.id) else { continue };
+        for &c in g.children(b.id) {
             if !sub.contains(&c) {
                 continue;
             }
@@ -712,7 +712,7 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
             None => format!("{} ({})", n.name.replace('"', "\\\""), n.id),
         };
         let st = g.status(*id);
-        let (shape, fill) = if n.is_date_node() {
+        let (shape, fill) = if is_date_node(g, *id) {
             ("box", "\"lightyellow\"")
         } else {
             (
@@ -726,7 +726,7 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
                 },
             )
         };
-        let style = if st == Status::Completed || n.is_date_node() {
+        let style = if st == Status::Completed || is_date_node(g, *id) {
             "filled"
         } else {
             ""
@@ -737,8 +737,8 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
         ));
     }
     for id in ids {
-        let Some(n) = g.get(*id) else { continue };
-        for &c in &n.children {
+        let Some(_n) = g.get(*id) else { continue };
+        for &c in g.children(*id) {
             if sub.contains(&c) {
                 out.push_str(&format!("  \"{id}\" -> \"{c}\";\n"));
             }
@@ -749,7 +749,7 @@ fn dot_with_ids(g: &Graph, ids: &[NodeId]) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
     use crate::model::Node;

@@ -16,10 +16,7 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     }
 
     let view_root = tui.graph.get(tui.view_id).cloned();
-    let view_is_date = view_root
-        .as_ref()
-        .map(|n| n.is_date_node())
-        .unwrap_or(false);
+    let view_is_date = is_date_node(&tui.graph, tui.view_id);
     let view_date = view_root
         .as_ref()
         .map(|n| n.name.clone())
@@ -57,7 +54,9 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         let mut checkbox = st.checkbox().to_string();
         if view_is_date
             && st == Status::Completed
-            && !n.is_completed_on_date(&view_date, DAY_START_OFFSET_HOURS)
+            && !n
+                .is_completed_on_date(&view_date, DAY_START_OFFSET_HOURS)
+                .unwrap_or(false)
         {
             checkbox = "[*]".to_string();
         }
@@ -67,7 +66,7 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             theme::status_style(st)
         };
         spans.push(Span::styled(checkbox + " ", cb_style));
-        let name_style = if n.is_root() {
+        let name_style = if tui.graph.parents(n.id).is_empty() {
             Style::default().add_modifier(Modifier::BOLD)
         } else {
             Style::default()
@@ -135,19 +134,19 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             }
             if let Some(b) = badge {
                 spans.push(Span::styled(b, theme::dim()));
-            } else if n.parents.len() > 1 {
+            } else if tui.graph.parents(n.id).len() > 1 {
                 spans.push(Span::styled(
-                    format!(" ⇄ {}", n.parents.len()),
+                    format!(" ⇄ {}", tui.graph.parents(n.id).len()),
                     theme::dim(),
                 ));
             }
-        } else if n.parents.len() > 1 {
+        } else if tui.graph.parents(n.id).len() > 1 {
             // issue #59 : badge discret « ⇄ N » (N = nombre de parents) pour
             // surface les relations DAG sans ouvrir le mod graphe ; basé sur
             // le nœud (pas sur row.multi_parent) pour couvrir aussi les
             // lignes de profondeur 0 où le guide pointillé n'apparaît pas
             spans.push(Span::styled(
-                format!(" ⇄ {}", n.parents.len()),
+                format!(" ⇄ {}", tui.graph.parents(n.id).len()),
                 theme::dim(),
             ));
         }
