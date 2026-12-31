@@ -1,9 +1,10 @@
 //! Generate TUI screenshots as SVG (convert to PNG with `rsvg-convert`).
 //!
 //! Usage:
-//!   cargo run -p grit-rs-tui --example screenshot -- [output.svg]
+//!   cargo run -p grit-rs-tui --example screenshot -- [output.svg] [width] [lang]
 //!       Dashboard panel only (legacy mode, used for the README shot).
-//!       No language override: the bundle follows the environment.
+//!       Optional width in columns (default 110) and language (default: the
+//!       bundle follows the environment, as before).
 //!   cargo run -p grit-rs-tui --example screenshot -- pack <lang> <outdir>
 //!       Every panel for one language (`en`, `fr`, `ja`):
 //!       `<outdir>/<panel>-<lang>.svg`. The demo dataset, the UI language
@@ -295,16 +296,23 @@ fn main() -> anyhow::Result<()> {
             render_svg(&mut tui, &out, w, h)?;
         }
     } else {
-        // Mode legacy : un seul shoot dashboard, langue = environnement.
+        // Mode legacy : un seul shoot dashboard. Args optionnels :
+        // [out.svg] [largeur en colonnes] [langue]. Sans langue, le bundle
+        // suit l'environnement (comportement d'origine).
         let out = args
             .first()
             .map(String::as_str)
             .unwrap_or("assets/tui-dashboard.svg");
-        let (app, _) = demo_app("en", false)?;
+        let w: u16 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(W);
+        let lang = args.get(2).map(String::as_str);
+        if let Some(l) = lang {
+            grit_rs_core::i18n::init(Some(l));
+        }
+        let (app, _) = demo_app(lang.unwrap_or("en"), false)?;
         let today = today();
         let mut tui = Tui::new(app, today.clone());
         tui.cal_cursor = Tui::parse_view_date(&today);
-        render_svg(&mut tui, Path::new(out), W, H)?;
+        render_svg(&mut tui, Path::new(out), w, H)?;
     }
     Ok(())
 }

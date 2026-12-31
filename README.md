@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/tui-dashboard.png" alt="grit-rs TUI dashboard" width="990">
+  <img src="assets/tui-dashboard.png" alt="grit-rs TUI dashboard" width="1350">
 </p>
 
 Tasks are the nodes of a **DAG** (parent → child): a node can have several
