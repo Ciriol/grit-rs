@@ -32,10 +32,13 @@ enum Pool {
 impl Pool {
     fn is_pg(&self) -> bool {
         #[cfg(feature = "postgres")]
-        if matches!(self, Pool::Pg(_)) {
-            return true;
+        {
+            matches!(self, Pool::Pg(_))
         }
-        false
+        #[cfg(not(feature = "postgres"))]
+        {
+            false
+        }
     }
     /// Placeholder style: `$1` for PostgreSQL, `?` for MySQL.
     fn ph(&self, n: usize) -> String {
@@ -73,8 +76,9 @@ impl RemoteStore {
             #[cfg(feature = "postgres")]
             {
                 Pool::Pg(
-                    block_on(sqlx::postgres::PgPoolOptions::new().connect(url))
-                        .map_err(|e| StoreError::Corrupt(format!("connect {url}: {e}")))?,
+                    block_on(sqlx::postgres::PgPoolOptions::new().connect(url)).map_err(|e| {
+                        StoreError::Corrupt(format!("connect {}: {e}", redact_url(url)))
+                    })?,
                 )
             }
             #[cfg(not(feature = "postgres"))]
@@ -85,8 +89,9 @@ impl RemoteStore {
             #[cfg(feature = "mysql")]
             {
                 Pool::MySql(
-                    block_on(sqlx::mysql::MySqlPoolOptions::new().connect(url))
-                        .map_err(|e| StoreError::Corrupt(format!("connect {url}: {e}")))?,
+                    block_on(sqlx::mysql::MySqlPoolOptions::new().connect(url)).map_err(|e| {
+                        StoreError::Corrupt(format!("connect {}: {e}", redact_url(url)))
+                    })?,
                 )
             }
             #[cfg(not(feature = "mysql"))]
@@ -110,8 +115,7 @@ impl RemoteStore {
         block_on(async {
             let mut g = Graph::new();
             let mut uids = Vec::new();
-            let mut meta = Vec::new();
-            match &self.pool {
+            let meta: Vec<(String, String)> = match &self.pool {
                 #[cfg(feature = "postgres")]
                 Pool::Pg(p) => {
                     let rows = sqlx::query("SELECT node_id, node_name, node_alias, node_created, node_completed, node_uid FROM nodes ORDER BY node_id")
@@ -121,7 +125,7 @@ impl RemoteStore {
                         if let Some(u) = r.get::<Option<String>, _>("node_uid") {
                             uids.push((id, u));
                         }
-                        g.add_node(node_from_row(r, id));
+                        g.add_node(node_from_pg_row(r, id));
                     }
                     let lrows =
                         sqlx::query("SELECT origin_id, dest_id FROM links ORDER BY link_id")
@@ -137,10 +141,10 @@ impl RemoteStore {
                         .fetch_all(p)
                         .await
                         .map_err(sqlx_err)?;
-                    meta = mrows
+                    mrows
                         .into_iter()
                         .map(|r| (r.get("key"), r.get("value")))
-                        .collect();
+                        .collect()
                 }
                 #[cfg(feature = "mysql")]
                 Pool::MySql(p) => {
@@ -151,7 +155,7 @@ impl RemoteStore {
                         if let Some(u) = r.get::<Option<String>, _>("node_uid") {
                             uids.push((id, u));
                         }
-                        g.add_node(node_from_row(r, id));
+                        g.add_node(node_from_mysql_row(r, id));
                     }
                     let lrows =
                         sqlx::query("SELECT origin_id, dest_id FROM links ORDER BY link_id")
@@ -167,12 +171,12 @@ impl RemoteStore {
                         .fetch_all(p)
                         .await
                         .map_err(sqlx_err)?;
-                    meta = mrows
+                    mrows
                         .into_iter()
                         .map(|r| (r.get("key"), r.get("value")))
-                        .collect();
+                        .collect()
                 }
-            }
+            };
             let _ = is_pg;
             self.inner.replace_all(&g, &uids, &meta)?;
             Ok(())
@@ -298,7 +302,7 @@ fn sqlx_err(e: sqlx::Error) -> StoreError {
 }
 
 #[cfg(feature = "postgres")]
-fn node_from_row(r: sqlx::postgres::PgRow, id: i64) -> Node {
+fn node_from_pg_row(r: sqlx::postgres::PgRow, id: i64) -> Node {
     use sqlx::Row;
     Node {
         id,
@@ -311,8 +315,8 @@ fn node_from_row(r: sqlx::postgres::PgRow, id: i64) -> Node {
     }
 }
 
-#[cfg(all(feature = "mysql", not(feature = "postgres")))]
-fn node_from_row(r: sqlx::mysql::MySqlRow, id: i64) -> Node {
+#[cfg(feature = "mysql")]
+fn node_from_mysql_row(r: sqlx::mysql::MySqlRow, id: i64) -> Node {
     use sqlx::Row;
     Node {
         id,
@@ -428,6 +432,38 @@ pub fn ensure_remote_schema(url: &str) -> Result<(), StoreError> {
             return Ok(());
         }
         #[allow(unreachable_code)]
-        Err(StoreError::UnsupportedBackend(url.to_string()))
+        Err(StoreError::UnsupportedBackend(redact_url(url)))
     })
+}
+
+/// Masque les identifiants (`user:pass@`) d'une URL de connexion dans les
+/// messages d'erreur : les mots de passe ne doivent pas fuiter dans les logs
+/// ou le terminal. Garde le schéma et l'hôte, supprime tout jusqu'au dernier
+/// `@` (un `@` présent dans le mot de passe est ainsi couvert).
+fn redact_url(url: &str) -> String {
+    if let Some(scheme_end) = url.find("://") {
+        let (scheme, rest) = url.split_at(scheme_end + 3);
+        if let Some(at) = rest.rfind('@') {
+            return format!("{scheme}{}", &rest[at + 1..]);
+        }
+    }
+    url.to_string()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn redact_url_masque_les_identifiants() {
+        assert_eq!(
+            redact_url("postgres://user:secret@db.example.com:5432/grit"),
+            "postgres://db.example.com:5432/grit"
+        );
+        assert_eq!(redact_url("mysql://u:p@ss@h/grit"), "mysql://h/grit");
+        assert_eq!(redact_url("postgres://h/grit"), "postgres://h/grit");
+        assert_eq!(redact_url("tasks.json"), "tasks.json");
+        assert_eq!(redact_url(""), "");
+    }
 }
