@@ -415,6 +415,42 @@ fn handle_key(tui: &mut Tui, key: KeyEvent) -> bool {
                         .max(1);
                     sel = sel.min(n - 1);
                 }
+                KeyCode::Char('a') => {
+                    // Toggle whole-database view vs current root's sub-DAG.
+                    tui.graph_show_all = !tui.graph_show_all;
+                    tui.refresh_graph();
+                    let n = tui
+                        .graph_layout
+                        .as_ref()
+                        .map(|l| l.boxes.len())
+                        .unwrap_or(1)
+                        .max(1);
+                    sel = sel.min(n - 1);
+                    sx = 0;
+                    sy = 0;
+                    if tui.graph_show_all {
+                        tui.info(t!("tui-graph-show-all-on"));
+                    } else {
+                        tui.info(t!("tui-graph-show-all-off", "root" => tui.graph_root));
+                    }
+                }
+                KeyCode::Char('i') => {
+                    // Toggle ID-only labels vs full names.
+                    tui.graph_ids_only = !tui.graph_ids_only;
+                    tui.refresh_graph();
+                    let n = tui
+                        .graph_layout
+                        .as_ref()
+                        .map(|l| l.boxes.len())
+                        .unwrap_or(1)
+                        .max(1);
+                    sel = sel.min(n - 1);
+                    if tui.graph_ids_only {
+                        tui.info(t!("tui-graph-ids-only-on"));
+                    } else {
+                        tui.info(t!("tui-graph-ids-only-off"));
+                    }
+                }
                 KeyCode::Char(' ') | KeyCode::Char('x') => {
                     let id = tui
                         .graph_layout
@@ -1515,6 +1551,45 @@ mod tests {
         let content = terminal.backend().to_string();
         assert!(content.contains("2020-11-10"), "{content}");
         assert!(content.contains("Get groceries"), "{content}");
+    }
+
+    #[test]
+    fn graph_view_toggle_all_and_ids() {
+        let mut tui = tui_with_data();
+        tui.selected = 0;
+        handle_key(&mut tui, key('w'));
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        // Default: sub-DAG of the selected root, full labels
+        assert!(!tui.graph_show_all);
+        assert!(!tui.graph_ids_only);
+        let n_sub = tui.graph_layout.as_ref().unwrap().boxes.len();
+
+        // Press 'a': toggle whole-database view
+        handle_key(&mut tui, key('a'));
+        assert!(tui.graph_show_all);
+        assert!(matches!(tui.mode, Mode::Graph { .. }));
+        let n_all = tui.graph_layout.as_ref().unwrap().boxes.len();
+        // Whole-DB view has at least as many boxes as the sub-DAG
+        assert!(n_all >= n_sub, "all={n_all} sub={n_sub}");
+
+        // Press 'i': toggle ID-only labels
+        handle_key(&mut tui, key('i'));
+        assert!(tui.graph_ids_only);
+        // Layout is rebuilt; boxes still present
+        assert!(!tui.graph_layout.as_ref().unwrap().boxes.is_empty());
+
+        // Press 'a' again: back to sub-DAG
+        handle_key(&mut tui, key('a'));
+        assert!(!tui.graph_show_all);
+        assert!(tui.graph_ids_only); // ids_only is independent
+
+        // Press 'i' again: back to full labels
+        handle_key(&mut tui, key('i'));
+        assert!(!tui.graph_ids_only);
+
+        // Esc returns to normal mode
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(tui.mode, Mode::Normal));
     }
 
     #[test]
