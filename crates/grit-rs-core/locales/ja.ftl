@@ -120,10 +120,27 @@ holiday-us-labor = レイバーデー
 holiday-us-columbus = コロンブスデー
 holiday-us-veterans = 退役軍人の日
 holiday-us-thanksgiving = 感謝祭
+# Japon (国民の祝日)
+holiday-jp-coming-of-age = 成人の日
+holiday-jp-national-foundation = 建国記念の日
+holiday-jp-emperors-birthday = 天皇誕生日
+holiday-jp-vernal-equinox = 春分の日
+holiday-jp-showa = 昭和の日
+holiday-jp-constitution = 憲法記念日
+holiday-jp-greenery = みどりの日
+holiday-jp-childrens = こどもの日
+holiday-jp-marine = 海の日
+holiday-jp-mountain = 山の日
+holiday-jp-respect-aged = 敬老の日
+holiday-jp-autumnal-equinox = 秋分の日
+holiday-jp-sports = スポーツの日
+holiday-jp-culture = 文化の日
+holiday-jp-labor-thanksgiving = 勤労感謝の日
 # Pays du réglage « fêtes » (indépendant de la langue de l'interface)
 country-france = フランス
 country-uk = イギリス
 country-us = アメリカ合衆国
+country-japan = 日本
 tui-agenda-title =  アジェンダ — { $date } から { $count }日間 
 tui-agenda-today = 今日
 tui-agenda-tomorrow = 明日
