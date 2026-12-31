@@ -13,6 +13,7 @@ pub mod date;
 pub mod flatfile;
 pub mod graphviz;
 pub mod gtui;
+pub mod holidays;
 pub mod i18n;
 pub mod ical;
 pub mod model;

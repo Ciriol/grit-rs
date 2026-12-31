@@ -2,6 +2,41 @@
 
 use super::*;
 use grit_rs_core::date::{self, Date};
+use grit_rs_core::holidays::{self, Holiday};
+
+/// Map date → fête légale pour les années données ; vide quand `show_holidays`
+/// est désactivé. Une grille calendrier chevauche au plus deux années.
+/// Le pays vient du réglage `holiday_country` (indépendant de la langue).
+fn holidays_map(tui: &Tui, years: &[i32]) -> HashMap<Date, Holiday> {
+    let mut map = HashMap::new();
+    if !tui.show_holidays {
+        return map;
+    }
+    for &y in years {
+        for (d, h) in holidays::holidays_of_year(tui.holiday_country, y) {
+            map.insert(d, h);
+        }
+    }
+    map
+}
+
+/// Suffixe de titre « · <icône> <nom> » quand le curseur calendrier tombe sur
+/// une fête du pays choisi (nom localisé via la clé i18n de la fête).
+/// L'espace initiale est portée par le suffixe : Fluent rogne les espaces
+/// finales des valeurs, on ne peut pas compter sur celle de la clé de titre.
+fn holiday_title_suffix(tui: &Tui) -> String {
+    if !tui.show_holidays {
+        return String::new();
+    }
+    match holidays::holiday_on(tui.holiday_country, tui.cal_cursor) {
+        Some(h) => format!(
+            " · {} {}",
+            theme::holiday_icon(h),
+            grit_rs_core::i18n::t(h.name_key())
+        ),
+        None => String::new(),
+    }
+}
 
 pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let cursor = tui.cal_cursor;
@@ -20,11 +55,16 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let (spanning_map, due_set) = tui.cal_month_intervals();
     let anchor = Tui::month_anchor(cursor, week_monday);
     let today_d = date::parse_date(&today()).expect("today() is a valid date");
-    let title = t!(
+    let mut title = t!(
         "tui-calendar-title",
         "month" => grit_rs_core::i18n::t(&format!("month-{}", cursor.month() as u8)),
         "year" => cursor.year()
     );
+    let suffix = holiday_title_suffix(tui);
+    if !suffix.is_empty() {
+        title.push_str(&suffix);
+        title.push(' ');
+    }
     let block = pane_block(
         theme::ICON_CALENDAR,
         theme::CYAN(),
@@ -81,6 +121,9 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     };
     let row_constraints: Vec<Constraint> = (0..weeks).map(|_| Constraint::Length(cell_h)).collect();
     let rows = Layout::vertical(row_constraints).split(grid);
+    // Fêtes légales couvrant la grille (jusqu'à deux années chevauchées).
+    let grid_end = anchor + Duration::days((weeks * 7) as i64 - 1);
+    let hmap = holidays_map(tui, &[anchor.year(), grid_end.year()]);
     for week in 0..weeks {
         let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(rows[week]);
         for dow in 0..7usize {
@@ -134,6 +177,7 @@ pub(crate) fn draw_calendar_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     fill,
                     spanning,
                     is_due,
+                    holiday: hmap.get(&d).copied(),
                 };
                 draw_day_cell(frame, cell, d, &style);
             } else if !in_month && cell.height >= 2 {
@@ -177,11 +221,15 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
     let (spanning_map, due_set) = tui.cal_week_intervals();
     let week_start = Tui::week_anchor(cursor, week_monday);
     let today_d = date::parse_date(&today()).expect("today() is a valid date");
-    let title = format!(
+    let mut title = format!(
         "{} → {}",
         date::format_date(&week_start),
         date::format_date(&(week_start + Duration::days(6)))
     );
+    let suffix = holiday_title_suffix(tui);
+    if !suffix.is_empty() {
+        title.push_str(&suffix);
+    }
     let block = pane_block(
         theme::ICON_CALENDAR,
         theme::CYAN(),
@@ -222,6 +270,9 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         height: inner.height.saturating_sub(1),
     };
     let cols = Layout::horizontal([Constraint::Ratio(1, 7); 7]).split(grid);
+    // Fêtes légales de la semaine (jusqu'à deux années chevauchées).
+    let week_end = week_start + Duration::days(6);
+    let hmap = holidays_map(tui, &[week_start.year(), week_end.year()]);
     for dow in 0..7usize {
         let d = week_start + Duration::days(dow as i64);
         let cell = cols[dow];
@@ -256,8 +307,31 @@ pub(crate) fn draw_week_strip(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         } else {
             Style::default()
         };
-        let num = format!("{:>width$}", d.day(), width = cell.width as usize);
-        let mut lines = vec![Line::from(Span::styled(num, num_st))];
+        // Ligne 0 : icône de fête en haut à gauche si la place le permet,
+        // sinon repli sur un numéro teinté (hors pilules aujourd'hui/curseur).
+        let holiday = hmap.get(&d).copied();
+        let num = format!("{}", d.day());
+        let num_w = num.chars().count();
+        let w = cell.width as usize;
+        let first_line = match holiday {
+            Some(h) if w >= num_w + 2 => Line::from(vec![
+                Span::styled(
+                    theme::holiday_icon(h),
+                    Style::default().fg(theme::holiday_color(h)),
+                ),
+                Span::raw(" ".repeat(w - num_w - 1)),
+                Span::styled(num, num_st),
+            ]),
+            Some(h) if d != today_d && d != cursor => Line::from(vec![
+                Span::raw(" ".repeat(w.saturating_sub(num_w))),
+                Span::styled(num, num_st.fg(theme::holiday_color(h))),
+            ]),
+            _ => Line::from(vec![
+                Span::raw(" ".repeat(w.saturating_sub(num_w))),
+                Span::styled(num, num_st),
+            ]),
+        };
+        let mut lines = vec![first_line];
         let markers = day_markers(open, spanning, is_due, cell.width as usize, false);
         if !markers.is_empty() {
             lines.push(Line::from(markers));
@@ -285,6 +359,10 @@ pub(crate) struct DayCellStyle {
     pub(crate) spanning: usize,
     /// Jour d'échéance d'au moins une tâche d'intervalle (marqueur ◆, issue #62).
     pub(crate) is_due: bool,
+    /// Fête légale ce jour (icône Nerd Font en haut à gauche de la ligne 0 ;
+    /// repli : numéro teinté de la couleur de la fête si la cellule est trop
+    /// étroite pour icône + numéro).
+    pub(crate) holiday: Option<Holiday>,
 }
 
 /// Dessine un jour du mois courant SANS bordure (issue #61, variante C1) :
@@ -303,6 +381,7 @@ pub(crate) fn draw_day_cell(frame: &mut Frame, cell: Rect, d: Date, style: &DayC
         fill,
         spanning,
         is_due,
+        holiday,
     } = *style;
     // Remplissage couleur racines (prioritaire) : split diagonal sur tout le
     // fond de la cellule (plus de bordure à colorer).
@@ -336,13 +415,39 @@ pub(crate) fn draw_day_cell(frame: &mut Frame, cell: Rect, d: Date, style: &DayC
             .bg(theme::SURFACE1())
             .add_modifier(Modifier::BOLD);
     }
-    // Numéro aligné à droite.
+    // Ligne 0 : icône de fête en haut à gauche si la cellule est assez large
+    // (icône + au moins 1 espace + numéro), numéro toujours aligné à droite ;
+    // repli étroit : numéro teinté de la couleur de la fête quand le fond
+    // reste lisible (pas de remplissage coloré ni de pilule aujourd'hui /
+    // curseur, qui priment).
     let num = format!("{}", d.day());
-    let pad = (cell.width as usize).saturating_sub(num.chars().count());
-    let mut lines = vec![Line::from(vec![
-        Span::raw(" ".repeat(pad)),
-        Span::styled(num, num_st),
-    ])];
+    let num_w = num.chars().count();
+    let w = cell.width as usize;
+    let first_line = match holiday {
+        Some(h) if w >= num_w + 2 => {
+            // Sur remplissage coloré, l'icône repasse en BASE comme le numéro
+            // (lisibilité) ; sinon elle porte la couleur de la fête.
+            let icon_st = if fill.is_some() {
+                Style::default().fg(theme::BASE())
+            } else {
+                Style::default().fg(theme::holiday_color(h))
+            };
+            Line::from(vec![
+                Span::styled(theme::holiday_icon(h), icon_st),
+                Span::raw(" ".repeat(w - num_w - 1)),
+                Span::styled(num, num_st),
+            ])
+        }
+        Some(h) if fill.is_none() && !is_today && !is_cursor => Line::from(vec![
+            Span::raw(" ".repeat(w.saturating_sub(num_w))),
+            Span::styled(num, num_st.fg(theme::holiday_color(h))),
+        ]),
+        _ => Line::from(vec![
+            Span::raw(" ".repeat(w.saturating_sub(num_w))),
+            Span::styled(num, num_st),
+        ]),
+    };
+    let mut lines = vec![first_line];
     // Marqueurs du jour : ● tâches directes ouvertes, ○ tâches d'intervalle
     // en cours, ◆ jour d'échéance (issue #62).
     if cell.height >= 2 && (open > 0 || spanning > 0 || is_due) {

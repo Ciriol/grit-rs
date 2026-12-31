@@ -837,7 +837,6 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 mod tests {
     use super::*;
     use grit_rs_core::app::App;
-    use grit_rs_core::plugin::PluginError;
     use ratatui::backend::TestBackend;
     use ratatui::layout::Rect;
     use state::InputAction;
@@ -1105,7 +1104,7 @@ mod tests {
 
     #[test]
     fn armed_link_unlink_move_target_calendar_date() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         let mut tui = tui_with_data(); // view = 2020-11-10
         tui.app.add_child("later", "2020-11-12").unwrap();
         let milk = tui
@@ -1194,7 +1193,7 @@ mod tests {
 
     #[test]
     fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         tui.app.add_child("later", "2020-11-12").unwrap();
@@ -1635,7 +1634,7 @@ mod tests {
 
     #[test]
     fn add_task_on_future_mock_date_after_click() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         // click on a future date cell -> view becomes a mock date (id 0)
@@ -1680,7 +1679,7 @@ mod tests {
 
     #[test]
     fn dashboard_calendar_focus_navigation() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         let mut tui = tui_with_data(); // view = 2020-11-10
         // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
         let stats = tui.cal_month_stats();
@@ -1715,7 +1714,7 @@ mod tests {
 
     #[test]
     fn dashboard_agenda_focus_and_mouse_click() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         check_named(&tui, "Take out the trash");
@@ -1746,7 +1745,7 @@ mod tests {
 
     #[test]
     fn undated_roots_stable_across_clicks_on_same_date() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         // view = 2020-11-10 (a date node). Two undated roots sharing a
         // cross-linked child: each root's connected component then contains
@@ -1801,7 +1800,7 @@ mod tests {
 
     #[test]
     fn theme_cycle_key_persists_and_recolors() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         grit_rs_core::i18n::init(Some("en"));
         let _ = date::parse_date("2020-11-10");
         let mut tui = tui_with_data();
@@ -1941,7 +1940,7 @@ mod tests {
 
     #[test]
     fn calendar_day_cell_split_diagonal_on_cross_link() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         grit_rs_core::i18n::init(Some("fr"));
         let app = App::open_in_memory().unwrap();
         let (a, _) = app.add_child("task a", "2020-11-10").unwrap();
@@ -2039,7 +2038,7 @@ mod tests {
         handle_key(&mut tui, key('S'));
         assert!(matches!(tui.mode, Mode::Settings { sel: 0 }));
         let rows = tui.settings_rows();
-        assert_eq!(rows.len(), 10);
+        assert_eq!(rows.len(), 12);
         // the overlay renders with its title and rows
         let backend = TestBackend::new(100, 30);
         let mut terminal = Terminal::new(backend).unwrap();
@@ -2062,7 +2061,9 @@ mod tests {
         assert_eq!(grit_rs_core::i18n::current_locale(), "fr");
         assert_eq!(tui.app.meta_get("lang").unwrap().as_deref(), Some("fr"));
         grit_rs_core::i18n::init(Some("en"));
-        // toggles persist: week start (row 6), hide completed (7), sort (8), pane (9)
+        // toggles persist: week start (row 6), hide completed (7), sort (8), pane (9),
+        // holidays (10, actif par défaut → le toggle le désactive), pays des fêtes
+        // (11, cycle France → UK → US, un Enter = UK)
         // rows: 0 theme, 1 lang, 2 db, 3 backend, 4 readonly, 5 backup, 6 week_start, ...
         let mut cur = 1usize; // sel is on the lang row after the previous step
         for (row, key_meta, expect) in [
@@ -2070,6 +2071,8 @@ mod tests {
             (7, "hide_completed", "1"),
             (8, "sort_mode", "id"),
             (9, "show_stat", "1"),
+            (10, "show_holidays", "0"),
+            (11, "holiday_country", "uk"),
         ] {
             for _ in cur..row {
                 handle_key(&mut tui, key('j'));
@@ -2086,6 +2089,12 @@ mod tests {
         assert!(tui.hide_completed);
         assert_eq!(tui.sort_mode, grit_rs_core::text::SortMode::Id);
         assert!(tui.show_stat);
+        assert!(!tui.show_holidays);
+        assert_eq!(
+            tui.holiday_country,
+            grit_rs_core::holidays::Country::Uk,
+            "cycle pays FR → UK"
+        );
         // Esc closes the overlay
         handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(matches!(tui.mode, Mode::Normal));
@@ -2095,6 +2104,182 @@ mod tests {
         assert!(tui2.hide_completed);
         assert_eq!(tui2.sort_mode, grit_rs_core::text::SortMode::Id);
         assert!(tui2.show_stat);
+        assert!(!tui2.show_holidays);
+        assert_eq!(tui2.holiday_country, grit_rs_core::holidays::Country::Uk);
+    }
+
+    #[test]
+    fn calendar_holiday_icon_and_title_on_christmas() {
+        use grit_rs_core::date;
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let app = App::open_in_memory().unwrap();
+        app.add_child("tâche", "2026-12-15").unwrap(); // matérialise la date
+        let mut tui = Tui::new(app, "2026-12-15".to_string());
+        // curseur sur Noël : le titre du panneau doit nommer la fête
+        tui.cal_cursor = date::parse_date("2026-12-25").unwrap();
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        // icône sapin (fa-tree U+F1BB) dans la cellule du 25
+        assert!(
+            content.contains('\u{f1bb}'),
+            "icône Noël absente: {content}"
+        );
+        // nom localisé de la fête dans le titre du calendrier
+        assert!(content.contains("Noël"), "nom de fête absent: {content}");
+    }
+
+    #[test]
+    fn calendar_holiday_movable_easter_monday_2026() {
+        use grit_rs_core::date;
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let app = App::open_in_memory().unwrap();
+        app.add_child("tâche", "2026-04-15").unwrap();
+        let mut tui = Tui::new(app, "2026-04-15".to_string());
+        // curseur hors fête : pas de suffixe de titre
+        tui.cal_cursor = date::parse_date("2026-04-15").unwrap();
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        // lundi de Pâques 2026 = 6 avril (computus) : icône œuf (fa-egg U+EF80),
+        // une seule occurrence — le dimanche de Pâques 5 avril n'est pas férié.
+        assert_eq!(content.matches('\u{ef80}').count(), 1, "{content}");
+        assert!(!content.contains("Pâques"), "suffixe de titre inattendu");
+    }
+
+    #[test]
+    fn calendar_holiday_toggle_off_and_cell_fallback() {
+        use grit_rs_core::date;
+        use grit_rs_core::holidays::Holiday;
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let app = App::open_in_memory().unwrap();
+        app.add_child("tâche", "2026-12-15").unwrap();
+        let mut tui = Tui::new(app, "2026-12-15".to_string());
+        tui.show_holidays = false;
+        tui.cal_cursor = date::parse_date("2026-12-25").unwrap();
+        let backend = TestBackend::new(110, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(!content.contains('\u{f1bb}'), "icône malgré toggle off");
+        assert!(
+            !content.contains("Noël"),
+            "nom malgré toggle off: {content}"
+        );
+
+        // Repli étroit : cellule de 3 colonnes pour le jour « 25 » (2 cols) —
+        // 3 < 2 + 2, pas de place pour l'icône → numéro teinté couleur fête.
+        let backend = TestBackend::new(8, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let style = render::calendar::DayCellStyle {
+                    open: 0,
+                    total: 0,
+                    num_st: ratatui::style::Style::default(),
+                    is_cursor: false,
+                    is_today: false,
+                    fill: None,
+                    spanning: 0,
+                    is_due: false,
+                    holiday: Some(Holiday::Christmas),
+                };
+                render::calendar::draw_day_cell(
+                    f,
+                    Rect::new(0, 0, 3, 3),
+                    date::ymd_i32(2026, 12, 25).unwrap(),
+                    &style,
+                );
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        assert_eq!(buf[(2, 0)].symbol(), "5");
+        assert_eq!(buf[(2, 0)].fg, theme::holiday_color(Holiday::Christmas));
+        let all: String = (0..4)
+            .flat_map(|y| (0..8).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol())
+            .collect();
+        assert!(
+            !all.contains('\u{f1bb}'),
+            "icône inattendue en cellule étroite"
+        );
+
+        // Cellule large (10 cols) : icône en x=0 colorée, numéro à droite.
+        let backend = TestBackend::new(10, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let style = render::calendar::DayCellStyle {
+                    open: 0,
+                    total: 0,
+                    num_st: ratatui::style::Style::default(),
+                    is_cursor: false,
+                    is_today: false,
+                    fill: None,
+                    spanning: 0,
+                    is_due: false,
+                    holiday: Some(Holiday::Christmas),
+                };
+                render::calendar::draw_day_cell(
+                    f,
+                    Rect::new(0, 0, 10, 3),
+                    date::ymd_i32(2026, 12, 25).unwrap(),
+                    &style,
+                );
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        assert_eq!(buf[(0, 0)].symbol(), "\u{f1bb}");
+        assert_eq!(buf[(0, 0)].fg, theme::holiday_color(Holiday::Christmas));
+        assert_eq!(buf[(9, 0)].symbol(), "5"); // numéro toujours aligné à droite
+    }
+
+    #[test]
+    fn calendar_holiday_country_switch_changes_the_set() {
+        use grit_rs_core::date;
+        use grit_rs_core::holidays::Country;
+        grit_rs_core::i18n::init(Some("fr"));
+        theme::init(None, None);
+        let app = App::open_in_memory().unwrap();
+        app.add_child("tâche", "2026-07-10").unwrap();
+        let mut tui = Tui::new(app, "2026-07-10".to_string());
+        // 160 cols : le titre avec le nom complet de la fête doit tenir.
+        let backend = TestBackend::new(160, 32);
+        let mut terminal = Terminal::new(backend).unwrap();
+
+        // Défaut France : drapeau FR (U+F024) sur le 14 juillet, pas de drapeau US.
+        tui.cal_cursor = date::parse_date("2026-07-14").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{f024}'), "drapeau FR absent: {content}");
+        assert!(!content.contains('\u{ef20}'), "drapeau US inattendu");
+        assert!(content.contains("Fête nationale"), "titre FR: {content}");
+
+        // Bascule US : le 4 juillet porte le drapeau US (U+EF20), le 14 juillet
+        // n'est plus marqué, et le titre nomme la fête US.
+        tui.holiday_country = Country::Us;
+        tui.cal_cursor = date::parse_date("2026-07-04").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{ef20}'), "drapeau US absent: {content}");
+        assert!(!content.contains('\u{f024}'), "drapeau FR encore présent");
+        assert!(
+            content.contains("Indépendance"),
+            "titre US attendu: {content}"
+        );
+
+        // Retour France : le drapeau FR réapparaît.
+        tui.holiday_country = Country::France;
+        tui.cal_cursor = date::parse_date("2026-07-14").unwrap();
+        terminal.draw(|f| render::draw(&mut tui, f)).unwrap();
+        let content = terminal.backend().to_string();
+        assert!(content.contains('\u{f024}'), "drapeau FR absent au retour");
+        assert!(!content.contains('\u{ef20}'), "drapeau US encore présent");
     }
 
     #[test]
@@ -2502,6 +2687,7 @@ mod tests {
                     fill: None,
                     spanning: 0,
                     is_due: false,
+                    holiday: None,
                 };
                 render::calendar::draw_day_cell(
                     f,
@@ -2541,6 +2727,7 @@ mod tests {
                     fill: None,
                     spanning: 0,
                     is_due: false,
+                    holiday: None,
                 };
                 render::calendar::draw_day_cell(
                     f,
@@ -2757,6 +2944,7 @@ mod tests {
                     fill: None,
                     spanning: 2,
                     is_due: true,
+                    holiday: None,
                 };
                 render::calendar::draw_day_cell(
                     f,

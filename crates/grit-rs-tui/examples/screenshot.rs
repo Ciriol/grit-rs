@@ -47,10 +47,10 @@ fn main() -> anyhow::Result<()> {
     let _ = std::fs::remove_file(&db);
     let app = App::open(&db)?;
     let today = today();
-    let yesterday =
-        date::format_date(&(date::parse_date(&today).unwrap() - Duration::days(1))).to_string();
-    let tomorrow =
-        date::format_date(&(date::parse_date(&today).unwrap() + Duration::days(1))).to_string();
+    // today() produit toujours une date ISO valide : parse_date ne peut pas échouer.
+    let today_d = date::parse_date(&today).expect("today() est une date ISO valide");
+    let yesterday = date::format_date(&(today_d - Duration::days(1))).to_string();
+    let tomorrow = date::format_date(&(today_d + Duration::days(1))).to_string();
     let (trash, _) = app.add_child("Take out the trash", &today)?;
     app.check(&trash.to_string())?;
     app.add_child("Do the laundry", &today)?;

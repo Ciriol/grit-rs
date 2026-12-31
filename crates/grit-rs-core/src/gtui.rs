@@ -374,7 +374,7 @@ mod tests {
     fn gtui_long_label_wraps_and_fits() {
         let mut g = Graph::new();
         let long = "acheter du pain de mie et du fromage pour la semaine prochaine".to_string()
-            + &" et plein d'autres choses encore à rajouter dans cette tâche très longue";
+            + " et plein d'autres choses encore à rajouter dans cette tâche très longue";
         g.add_node(Node::new(1, long));
         g.add_node(Node::new(2, "child"));
         g.link(1, 2).unwrap();

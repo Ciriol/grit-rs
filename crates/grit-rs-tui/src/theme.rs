@@ -327,6 +327,80 @@ pub const ICON_SETTINGS: &str = "\u{f013}"; // fa-cog
 /// Confirmation.
 pub const ICON_CONFIRM: &str = "\u{f071}"; // fa-exclamation-triangle
 
+// --- Fêtes légales françaises : icône Nerd Font + couleur d'accent ---
+// Codepoints BMP vérifiés dans InputMono Nerd Font (recherche par nom de
+// glyphe) : fa-champagne_glasses, fa-egg, fa-briefcase, fa-medal, fa-church,
+// fa-fire, fa-flag, fa-star, fa-hands_praying, fa-dove, fa-tree.
+// Les dates viennent de grit_rs_core::holidays ; ici, présentation seule.
+
+/// Icône Nerd Font d'une fête légale (cellule calendrier, haut à gauche).
+pub fn holiday_icon(h: grit_rs_core::holidays::Holiday) -> &'static str {
+    use grit_rs_core::holidays::Holiday;
+    match h {
+        Holiday::NewYear => "\u{ef49}",         // fa-champagne_glasses
+        Holiday::EasterMonday => "\u{ef80}",    // fa-egg
+        Holiday::LabourDay => "\u{f0b1}",       // fa-briefcase
+        Holiday::Victory1945 => "\u{ee6b}",     // fa-medal
+        Holiday::Ascension => "\u{ede7}",       // fa-church
+        Holiday::PentecostMonday => "\u{f06d}", // fa-fire (langues de feu)
+        Holiday::NationalDay => "\u{f024}",     // fa-flag
+        Holiday::Assumption => "\u{f005}",      // fa-star (étoile mariale)
+        Holiday::AllSaints => "\u{eedb}",       // fa-hands_praying
+        Holiday::Armistice => "\u{ed99}",       // fa-dove (paix)
+        Holiday::Christmas => "\u{f1bb}",       // fa-tree (sapin)
+        // --- Royaume-Uni ---
+        Holiday::GoodFriday => "\u{eec3}",   // fa-cross
+        Holiday::UkEarlyMay => "\u{f06c}",   // fa-leaf
+        Holiday::UkSpringBank => "\u{ee82}", // fa-spa (floraison)
+        Holiday::UkSummerBank => "\u{f185}", // fa-sun_o
+        Holiday::BoxingDay => "\u{f06b}",    // fa-gift
+        // --- États-Unis ---
+        Holiday::UsMlk => "\u{ed99}",          // fa-dove (paix)
+        Holiday::UsPresidents => "\u{eed0}",   // fa-landmark
+        Holiday::UsMemorial => "\u{f004}",     // fa-heart (souvenir)
+        Holiday::UsJuneteenth => "\u{eefd}",   // fa-hand_fist (liberté)
+        Holiday::UsIndependence => "\u{ef20}", // fa-flag_usa
+        Holiday::UsLabor => "\u{eeff}",        // fa-hammer
+        Holiday::UsColumbus => "\u{f21a}",     // fa-ship
+        Holiday::UsVeterans => "\u{f132}",     // fa-shield
+        Holiday::UsThanksgiving => "\u{eef9}", // fa-drumstick_bite (dinde)
+    }
+}
+
+/// Couleur daccent d'une fête légale (icône, ou numéro en repli étroit).
+/// MAUVE est réservé à Toussaint (violet du recueillement) : la pilule
+/// « aujourd'hui » est un fond, pas un avant-plan, pas de conflit visuel.
+pub fn holiday_color(h: grit_rs_core::holidays::Holiday) -> Color {
+    use grit_rs_core::holidays::Holiday;
+    match h {
+        Holiday::NewYear => YELLOW(),
+        Holiday::EasterMonday => GREEN(),
+        Holiday::LabourDay => RED(),
+        Holiday::Victory1945 => BLUE(),
+        Holiday::Ascension => CYAN(),
+        Holiday::PentecostMonday => YELLOW(),
+        Holiday::NationalDay => RED(),
+        Holiday::Assumption => BLUE(),
+        Holiday::AllSaints => MAUVE(),
+        Holiday::Armistice => CYAN(),
+        Holiday::Christmas => GREEN(),
+        Holiday::GoodFriday => MAUVE(),
+        Holiday::UkEarlyMay => GREEN(),
+        Holiday::UkSpringBank => CYAN(),
+        Holiday::UkSummerBank => YELLOW(),
+        Holiday::BoxingDay => RED(),
+        Holiday::UsMlk => CYAN(),
+        Holiday::UsPresidents => BLUE(),
+        Holiday::UsMemorial => RED(),
+        Holiday::UsJuneteenth => MAUVE(),
+        Holiday::UsIndependence => RED(),
+        Holiday::UsLabor => YELLOW(),
+        Holiday::UsColumbus => CYAN(),
+        Holiday::UsVeterans => GREEN(),
+        Holiday::UsThanksgiving => YELLOW(),
+    }
+}
+
 /// Style atténué (gris) pour hints, guides, ids, jours hors mois.
 pub fn dim() -> Style {
     Style::default().fg(OVERLAY())

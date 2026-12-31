@@ -97,6 +97,39 @@ tui-stat-title =  stat
 tui-parents = parents: { $list }
 tui-children = children: { $list }
 tui-calendar-title =  calendar — { $month } { $year } 
+# Jours fériés légaux français (core::holidays) — noms affichés dans le titre
+# du calendrier quand le curseur tombe sur une fête.
+holiday-newyear = New Year's Day
+holiday-easter-monday = Easter Monday
+holiday-labour-day = Labour Day
+holiday-victory-1945 = Victory 1945
+holiday-ascension = Ascension Day
+holiday-pentecost-monday = Whit Monday
+holiday-national-day = National Day
+holiday-assumption = Assumption
+holiday-all-saints = All Saints' Day
+holiday-armistice = Armistice Day
+holiday-christmas = Christmas
+# Royaume-Uni (bank holidays Angleterre & Pays de Galles)
+holiday-good-friday = Good Friday
+holiday-uk-early-may = Early May bank holiday
+holiday-uk-spring-bank = Spring bank holiday
+holiday-uk-summer-bank = Summer bank holiday
+holiday-boxing-day = Boxing Day
+# États-Unis (fêtes fédérales)
+holiday-us-mlk = Martin Luther King Day
+holiday-us-presidents = Presidents Day
+holiday-us-memorial = Memorial Day
+holiday-us-juneteenth = Juneteenth
+holiday-us-independence = Independence Day
+holiday-us-labor = Labor Day
+holiday-us-columbus = Columbus Day
+holiday-us-veterans = Veterans Day
+holiday-us-thanksgiving = Thanksgiving
+# Pays du réglage « fêtes » (indépendant de la langue de l'interface)
+country-france = France
+country-uk = United Kingdom
+country-us = United States
 tui-agenda-title =  agenda — { $count ->
     [one] 1 day
    *[other] { $count } days
@@ -283,6 +316,8 @@ tui-set-weekstart = Week starts
 tui-set-hide = Hide completed
 tui-set-sort = Sort
 tui-set-pane = Bottom pane
+tui-set-holidays = Public holidays
+tui-set-holiday-country = Holidays country
 tui-val-on = on
 tui-val-off = off
 tui-val-monday = Monday
