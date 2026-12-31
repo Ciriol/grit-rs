@@ -35,6 +35,7 @@ err-alias-empty = invalid alias (empty)
 err-alias-too-long = invalid alias (too long)
 err-date-name-empty = invalid date node name: empty string
 err-date-name = invalid date node name: { $date }
+err-date-name-conflict = “{ $date }” already exists as a task, not as a date root
 err-date-range = invalid date range: { $from }..{ $to }
 
 ## ----- CLI messages -----

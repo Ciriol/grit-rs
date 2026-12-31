@@ -35,6 +35,7 @@ err-alias-empty = エイリアスが無効です（空）
 err-alias-too-long = エイリアスが無効です（長すぎます）
 err-date-name-empty = 日付ノード名が無効です: 空の文字列
 err-date-name = 日付ノード名が無効です: { $date }
+err-date-name-conflict = 「{ $date }」は日付ルートではなくタスクとして既に存在します
 err-date-range = 日付範囲が無効です: { $from }..{ $to }
 
 ## ----- CLI messages -----

@@ -9,8 +9,8 @@ use crate::config::BackendConfig;
 use crate::date::{self, Duration};
 use crate::flatfile::FlatFileStore;
 use crate::model::{
-    Graph, LinkRole, Node, NodeId, TreeSpec, is_date_name, is_date_node, link_role_key,
-    validate_node_alias, validate_node_name,
+    Graph, GritGraphExt, LinkRole, Node, NodeId, TreeSpec, is_date_name, is_date_node,
+    link_role_key, validate_node_alias, validate_node_name,
 };
 use crate::store::{DateParentKinds, DateStat, NodeRow, OpenMode, Storage, Store, StoreError};
 use crate::t;

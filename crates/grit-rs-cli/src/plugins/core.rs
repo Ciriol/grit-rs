@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
 use grit_rs_core::app::App;
 use grit_rs_core::date::today_or_utc;
-use grit_rs_core::model::{LinkRole, NodeId};
+use grit_rs_core::model::{GritGraphExt, LinkRole, NodeId};
 use grit_rs_core::plugin::{CliPlugin, PluginError};
 use grit_rs_core::t;
 use grit_rs_core::text;

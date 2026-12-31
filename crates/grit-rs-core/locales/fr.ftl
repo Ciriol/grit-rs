@@ -35,6 +35,7 @@ err-alias-empty = alias invalide (vide)
 err-alias-too-long = alias invalide (trop long)
 err-date-name-empty = nom de nœud date invalide : chaîne vide
 err-date-name = nom de nœud date invalide : { $date }
+err-date-name-conflict = « { $date } » existe déjà comme tâche, pas comme racine de date
 err-date-range = plage de dates invalide : { $from }..{ $to }
 
 ## ----- messages CLI -----

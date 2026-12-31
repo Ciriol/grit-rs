@@ -304,25 +304,23 @@ fn sqlx_err(e: sqlx::Error) -> StoreError {
 #[cfg(feature = "postgres")]
 fn node_from_pg_row(r: sqlx::postgres::PgRow, id: i64) -> Node {
     use sqlx::Row;
-    Node {
-        id,
-        name: r.get("node_name"),
-        alias: r.get("node_alias"),
-        created: r.get("node_created"),
-        completed: r.get("node_completed"),
-    }
+    let name: String = r.get("node_name");
+    let mut node = Node::new(id, name);
+    node.alias = r.get("node_alias");
+    node.created = r.get("node_created");
+    node.completed = r.get("node_completed");
+    node
 }
 
 #[cfg(feature = "mysql")]
 fn node_from_mysql_row(r: sqlx::mysql::MySqlRow, id: i64) -> Node {
     use sqlx::Row;
-    Node {
-        id,
-        name: r.get("node_name"),
-        alias: r.get("node_alias"),
-        created: r.get("node_created"),
-        completed: r.get("node_completed"),
-    }
+    let name: String = r.get("node_name");
+    let mut node = Node::new(id, name);
+    node.alias = r.get("node_alias");
+    node.created = r.get("node_created");
+    node.completed = r.get("node_completed");
+    node
 }
 
 macro_rules! delegate {

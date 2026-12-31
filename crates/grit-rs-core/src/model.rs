@@ -7,6 +7,147 @@
 
 pub use mirt_core::model::*;
 
+/// grit task payload with an explicit date-root marker.
+///
+/// mirt-core 0.18's default payload infers date roots from the node name.
+/// That is too broad for grit: a task named `2026` or `2026-W03` must remain
+/// an ordinary task.  Flexible date roots created by grit are instead marked
+/// explicitly (and persisted through the schema-v2 `meta` table).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Node {
+    /// Unique node identifier (database primary key).
+    pub id: NodeId,
+    /// Display name.
+    pub name: String,
+    /// Optional short alias.
+    pub alias: Option<String>,
+    /// Creation time (Unix seconds).
+    pub created: i64,
+    /// Completion time (Unix seconds), `None` if not completed.
+    pub completed: Option<i64>,
+    /// Whether `DateRooted` must keep this node parentless.
+    ///
+    /// Skipped in flat JSON: strict days are inferred from their name and
+    /// flexible roots are restored from the persisted node-kind metadata.
+    #[serde(skip)]
+    pub date_root: bool,
+}
+
+impl Node {
+    /// Create an ordinary node; strict `YYYY-MM-DD` names remain date roots
+    /// for backward compatibility with existing graphs and flat files.
+    pub fn new(id: NodeId, name: impl Into<String>) -> Self {
+        let name = name.into();
+        let date_root = is_date_name(&name);
+        Self {
+            id,
+            name,
+            alias: None,
+            created: 0,
+            completed: None,
+            date_root,
+        }
+    }
+
+    /// Create an explicitly marked flexible date root.
+    pub fn new_date(id: NodeId, name: impl Into<String>) -> Self {
+        let mut node = Self::new(id, name);
+        node.date_root = true;
+        node
+    }
+
+    /// Whether this payload is an explicit grit date root.
+    pub fn is_date_root(&self) -> bool {
+        self.date_root
+    }
+
+    /// Set the explicit date-root marker (used when loading `meta`).
+    pub fn set_date_root(&mut self, value: bool) {
+        self.date_root = value;
+    }
+
+    /// Whether this node is completed.
+    pub fn is_completed(&self) -> bool {
+        self.completed.is_some()
+    }
+
+    /// Whether this node was completed on the given day (day starts at
+    /// `offset_hours`, as in mirt's standard payload).
+    pub fn is_completed_on_date(
+        &self,
+        date: &str,
+        offset_hours: i64,
+    ) -> Result<bool, crate::date::DateError> {
+        let Some(completed) = self.completed else {
+            return Ok(false);
+        };
+        let Some(day) = crate::date::parse_date(date) else {
+            return Ok(false);
+        };
+        let (start, end) = crate::date::day_bounds(&day, offset_hours)?;
+        Ok(completed >= start && completed < end)
+    }
+}
+
+impl std::fmt::Display for Node {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+impl mirt_core::model::NodeData for Node {
+    fn id(&self) -> NodeId {
+        self.id
+    }
+
+    fn set_id(&mut self, id: NodeId) {
+        self.id = id;
+    }
+
+    fn is_date_node(&self) -> bool {
+        self.date_root
+    }
+
+    fn label_hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        use std::hash::Hash;
+        self.name.hash(state);
+        self.alias.hash(state);
+    }
+}
+
+/// Explicit node kind persisted in the schema-v2 `meta` table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NodeKind {
+    /// A strict day or flexible `Stamp` root.
+    Date,
+    /// A reusable category between date roots and tasks.
+    Category,
+}
+
+impl NodeKind {
+    /// Stable metadata value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Date => "date",
+            Self::Category => "category",
+        }
+    }
+
+    /// Parse a stable metadata value.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "date" => Some(Self::Date),
+            "category" => Some(Self::Category),
+            _ => None,
+        }
+    }
+}
+
+/// `meta` key carrying a node's explicit kind.
+pub fn node_kind_key(id: NodeId) -> String {
+    format!("node_kind:{id}")
+}
+
 /// Strict `YYYY-MM-DD` calendar-date check used by grit's domain rules.
 ///
 /// mirt-core 0.18 widens its own `is_date_name` to years, ISO weeks,
@@ -45,14 +186,173 @@ pub fn is_date_name(name: &str) -> bool {
 /// can never become a child). Since mirt-core 0.5, that rule is opt-in via the
 /// [`mirt_core::DateRooted`] combinator, so we shadow the glob re-export with
 /// this concrete alias — like the local `validate_*` wrappers below.
-pub type Graph = mirt_core::Graph<mirt_core::DateRooted<mirt_core::Multitree>>;
+pub type Graph = mirt_core::Graph<mirt_core::DateRooted<mirt_core::Multitree>, Node>;
 
-/// Whether `id` is a grit date root: a strict day name **and** no parent.
-///
-/// This preserves the old `Node::is_date_node()` semantics explicitly now
-/// that mirt-core 0.18 moved adjacency out of the payload.
+/// Whether `id` is a grit date root: an explicit date payload **and** no parent.
 pub fn is_date_node(g: &Graph, id: NodeId) -> bool {
-    g.get(id).is_some_and(|n| is_date_name(&n.name)) && g.parents(id).is_empty()
+    g.get(id).is_some_and(Node::is_date_root) && g.parents(id).is_empty()
+}
+
+/// Task-specific graph operations that mirt implements only for its standard
+/// payload. grit's explicit-date payload provides the same semantics here.
+pub trait GritGraphExt {
+    /// Completion status of a node and its descendants.
+    fn status(&self, id: NodeId) -> Status;
+    /// Propagate completion upwards and return the changed payloads.
+    fn backprop(&mut self, start: NodeId) -> Vec<(NodeId, Option<i64>)>;
+    /// Sort every child list by natural name.
+    fn sort_children_by_name(&mut self);
+    /// Sort every child list with the requested mode.
+    fn sort_children(&mut self, mode: mirt_core::sort::SortMode);
+}
+
+impl GritGraphExt for Graph {
+    fn status(&self, id: NodeId) -> Status {
+        let Some(node) = self.get(id) else {
+            return Status::Inactive;
+        };
+        if node.is_completed() {
+            return Status::Completed;
+        }
+        if self
+            .descendant_ids(id)
+            .iter()
+            .any(|&child| self.get(child).is_some_and(Node::is_completed))
+        {
+            return Status::InProgress;
+        }
+        Status::Inactive
+    }
+
+    #[allow(deprecated)] // payload-only completion edit, as in mirt's backprop
+    fn backprop(&mut self, start: NodeId) -> Vec<(NodeId, Option<i64>)> {
+        use std::collections::{HashMap, HashSet, VecDeque};
+
+        if self.get(start).is_none() {
+            return Vec::new();
+        }
+        let mut ancestors: HashSet<NodeId> = HashSet::from([start]);
+        ancestors.extend(self.ancestor_ids(start));
+        let mut child_count: HashMap<NodeId, usize> = HashMap::new();
+        for &id in &ancestors {
+            if self.get(id).is_none() {
+                continue;
+            }
+            child_count.insert(
+                id,
+                self.children(id)
+                    .iter()
+                    .filter(|child| ancestors.contains(child))
+                    .count(),
+            );
+        }
+        let mut queue: VecDeque<NodeId> = child_count
+            .iter()
+            .filter(|(_, count)| **count == 0)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut order = Vec::new();
+        let mut done = HashSet::new();
+        while let Some(id) = queue.pop_front() {
+            if !done.insert(id) {
+                continue;
+            }
+            order.push(id);
+            for &parent in self.parents(id) {
+                if let Some(count) = child_count.get_mut(&parent) {
+                    *count = count.saturating_sub(1);
+                    if *count == 0 {
+                        queue.push_back(parent);
+                    }
+                }
+            }
+        }
+
+        let mut updates = Vec::new();
+        for id in order {
+            let Some(node) = self.get(id) else {
+                continue;
+            };
+            let completed = node.completed;
+            let children = self.children(id).to_vec();
+            if children.is_empty() {
+                continue;
+            }
+            let all_done = children
+                .iter()
+                .all(|child| self.get(*child).is_some_and(Node::is_completed));
+            if completed.is_some() != all_done {
+                let new_value = if all_done {
+                    children
+                        .first()
+                        .and_then(|child| self.get(*child))
+                        .and_then(|node| node.completed)
+                } else {
+                    None
+                };
+                updates.push((id, new_value));
+                if let Some(node) = self.get_mut(id) {
+                    node.completed = new_value;
+                }
+            }
+        }
+        updates
+    }
+
+    fn sort_children_by_name(&mut self) {
+        self.sort_children(mirt_core::sort::SortMode::Name);
+    }
+
+    fn sort_children(&mut self, mode: mirt_core::sort::SortMode) {
+        use mirt_core::sort::SortMode;
+        use std::collections::HashMap;
+
+        let names: HashMap<NodeId, String> = self
+            .nodes()
+            .iter()
+            .map(|(id, node)| (*id, node.name.clone()))
+            .collect();
+        let ranks: HashMap<NodeId, u8> = self
+            .nodes()
+            .keys()
+            .map(|&id| {
+                let rank = match self.status(id) {
+                    Status::Inactive => 0,
+                    Status::InProgress => 1,
+                    Status::Completed => 2,
+                    _ => 0,
+                };
+                (id, rank)
+            })
+            .collect();
+        let mut out = Graph::new();
+        for id in self.all_ids() {
+            if let Some(node) = self.get(id) {
+                out.add_node(node.clone());
+            }
+        }
+        for origin in self.all_ids() {
+            let mut children = self.children(origin).to_vec();
+            match mode {
+                SortMode::Name => children.sort_by(|a, b| {
+                    let a = names.get(a).map(String::as_str).unwrap_or("");
+                    let b = names.get(b).map(String::as_str).unwrap_or("");
+                    mirt_core::sort::natural_cmp(a, b)
+                }),
+                SortMode::Id => children.sort_unstable(),
+                SortMode::Status => {
+                    children.sort_by_key(|child| ranks.get(child).copied().unwrap_or(0));
+                }
+                _ => {}
+            }
+            for child in children {
+                if out.link(origin, child).is_err() {
+                    return; // keep the original graph on invalid legacy input
+                }
+            }
+        }
+        *self = out;
+    }
 }
 
 /// Rebuild a graph with nodes and links in ascending id order.

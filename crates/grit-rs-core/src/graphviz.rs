@@ -9,7 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Graph, NodeId, Status, is_date_node};
+use crate::model::{Graph, GritGraphExt, NodeId, Status, is_date_node};
 
 /// Cell mask bit: up connector.
 pub const UP: u8 = 1;

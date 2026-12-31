@@ -24,7 +24,7 @@ use ratatui::widgets::{
 
 use crate::state::{AgendaItem, Focus, Mod, Mode, PalCmd, Tui};
 use crate::theme;
-use grit_rs_core::model::{DAY_START_OFFSET_HOURS, LinkRole, Status, is_date_node};
+use grit_rs_core::model::{DAY_START_OFFSET_HOURS, GritGraphExt, LinkRole, Status, is_date_node};
 use grit_rs_core::store::DateStat;
 use grit_rs_core::t;
 use grit_rs_core::text;

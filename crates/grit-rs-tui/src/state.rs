@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 
 use crate::theme;
 use grit_rs_core::app::{App, AppError, Resolved, SpanningTask, UndatedRootStat};
-use grit_rs_core::model::{Graph, LinkRole, NodeId, Status, is_date_node};
+use grit_rs_core::model::{Graph, GritGraphExt, LinkRole, NodeId, Status, is_date_node};
 use grit_rs_core::store::{DateParentKinds, DateStat};
 use grit_rs_core::t;
 use grit_rs_core::text::SortMode;
