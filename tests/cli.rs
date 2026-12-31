@@ -654,3 +654,104 @@ fn theme_list_set_and_unknown() {
         "stdout: {stdout}"
     );
 }
+
+#[test]
+fn add_with_flexible_dates_category_and_meeting() {
+    let db = TempDir::new().unwrap();
+    grit(&db)
+        .args([
+            "add",
+            "-p",
+            "2026-07-01",
+            "--category",
+            "Vacances",
+            "Summer trip",
+        ])
+        .assert()
+        .success();
+    grit(&db)
+        .args([
+            "add",
+            "-p",
+            "2026-07-02",
+            "--category",
+            "Vacances",
+            "Second task",
+        ])
+        .assert()
+        .success();
+    let out = grit(&db).args(["tree", "2026-07-01"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Vacances"), "stdout:\n{stdout}");
+    assert!(stdout.contains("Summer trip"), "stdout:\n{stdout}");
+
+    grit(&db)
+        .args([
+            "add",
+            "-p",
+            "2026-01-15",
+            "--due",
+            "2026-01-16",
+            "--at",
+            "2026-01-15T14:30",
+            "--until",
+            "2026-01-15T15:30",
+            "Planning",
+        ])
+        .assert()
+        .success();
+    let out = grit(&db).args(["dot", "all"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("2026-01-15T14:30"), "stdout:\n{stdout}");
+    assert!(stdout.contains("2026-01-15T15:30"), "stdout:\n{stdout}");
+    assert!(stdout.contains("2026-01-16"), "stdout:\n{stdout}");
+
+    grit(&db)
+        .args(["add", "-p", "2026", "--category", "Annual", "Year task"])
+        .assert()
+        .success();
+    let out = grit(&db).args(["tree", "2026"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("Annual"), "stdout:\n{stdout}");
+    assert!(stdout.contains("Year task"), "stdout:\n{stdout}");
+
+    let out = grit(&db).arg("lsd").assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(stdout.contains("2026-01-15T14:30"), "stdout:\n{stdout}");
+    assert!(stdout.contains("2026-01-15T15:30"), "stdout:\n{stdout}");
+    assert!(stdout.contains("2026-01-16"), "stdout:\n{stdout}");
+    assert!(
+        stdout.contains("2026\n") || stdout.contains("2026 ("),
+        "stdout:\n{stdout}"
+    );
+    assert_eq!(stdout.matches("2026-01-15 (").count(), 1, "{stdout}");
+
+    grit(&db)
+        .args([
+            "add",
+            "-p",
+            "2026-01-15",
+            "--at",
+            "2026-01-15T15:30",
+            "--until",
+            "2026-01-15T14:30",
+            "Bad meeting",
+        ])
+        .assert()
+        .failure();
+    grit(&db)
+        .args([
+            "add",
+            "-p",
+            "2026-01-15",
+            "--at",
+            "2026-01-15T14:30",
+            "Missing end",
+        ])
+        .assert()
+        .failure();
+    let out = grit(&db).args(["dot", "all"]).assert().success();
+    let stdout = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(!stdout.contains("Bad meeting"), "stdout:\n{stdout}");
+    assert!(!stdout.contains("Missing end"), "stdout:\n{stdout}");
+}

@@ -30,13 +30,7 @@ pub(crate) fn handle_tree_keys(tui: &mut Tui, key: KeyEvent, ctrl: bool) -> bool
             }
         }
         KeyCode::Char(' ') | KeyCode::Char('x') => tui.toggle_check(),
-        KeyCode::Char('a') => {
-            tui.mode = Mode::Input(InputState::new(
-                t!("tui-prompt-add-child"),
-                String::new(),
-                InputAction::AddChild,
-            ))
-        }
+        KeyCode::Char('a') => tui.start_add_child(),
         KeyCode::Char('A') => {
             tui.mode = Mode::Input(InputState::new(
                 t!("tui-prompt-add-root"),

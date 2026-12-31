@@ -7,7 +7,9 @@ use grit_rs_core::date::{self, Date, Duration, today_or_utc};
 use ratatui::layout::Rect;
 
 use crate::theme;
-use grit_rs_core::app::{App, AppError, Resolved, SpanningTask, UndatedRootStat};
+use grit_rs_core::app::{
+    AddOptions, App, AppError, MeetingTask, Resolved, SpanningTask, UndatedRootStat,
+};
 use grit_rs_core::model::{Graph, GritGraphExt, LinkRole, NodeId, Status, is_date_node};
 use grit_rs_core::store::{DateParentKinds, DateStat};
 use grit_rs_core::t;
@@ -31,6 +33,8 @@ pub struct AgendaDay {
     pub direct: Option<DateStat>,
     /// Open interval tasks spanning this day.
     pub spanning: Vec<SpanningTask>,
+    /// Meetings with start/end instants projected onto this day.
+    pub meetings: Vec<MeetingTask>,
     /// This day is the due date of at least one interval task.
     pub is_due: bool,
 }
@@ -83,11 +87,19 @@ pub enum Armed {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// What an input overlay does on submit.
 pub enum InputAction {
-    /// Add a child.
+    /// Add a child: name, then optional due/at/until/category fields.
     AddChild,
+    /// Optional due-date field of the add form.
+    AddDue,
+    /// Optional meeting-start field of the add form.
+    AddAt,
+    /// Optional meeting-end field of the add form.
+    AddUntil,
+    /// Optional category field of the add form.
+    AddCategory,
     /// Add a root.
     AddRoot,
     /// Rename.
@@ -102,6 +114,23 @@ pub enum InputAction {
     Filter,
     /// Set database path (persisted to config file, applied next launch).
     SetDbPath,
+}
+
+/// Values collected by the sequential add-child form.
+#[derive(Debug, Clone)]
+pub struct AddDraft {
+    /// Selected parent selector; today is only the no-selection fallback.
+    pub parent: String,
+    /// Task name.
+    pub name: String,
+    /// Optional exact due day.
+    pub due: Option<String>,
+    /// Optional meeting start.
+    pub at: Option<String>,
+    /// Optional meeting end.
+    pub until: Option<String>,
+    /// Optional reusable category.
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -518,6 +547,8 @@ pub struct Tui {
     pub filter: Option<String>,
     /// ? (see source).
     pub mode: Mode,
+    /// Values being collected by the sequential add-child form.
+    pub add_draft: Option<AddDraft>,
     /// Last mod entered (Graph/Settings); lets transient overlays keep the
     /// right tab highlighted in the header.
     pub last_mod: Mod,
@@ -615,6 +646,7 @@ impl Tui {
             collapsed: HashSet::new(),
             filter: None,
             mode: Mode::Normal,
+            add_draft: None,
             last_mod: Mod::Dashboard,
             message: None,
             show_stat,
@@ -754,6 +786,11 @@ impl Tui {
     /// Parse a view selector as a date.
     pub fn parse_view_date(view: &str) -> Date {
         date::parse_date(view)
+            .or_else(|| {
+                date::parse_stamp(view)
+                    .and_then(|stamp| date::stamp_day_bounds(&stamp))
+                    .map(|(start, _)| start)
+            })
             .unwrap_or_else(|| date::parse_date(&today_or_utc()).expect("today() is a valid date"))
     }
 }

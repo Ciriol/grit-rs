@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 
 use clap::{ArgMatches, Command, FromArgMatches, Subcommand};
-use grit_rs_core::app::App;
+use grit_rs_core::app::{AddOptions, App};
 use grit_rs_core::date::today_or_utc;
 use grit_rs_core::model::{GritGraphExt, LinkRole, NodeId};
 use grit_rs_core::plugin::{CliPlugin, PluginError};
@@ -28,6 +28,18 @@ pub enum CoreCommands {
         /// Give the node an alias
         #[arg(short = 'a', long = "alias")]
         alias: Option<String>,
+        /// Exact YYYY-MM-DD due date
+        #[arg(long = "due", conflicts_with = "root")]
+        due: Option<String>,
+        /// Meeting start instant (requires --until)
+        #[arg(long = "at", conflicts_with = "root", requires = "until")]
+        at: Option<String>,
+        /// Meeting end instant (requires --at)
+        #[arg(long = "until", conflicts_with = "root", requires = "at")]
+        until: Option<String>,
+        /// Reusable category under the selected date parent
+        #[arg(long = "category", conflicts_with = "root")]
+        category: Option<String>,
         /// Strings joined together to form the node's name
         name: Vec<String>,
     },
@@ -137,9 +149,10 @@ pub enum CoreCommands {
         origin: String,
         /// Link targets.
         targets: Vec<String>,
-        /// Role when ORIGIN is a date: `declared` or `due` (issue #62).
-        /// Default: `due` if the target already has a declaration, else `declared`.
-        #[arg(long = "role", value_parser = ["declared", "due"])]
+        /// Role when ORIGIN is a date: `declared`, `due`, `occurrence`, `start` or `end`.
+        /// Default: `due` if the target already has a declaration, else `declared`;
+        /// instants default to `start`, then `end`.
+        #[arg(long = "role", value_parser = ["declared", "due", "occurrence", "start", "end"])]
         role: Option<String>,
     },
     /// Remove an existing link between two nodes
@@ -229,6 +242,10 @@ fn run_core(
             predecessor,
             root,
             alias,
+            due,
+            at,
+            until,
+            category,
             name,
         } => {
             let name = name.join(" ");
@@ -255,11 +272,19 @@ fn run_core(
                 );
             } else {
                 let parent = predecessor.unwrap_or_else(|| today.clone());
-                let (id, pid) = match &alias {
-                    Some(a) => app.add_child_with_alias(&name, &parent, a),
-                    None => app.add_child(&name, &parent),
+                let options = AddOptions {
+                    due,
+                    at,
+                    until,
+                    category,
+                };
+                let (id, pid) = app
+                    .add_child_with_options(&name, &parent, options)
+                    .map_err(|e| PluginError::Msg(err_msg(&e)))?;
+                if let Some(alias) = &alias {
+                    app.set_alias(id, Some(alias))
+                        .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 }
-                .map_err(|e| PluginError::Msg(err_msg(&e)))?;
                 let child = alias_label(id);
                 let child = if color {
                     format!("\x1b[36m{child}\x1b[0m")
@@ -496,9 +521,12 @@ fn run_core(
             }
         }
         CoreCommands::Lsd => {
-            for g in app.date_nodes()? {
-                let id = *g.all_ids().first().expect("date node has a root id");
-                println!("{}", text::node_line(&g, id, color, &today));
+            for name in app.date_node_names()? {
+                let graph = app
+                    .get_graph(&name)?
+                    .ok_or_else(|| PluginError::Msg(t!("cli-node-not-found")))?;
+                let id = view_root_id(app, &name)?;
+                println!("{}", text::node_line(&graph, id, color, &today));
             }
         }
         CoreCommands::Check { nodes } => {

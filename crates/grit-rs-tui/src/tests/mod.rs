@@ -2,6 +2,7 @@ use super::*;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use grit_rs_core::app::App;
 use grit_rs_core::date::today_or_utc;
+use grit_rs_core::model::GritGraphExt;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 use state::{Armed, Focus, InputAction, InputState, Mode};
@@ -132,6 +133,15 @@ fn add_child_via_input() {
     assert!(matches!(&tui.mode, Mode::Input(st) if st.action == InputAction::AddChild));
     type_text(&mut tui, "Call Dad");
     handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    for action in [
+        InputAction::AddDue,
+        InputAction::AddAt,
+        InputAction::AddUntil,
+        InputAction::AddCategory,
+    ] {
+        assert!(matches!(&tui.mode, Mode::Input(st) if st.action == action));
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    }
     assert!(matches!(tui.mode, Mode::Normal));
     // node exists now
     let g = tui.app.get_graph("2020-11-10").unwrap().unwrap();
@@ -142,6 +152,104 @@ fn add_child_via_input() {
             .map(|n| n.name == "Call Dad")
             .unwrap_or(false)
     }));
+}
+
+#[test]
+fn add_child_form_supports_due_meeting_and_category() {
+    let mut tui = tui_with_data();
+    handle_key(&mut tui, key('a'));
+    type_text(&mut tui, "Planning");
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    type_text(&mut tui, "2020-11-12");
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    type_text(&mut tui, "2020-11-10T14:30");
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    type_text(&mut tui, "2020-11-10T15:30");
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    type_text(&mut tui, "Réunions");
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(matches!(tui.mode, Mode::Normal));
+
+    let graph = tui.app.full_graph().unwrap();
+    let task = graph
+        .nodes()
+        .values()
+        .find(|node| node.name == "Planning")
+        .expect("created task");
+    let mut parents: Vec<String> = graph
+        .parents(task.id)
+        .iter()
+        .filter_map(|id| graph.get(*id).map(|node| node.name.clone()))
+        .collect();
+    parents.sort();
+    assert_eq!(
+        parents,
+        vec![
+            "2020-11-10T14:30",
+            "2020-11-10T15:30",
+            "2020-11-12",
+            "Réunions",
+        ]
+    );
+}
+
+#[test]
+fn add_child_preserves_selection_and_today_is_only_fallback() {
+    let mut tui = tui_with_data();
+    handle_key(&mut tui, key('j'));
+    let selected = tui.selected_id().unwrap();
+    handle_key(&mut tui, key('a'));
+    assert_eq!(
+        tui.add_draft.as_ref().map(|draft| draft.parent.as_str()),
+        Some(selected.to_string().as_str())
+    );
+    handle_key(&mut tui, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(tui.add_draft.is_none());
+
+    tui.rows.clear();
+    tui.selected = 0;
+    tui.start_add_child();
+    assert_eq!(
+        tui.add_draft.as_ref().map(|draft| draft.parent.as_str()),
+        Some(today_or_utc().as_str())
+    );
+}
+
+#[test]
+fn agenda_projects_and_renders_meeting_instants_once() {
+    let mut tui = tui_with_data();
+    let before = tui.app.date_stats("2020-11-10", "2020-11-10").unwrap()[0].total;
+    tui.app
+        .add_child_with_options(
+            "Planning",
+            "2020-11-10",
+            grit_rs_core::app::AddOptions {
+                due: None,
+                at: Some("2020-11-10T14:30".into()),
+                until: Some("2020-11-10T15:30".into()),
+                category: None,
+            },
+        )
+        .unwrap();
+    let after = tui.app.date_stats("2020-11-10", "2020-11-10").unwrap()[0].total;
+    assert_eq!(after, before + 1, "day + two instants must count once");
+    tui.reload();
+    let day = tui.agenda_items().into_iter().find_map(|item| match item {
+        state::AgendaItem::Date(day) if day.day == "2020-11-10" => Some(day),
+        _ => None,
+    });
+    let day = day.expect("agenda day");
+    assert_eq!(day.meetings.len(), 1);
+    assert_eq!(day.meetings[0].name, "Planning");
+
+    let backend = TestBackend::new(160, 40);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| render::draw(&mut tui, frame))
+        .unwrap();
+    let content = terminal.backend().to_string();
+    assert!(content.contains("14:30–15:30"), "{content}");
+    assert!(content.contains("Planning"), "{content}");
 }
 
 #[test]
@@ -812,6 +920,9 @@ fn add_task_on_future_mock_date_after_click() {
     handle_key(&mut tui, key('a'));
     type_text(&mut tui, "Future task");
     handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    for _ in 0..4 {
+        handle_key(&mut tui, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    }
     let g = tui.app.get_graph("2030-01-15").unwrap().unwrap();
     assert!(
         g.nodes().values().any(|n| n.name == "Future task"),

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Flexible date roots, categories and timed meetings**: bounded year, ISO
+  week, exact-day and sub-day instant stamps are explicit date roots persisted
+  through `node_kind` metadata. Tasks named `2026` or `2026-W03` remain ordinary
+  tasks, while real flexible roots stay protected by `DateRooted`.
+- **New link roles**: `occurrence` allows multiple date parents; `start`/`end`
+  describe a meeting on one day with validated instant order. Existing
+  `declared`/`due` cardinality and interval behavior are preserved.
+- **Enriched add in CLI and TUI**: `add --due DAY --at INSTANT --until INSTANT
+  --category NAME`, plus a sequential TUI form (name → due → start → end →
+  category). A graph preflight rejects role errors, duplicate links and
+  category diamonds before the first write. The selected TUI parent is kept;
+  `today` is only the no-selection fallback.
+- **Flexible agenda/calendar rendering**: weeks, years and instants are
+  projected onto calendar days with per-day descendant deduplication. Tree
+  badges expose occurrence/start/end roles and agenda rows annotate meeting
+  times. Categories are reusable across dates; tasks below a shared category
+  intentionally share completion state.
+
 ### Changed
 
 - Upgraded `mirt-core` 0.17.0 → **0.18.0** and migrated grit-rs to its new
@@ -16,17 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the explicit `today_or_utc` fallback). **Breaking for users of
   the public `grit-rs-core` re-exports**: downstream code using `Node.parents`,
   `Node.children`, `Node::is_root/is_leaf`, or the old infallible date helpers
-  must migrate. grit's own domain rules deliberately retain strict
-  `YYYY-MM-DD` date names, so semantic-zoom names such as `2026` or `2026-W03`
-  remain valid task names and are not auto-deleted as date roots. mirt's own
-  `DateRooted` constraint also recognizes those wider names: legacy databases
-  containing them as non-root nodes may need a one-time rename before links
-  can be rebuilt. Flat-file JSON now follows mirt 0.18's five-field node
-  payload; older grit-rs binaries cannot read newly written flat files
-  (downgrade incompatibility).
+  must migrate. The public `Graph` now also uses grit's explicit `Node`
+  payload: date-root identity comes from a payload marker and `node_kind`
+  metadata, not from mirt's widened name predicate. Semantic-zoom names such
+  as `2026` or `2026-W03` therefore remain valid ordinary task names, while
+  actual flexible date roots stay protected by `DateRooted`. Downstream users
+  of the public payload/graph types must migrate to this explicit marker.
+  Flat-file JSON keeps the five-field node payload and restores flexible
+  date-root markers from metadata; binaries predating the mirt 0.18 migration
+  remain downgrade-incompatible.
 
 ### Fixed
 
+- `lsd` resolves every explicit date root independently instead of printing the
+  first node of a cross-linked component repeatedly; due days and meeting
+  instants now appear with their own names and ids.
+- Flexible interval projection uses checked day arithmetic at the supported
+  calendar boundaries instead of risking overflow.
 - Combined `postgres`+`mysql` cargo features build: the MySQL row conversion
   was compiled out while the MySQL branch remained (`remote.rs`, E0308).
 - Connection errors and `UnsupportedBackend` no longer leak `user:pass@`

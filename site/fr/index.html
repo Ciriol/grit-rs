@@ -80,10 +80,10 @@
     <h3>Référence CLI</h3>
     <table>
       <tr><td><code>grit-rs / tui</code></td><td>ouvre le TUI sur l&#x27;arbre du jour</td></tr>
-      <tr><td><code>add [-p PRED|-r] [-a ALIAS] NAME…</code></td><td>nouvelle tâche (sous PRED, défaut aujourd&#x27;hui) / racine / alias</td></tr>
+      <tr><td><code>add [-p PRED|-r] [--due DAY] [--at INSTANT --until INSTANT] [--category NAME] NAME…</code></td><td>nouvelle tâche avec échéance, horaires de réunion ou catégorie facultatifs</td></tr>
       <tr><td><code>tree [NODE] · ls [NODE|all] · find TEXT</code></td><td>naviguer et chercher</td></tr>
       <tr><td><code>check / uncheck NODE…</code></td><td>cocher / décocher (propagation automatique)</td></tr>
-      <tr><td><code>link ORIGIN TARGETS… · unlink · move</code></td><td>liens croisés et déplacements entre parents</td></tr>
+      <tr><td><code>link [--role declared|due|occurrence|start|end] ORIGIN TARGETS… · unlink · move</code></td><td>liens croisés avec rôles de dates et déplacements entre parents</td></tr>
       <tr><td><code>rename NODE NAME… · alias ID ALIAS</code></td><td>renommer, poser un alias</td></tr>
       <tr><td><code>remove [-r] NODE…</code></td><td>supprimer (récursivement avec -r)</td></tr>
       <tr><td><code>import [FILE] · export [NODE]</code></td><td>import / export de lignes indentées</td></tr>
@@ -98,7 +98,7 @@
     <table>
       <tr><td><code>j/k, ↑/↓</code></td><td>naviguer</td></tr>
       <tr><td><code>space / x</code></td><td>cocher / décocher</td></tr>
-      <tr><td><code>a / A</code></td><td>ajouter un enfant / une racine</td></tr>
+      <tr><td><code>a / A</code></td><td>ajouter un enfant (nom → échéance → début → fin → catégorie) / une racine</td></tr>
       <tr><td><code>r · e</code></td><td>renommer · alias (vide = supprimer)</td></tr>
       <tr><td><code>L / u / m puis Enter</code></td><td>armer un lien / unlink / move, appliquer sur la cible</td></tr>
       <tr><td><code>g / w</code></td><td>mod graphe (sous-DAG ou toute la base avec a)</td></tr>

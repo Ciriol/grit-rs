@@ -11,7 +11,10 @@ pub(crate) fn handle_input(tui: &mut Tui, key: KeyEvent) -> bool {
         _ => unreachable!(),
     };
     match key.code {
-        KeyCode::Esc => tui.mode = Mode::Normal,
+        KeyCode::Esc => {
+            tui.add_draft = None;
+            tui.mode = Mode::Normal;
+        }
         KeyCode::Enter => tui.do_input(&st),
         KeyCode::Backspace => {
             st.backspace();

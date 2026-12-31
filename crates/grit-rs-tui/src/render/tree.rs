@@ -79,7 +79,10 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
         // montre que l'autre date.
         let interval = row.date_roles.iter().any(|(_, r)| *r == LinkRole::Declared)
             && row.date_roles.iter().any(|(_, r)| *r == LinkRole::Due);
-        if interval {
+        let extra_roles = row.date_roles.iter().any(|(_, role)| {
+            matches!(role, LinkRole::Occurrence | LinkRole::Start | LinkRole::End)
+        });
+        if interval || extra_roles {
             let roles: Vec<&(String, LinkRole)> = row
                 .date_roles
                 .iter()
@@ -105,7 +108,31 @@ pub(crate) fn draw_tree(tui: &mut Tui, frame: &mut Frame, area: Rect) {
             let avail = (area.width as usize).saturating_sub(2 + base_w + id_w + collapse_w);
             let fits = |s: &str| Line::from(Span::raw(s.to_string())).width() <= avail;
             let mut badge: Option<String> = None;
-            if let (Some(x), Some(y)) = (declared, due) {
+            if !interval && !roles.is_empty() {
+                let detailed = roles
+                    .iter()
+                    .map(|(date, role)| {
+                        format!(
+                            "{} {}",
+                            grit_rs_core::i18n::t(role.label_key()),
+                            short_date(date)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let compact = roles
+                    .iter()
+                    .map(|(date, _)| short_date(date))
+                    .collect::<Vec<_>>()
+                    .join("→");
+                let a = format!(" ⇄ {detailed}");
+                let b = format!(" ⇄ {compact}");
+                if fits(&a) {
+                    badge = Some(a);
+                } else if fits(&b) {
+                    badge = Some(b);
+                }
+            } else if let (Some(x), Some(y)) = (declared, due) {
                 let a = format!(
                     " ⇄ {} {} · {} {}",
                     t!("role-declared"),

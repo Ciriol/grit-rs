@@ -6,7 +6,15 @@ impl Tui {
     /// All date nodes, for the date list overlay.
     pub fn date_list(&self) -> Vec<String> {
         let mut dates: Vec<String> = self.app.date_node_names().unwrap_or_default();
-        dates.sort();
+        let key =
+            |value: &str| date::parse_stamp(value).and_then(|stamp| date::stamp_day_bounds(&stamp));
+        dates.sort_by(|a, b| match (key(a), key(b)) {
+            (Some((a_start, a_end)), Some((b_start, b_end))) => a_start
+                .cmp(&b_start)
+                .then_with(|| a_end.cmp(&b_end))
+                .then_with(|| a.cmp(b)),
+            _ => a.cmp(b),
+        });
         dates.reverse(); // most recent first
         let t = today_or_utc();
         if !dates.contains(&t) {
@@ -110,12 +118,9 @@ impl Tui {
     /// Adds a task under the cursor's date.
     pub fn cal_add(&mut self) {
         let d = date::format_date(&self.cal_cursor).unwrap_or_default();
+        let prompt = t!("tui-new-task-for-date", "date" => d.clone());
         self.set_view(&d);
-        self.mode = Mode::Input(InputState::new(
-            t!("tui-new-task-for-date", "date" => d),
-            String::new(),
-            InputAction::AddChild,
-        ));
+        self.start_add_child_for_parent(d, prompt);
     }
 
     /// Stats of every date node covered by the visible month grid (6 weeks
@@ -159,6 +164,7 @@ impl Tui {
         let (from, to) = self.agenda_window();
         let stats = self.app.date_stats(&from, &to).unwrap_or_default();
         let spanning = self.app.spanning_by_day(&from, &to).unwrap_or_default();
+        let meetings = self.app.meetings_by_day(&from, &to).unwrap_or_default();
         let dues = self.app.due_days(&from, &to).unwrap_or_default();
         let mut days: BTreeMap<String, AgendaDay> = BTreeMap::new();
         fn day_entry<'a>(
@@ -169,6 +175,7 @@ impl Tui {
                 day: day.to_string(),
                 direct: None,
                 spanning: Vec::new(),
+                meetings: Vec::new(),
                 is_due: false,
             })
         }
@@ -179,6 +186,10 @@ impl Tui {
         for sp in spanning {
             let day = sp.day.clone();
             day_entry(&mut days, &day).spanning = sp.tasks;
+        }
+        for day_meetings in meetings {
+            let day = day_meetings.day.clone();
+            day_entry(&mut days, &day).meetings = day_meetings.meetings;
         }
         for d in dues {
             day_entry(&mut days, &d).is_due = true;

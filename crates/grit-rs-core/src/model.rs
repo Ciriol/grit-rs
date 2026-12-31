@@ -457,15 +457,23 @@ pub fn validate_node_alias(alias: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Role of a link between a date root and a task (issue #62): a task is
-/// « declared » on day X and « due » on day Y (X ≤ Y), and appears in every
-/// day of the interval [X, Y].
+/// Role of a link between a date root and a task.
+///
+/// `Declared`/`Due` retain the interval semantics of issue #62. `Occurrence`
+/// allows any number of additional dates. `Start`/`End` are sub-day instants
+/// forming a meeting on one calendar day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LinkRole {
     /// The date the task was declared on (`add -p <date>`).
     Declared,
     /// The due date of the task (`link <date> <task>` by default).
     Due,
+    /// An additional occurrence; cardinality is intentionally unbounded.
+    Occurrence,
+    /// Start instant of a meeting.
+    Start,
+    /// End instant of a meeting.
+    End,
 }
 
 impl LinkRole {
@@ -474,6 +482,9 @@ impl LinkRole {
         match self {
             LinkRole::Declared => "declared",
             LinkRole::Due => "due",
+            LinkRole::Occurrence => "occurrence",
+            LinkRole::Start => "start",
+            LinkRole::End => "end",
         }
     }
 
@@ -482,6 +493,9 @@ impl LinkRole {
         match s {
             "declared" => Some(LinkRole::Declared),
             "due" => Some(LinkRole::Due),
+            "occurrence" => Some(LinkRole::Occurrence),
+            "start" => Some(LinkRole::Start),
+            "end" => Some(LinkRole::End),
             _ => None,
         }
     }
@@ -491,6 +505,9 @@ impl LinkRole {
         match self {
             LinkRole::Declared => "role-declared",
             LinkRole::Due => "role-due",
+            LinkRole::Occurrence => "role-occurrence",
+            LinkRole::Start => "role-start",
+            LinkRole::End => "role-end",
         }
     }
 }

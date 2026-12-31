@@ -80,10 +80,10 @@
     <h3>CLI リファレンス</h3>
     <table>
       <tr><td><code>grit-rs / tui</code></td><td>今日のツリーでTUIを開く</td></tr>
-      <tr><td><code>add [-p PRED|-r] [-a ALIAS] NAME…</code></td><td>新規タスク（PREDの下、デフォルトは今日）/ ルート / エイリアス</td></tr>
+      <tr><td><code>add [-p PRED|-r] [--due DAY] [--at INSTANT --until INSTANT] [--category NAME] NAME…</code></td><td>期日・会議時間・カテゴリを指定できる新規タスク</td></tr>
       <tr><td><code>tree [NODE] · ls [NODE|all] · find TEXT</code></td><td>閲覧と検索</td></tr>
       <tr><td><code>check / uncheck NODE…</code></td><td>チェック / 解除（自動伝播）</td></tr>
-      <tr><td><code>link ORIGIN TARGETS… · unlink · move</code></td><td>親の間のクロスリンクと移動</td></tr>
+      <tr><td><code>link [--role declared|due|occurrence|start|end] ORIGIN TARGETS… · unlink · move</code></td><td>日付ロール付きクロスリンクと親の移動</td></tr>
       <tr><td><code>rename NODE NAME… · alias ID ALIAS</code></td><td>リネーム、エイリアス設定</td></tr>
       <tr><td><code>remove [-r] NODE…</code></td><td>削除（-r で再帰的）</td></tr>
       <tr><td><code>import [FILE] · export [NODE]</code></td><td>インデント行のインポート / エクスポート</td></tr>
@@ -98,7 +98,7 @@
     <table>
       <tr><td><code>j/k, ↑/↓</code></td><td>移動</td></tr>
       <tr><td><code>space / x</code></td><td>チェック / 解除</td></tr>
-      <tr><td><code>a / A</code></td><td>子 / ルートを追加</td></tr>
+      <tr><td><code>a / A</code></td><td>子を追加（名前 → 期日 → 開始 → 終了 → カテゴリ）/ ルートを追加</td></tr>
       <tr><td><code>r · e</code></td><td>リネーム · エイリアス（空で削除）</td></tr>
       <tr><td><code>L / u / m の後 Enter</code></td><td>リンク / 解除 / 移動を待機し、ターゲットで適用</td></tr>
       <tr><td><code>g / w</code></td><td>グラフmod（a でデータベース全体）</td></tr>

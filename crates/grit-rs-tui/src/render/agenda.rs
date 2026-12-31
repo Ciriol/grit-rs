@@ -125,6 +125,29 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                     }
                     Span::styled(s, theme::dim())
                 };
+                let meeting_span = if d.meetings.is_empty() {
+                    Span::raw("")
+                } else {
+                    let mut text = String::new();
+                    for meeting in &d.meetings {
+                        let time = match (&meeting.start, &meeting.end) {
+                            (Some(start), Some(end)) => {
+                                format!("{}–{}", short_time(start), short_time(end))
+                            }
+                            (Some(start), None) => short_time(start),
+                            (None, Some(end)) => short_time(end),
+                            (None, None) => String::new(),
+                        };
+                        text.push_str(&format!(
+                            " {} {} · {} · #{}",
+                            t!("tui-agenda-meeting"),
+                            time,
+                            meeting.name,
+                            meeting.id
+                        ));
+                    }
+                    Span::styled(text, theme::dim())
+                };
                 let rel_span = Span::styled(
                     if rel.is_empty() {
                         String::new()
@@ -155,7 +178,14 @@ pub(crate) fn draw_agenda_pane(tui: &mut Tui, frame: &mut Frame, area: Rect) {
                         // de la List ; en panneau étroit le préfixe est raccourci
                         // (issue #60b/#61) : le suffixe relatif saute en premier,
                         // puis l'annotation d'intervalle.
-                        let mut prefix = vec![dow_span, date_span, due_span, ann_span, rel_span];
+                        let mut prefix = vec![
+                            dow_span,
+                            date_span,
+                            due_span,
+                            ann_span,
+                            meeting_span,
+                            rel_span,
+                        ];
                         let fixed = 1 + bar.chars().count() + count.chars().count();
                         let avail = (inner.width as usize).saturating_sub(2 + fixed);
                         let prefix_w = fit_prefix(&mut prefix, avail);

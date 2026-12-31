@@ -9,8 +9,8 @@ use crate::config::BackendConfig;
 use crate::date::{self, Duration};
 use crate::flatfile::FlatFileStore;
 use crate::model::{
-    Graph, GritGraphExt, LinkRole, Node, NodeId, TreeSpec, is_date_name, is_date_node,
-    link_role_key, validate_node_alias, validate_node_name,
+    Graph, LinkRole, Node, NodeId, NodeKind, TreeSpec, is_date_name, is_date_node, link_role_key,
+    node_kind_key, validate_node_alias, validate_node_name,
 };
 use crate::store::{DateParentKinds, DateStat, NodeRow, OpenMode, Storage, Store, StoreError};
 use crate::t;
@@ -37,8 +37,17 @@ type RolesMap = HashMap<(NodeId, NodeId), LinkRole>;
 /// Role-tagged direct date parents per task id: (ISO date, role) pairs.
 type DateRolesMap = HashMap<NodeId, Vec<(String, LinkRole)>>;
 
-/// (declared, due) direct date parents of a task: (node id, ISO date).
-type DateRolePair = (Option<(NodeId, String)>, Option<(NodeId, String)>);
+/// One direct date parent: (node id, stamp name).
+type DateParent = (NodeId, String);
+
+/// Role-tagged direct date parents used by validation and interval queries.
+#[derive(Clone, Default)]
+struct DateRoleParents {
+    declared: Option<DateParent>,
+    due: Option<DateParent>,
+    start: Option<DateParent>,
+    end: Option<DateParent>,
+}
 
 /// One open task spanning an interval [declared, due] (issue #62).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +67,28 @@ pub struct DaySpanning {
     pub day: String,
     /// Open interval tasks spanning this day.
     pub tasks: Vec<SpanningTask>,
+}
+
+/// One meeting task projected onto an agenda day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeetingTask {
+    /// Node id of the meeting task.
+    pub id: NodeId,
+    /// Display name.
+    pub name: String,
+    /// Start instant stamp, when present.
+    pub start: Option<String>,
+    /// End instant stamp, when present.
+    pub end: Option<String>,
+}
+
+/// Meetings appearing on one agenda day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayMeetings {
+    /// Day (YYYY-MM-DD) on which the meetings appear.
+    pub day: String,
+    /// Meetings on this day, sorted by start instant then id.
+    pub meetings: Vec<MeetingTask>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -83,6 +114,149 @@ pub enum AppError {
     Store(#[from] StoreError),
 }
 
+fn parse_stamp(value: &str) -> Result<date::Stamp, AppError> {
+    date::parse_stamp(value)
+        .ok_or_else(|| AppError::InvalidName(t!("err-date-name", "date" => value)))
+}
+
+fn parse_calendar_stamp(value: &str) -> Result<date::Stamp, AppError> {
+    let stamp = parse_stamp(value)?;
+    if date::is_instant_stamp(&stamp) {
+        return Err(AppError::Forbidden(t!(
+            "err-link-calendar-role",
+            "date" => value
+        )));
+    }
+    Ok(stamp)
+}
+
+fn parse_instant_stamp(value: &str) -> Result<date::Stamp, AppError> {
+    let stamp = parse_stamp(value)?;
+    if !date::is_instant_stamp(&stamp) {
+        return Err(AppError::Forbidden(t!(
+            "err-link-instant-role",
+            "date" => value
+        )));
+    }
+    Ok(stamp)
+}
+
+fn calendar_order(x: &str, y: &str) -> Result<std::cmp::Ordering, AppError> {
+    let x_stamp = parse_calendar_stamp(x)?;
+    let y_stamp = parse_calendar_stamp(y)?;
+    x_stamp.partial_cmp(&y_stamp).ok_or_else(|| {
+        AppError::Forbidden(crate::i18n::t_args(
+            "err-link-date-order",
+            &[("x", x.to_string()), ("y", y.to_string())],
+        ))
+    })
+}
+
+fn validate_meeting_pair(start: &str, end: &str) -> Result<(), AppError> {
+    let start_stamp = parse_instant_stamp(start)?;
+    let end_stamp = parse_instant_stamp(end)?;
+    let (start_at, _) = date::stamp_instant_bounds(&start_stamp)
+        .ok_or_else(|| AppError::InvalidName(t!("err-date-name", "date" => start)))?;
+    let (end_at, _) = date::stamp_instant_bounds(&end_stamp)
+        .ok_or_else(|| AppError::InvalidName(t!("err-date-name", "date" => end)))?;
+    if date::stamp_day_names(&start_stamp) != date::stamp_day_names(&end_stamp) {
+        return Err(AppError::Forbidden(crate::i18n::t_args(
+            "err-link-meeting-day",
+            &[("x", start.to_string()), ("y", end.to_string())],
+        )));
+    }
+    if start_at > end_at {
+        return Err(AppError::Forbidden(crate::i18n::t_args(
+            "err-link-meeting-order",
+            &[("x", start.to_string()), ("y", end.to_string())],
+        )));
+    }
+    Ok(())
+}
+
+fn validate_role_assignment(
+    parents: &DateRoleParents,
+    date_name: &str,
+    role: LinkRole,
+) -> Result<(), AppError> {
+    parse_stamp(date_name)?;
+    match role {
+        LinkRole::Declared => {
+            parse_calendar_stamp(date_name)?;
+            if parents.declared.is_some() {
+                return Err(AppError::Forbidden(t!("err-link-role-cardinality")));
+            }
+            if let Some((_, due)) = &parents.due
+                && calendar_order(date_name, due)? == std::cmp::Ordering::Greater
+            {
+                return Err(AppError::Forbidden(crate::i18n::t_args(
+                    "err-link-date-order",
+                    &[("x", date_name.to_string()), ("y", due.clone())],
+                )));
+            }
+        }
+        LinkRole::Due => {
+            parse_calendar_stamp(date_name)?;
+            if parents.due.is_some() {
+                return Err(AppError::Forbidden(t!("err-link-role-cardinality")));
+            }
+            if let Some((_, declared)) = &parents.declared
+                && calendar_order(declared, date_name)? == std::cmp::Ordering::Greater
+            {
+                return Err(AppError::Forbidden(crate::i18n::t_args(
+                    "err-link-date-order",
+                    &[("x", declared.clone()), ("y", date_name.to_string())],
+                )));
+            }
+        }
+        LinkRole::Occurrence => {}
+        LinkRole::Start => {
+            parse_instant_stamp(date_name)?;
+            if parents.start.is_some() {
+                return Err(AppError::Forbidden(t!("err-link-instant-cardinality")));
+            }
+            if let Some((_, end)) = &parents.end {
+                validate_meeting_pair(date_name, end)?;
+            }
+        }
+        LinkRole::End => {
+            parse_instant_stamp(date_name)?;
+            if parents.end.is_some() {
+                return Err(AppError::Forbidden(t!("err-link-instant-cardinality")));
+            }
+            if let Some((_, start)) = &parents.start {
+                validate_meeting_pair(start, date_name)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_new_task_roles(roles: &[(String, LinkRole)]) -> Result<(), AppError> {
+    let mut parents = DateRoleParents::default();
+    for (date_name, role) in roles {
+        validate_role_assignment(&parents, date_name, *role)?;
+        let parent = Some((0, date_name.clone()));
+        match role {
+            LinkRole::Declared => parents.declared = parent,
+            LinkRole::Due => parents.due = parent,
+            LinkRole::Start => parents.start = parent,
+            LinkRole::End => parents.end = parent,
+            LinkRole::Occurrence => {}
+        }
+    }
+    Ok(())
+}
+
+fn default_date_role(date_name: &str) -> Result<LinkRole, AppError> {
+    let stamp = parse_stamp(date_name)?;
+    Ok(if date::is_instant_stamp(&stamp) {
+        LinkRole::Start
+    } else {
+        LinkRole::Declared
+    })
+}
+
 /// A parsed selector: either a concrete node id, or a well-formed date that
 /// doesn't exist in the DB yet (a "mock" date node, id 0 in the Go original).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +265,70 @@ pub enum Resolved {
     Id(NodeId),
     /// ? (see source).
     MockDate(String),
+}
+
+/// Optional relations created together with a new child task.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AddOptions {
+    /// Exact `YYYY-MM-DD` due date.
+    pub due: Option<String>,
+    /// Meeting start instant; must be paired with `until`.
+    pub at: Option<String>,
+    /// Meeting end instant; must be paired with `at`.
+    pub until: Option<String>,
+    /// Reusable category under the selected date parent.
+    pub category: Option<String>,
+}
+
+/// Structural preflight for a multi-link add. Temporary negative ids let us
+/// validate the exact future graph before performing any store write.
+struct AddPreflight {
+    graph: Graph,
+    next_id: NodeId,
+}
+
+impl AddPreflight {
+    fn new(graph: Graph) -> Self {
+        Self { graph, next_id: -1 }
+    }
+
+    fn fresh(&mut self, name: &str, date_root: bool) -> NodeId {
+        let id = self.next_id;
+        self.next_id -= 1;
+        let node = if date_root {
+            Node::new_date(id, name)
+        } else {
+            Node::new(id, name)
+        };
+        self.graph.add_node(node);
+        id
+    }
+
+    fn date(&mut self, name: &str) -> Result<NodeId, AppError> {
+        let existing = self
+            .graph
+            .nodes()
+            .iter()
+            .find(|(_, node)| node.name == name)
+            .map(|(id, node)| (*id, node.is_date_root()));
+        if let Some((id, is_date)) = existing {
+            if is_date {
+                return Ok(id);
+            }
+            return Err(AppError::InvalidName(t!(
+                "err-date-name-conflict",
+                "date" => name
+            )));
+        }
+        parse_stamp(name)?;
+        Ok(self.fresh(name, true))
+    }
+
+    fn link(&mut self, origin: NodeId, dest: NodeId) -> Result<(), AppError> {
+        self.graph
+            .link(origin, dest)
+            .map_err(|error| AppError::Store(StoreError::Link(error)))
+    }
 }
 
 /// Business-logic layer over a pluggable storage backend (SQLite by default).
@@ -169,6 +407,18 @@ impl App {
         // Positive integer -> node id.
         if let Ok(id) = selector.parse::<i64>() {
             if id > 0 {
+                if selector.len() == 4
+                    && date::parse_stamp(selector).is_some()
+                    && self.store.get_node(id)?.is_none()
+                {
+                    if let Some(row) = self.store.get_node_by_name(selector)? {
+                        if self.row_is_date(&row)? {
+                            return Ok(Resolved::Id(row.id));
+                        }
+                    } else {
+                        return Ok(Resolved::MockDate(selector.to_string()));
+                    }
+                }
                 return Ok(Resolved::Id(id));
             }
             return Err(AppError::InvalidSelector(t!("err-invalid-selector")));
@@ -180,6 +430,14 @@ impl App {
             }
             return Ok(Resolved::MockDate(selector.to_string()));
         }
+        // Existing flexible date roots are explicit metadata, never a global
+        // widening of task-name reservation.
+        if date::parse_stamp(selector).is_some()
+            && let Some(row) = self.store.get_node_by_name(selector)?
+            && self.row_is_date(&row)?
+        {
+            return Ok(Resolved::Id(row.id));
+        }
         // Alias.
         if validate_node_alias(selector).is_ok() {
             if let Some(row) = self.store.get_node_by_alias(selector)? {
@@ -190,6 +448,78 @@ impl App {
         Err(AppError::InvalidSelector(
             t!("err-invalid-selector-detail", "sel" => selector),
         ))
+    }
+
+    fn node_kind(&self, id: NodeId) -> Result<Option<NodeKind>, AppError> {
+        Ok(self
+            .store
+            .meta_get(&node_kind_key(id))?
+            .and_then(|value| NodeKind::parse(&value)))
+    }
+
+    fn row_is_date(&self, row: &NodeRow) -> Result<bool, AppError> {
+        Ok(is_date_name(&row.name) || self.node_kind(row.id)? == Some(NodeKind::Date))
+    }
+
+    fn existing_category(&self, name: &str) -> Result<Option<NodeId>, AppError> {
+        match self.store.get_node_by_name(name)? {
+            Some(row) if self.node_kind(row.id)? == Some(NodeKind::Category) => Ok(Some(row.id)),
+            Some(_) => Err(AppError::InvalidName(t!(
+                "err-category-name-conflict",
+                "name" => name
+            ))),
+            None => Ok(None),
+        }
+    }
+
+    /// Resolve a parent where a flexible stamp may name a date root to create.
+    /// Ordinary tasks with stamp-like names still conflict explicitly rather
+    /// than being silently reclassified as dates.
+    fn resolve_date_parent(&self, selector: &str) -> Result<Resolved, AppError> {
+        // A bare year is ambiguous with a numeric node id. Existing ids win;
+        // otherwise a four-digit year is a date in this date-specific context.
+        if selector.len() == 4
+            && selector.bytes().all(|b| b.is_ascii_digit())
+            && date::parse_stamp(selector).is_some()
+        {
+            if let Ok(id) = selector.parse::<NodeId>()
+                && self.store.get_node(id)?.is_some()
+            {
+                return Ok(Resolved::Id(id));
+            }
+            if let Some(row) = self.store.get_node_by_name(selector)? {
+                if self.row_is_date(&row)? {
+                    return Ok(Resolved::Id(row.id));
+                }
+                return Err(AppError::InvalidName(t!(
+                    "err-date-name-conflict",
+                    "date" => selector
+                )));
+            }
+            return Ok(Resolved::MockDate(selector.to_string()));
+        }
+        let resolved = self.resolve(selector)?;
+        if matches!(&resolved, Resolved::Id(0)) && date::parse_stamp(selector).is_some() {
+            if self.store.get_node_by_name(selector)?.is_some() {
+                return Err(AppError::InvalidName(t!(
+                    "err-date-name-conflict",
+                    "date" => selector
+                )));
+            }
+            return Ok(Resolved::MockDate(selector.to_string()));
+        }
+        Ok(resolved)
+    }
+
+    fn resolved_date_name(&self, resolved: &Resolved) -> Result<Option<String>, AppError> {
+        match resolved {
+            Resolved::MockDate(date) => Ok(Some(date.clone())),
+            Resolved::Id(id) if *id > 0 => match self.store.get_node(*id)? {
+                Some(row) if self.row_is_date(&row)? => Ok(Some(row.name)),
+                _ => Ok(None),
+            },
+            Resolved::Id(_) => Ok(None),
+        }
     }
 
     fn resolve_id(&self, selector: &str) -> Result<NodeId, AppError> {
@@ -241,17 +571,19 @@ impl App {
     /// (child id, parent id).
     pub fn add_child(&self, name: &str, parent: &str) -> Result<(NodeId, NodeId), AppError> {
         Self::validate_new_name(name)?;
-        match self.resolve(parent)? {
+        match self.resolve_date_parent(parent)? {
             Resolved::MockDate(date) => {
+                let role = default_date_role(&date)?;
                 let id = self.store.create_child_of_date_node(&date, name)?;
                 let pid = self
                     .store
                     .get_node_by_name(&date)?
                     .map(|r| r.id)
                     .unwrap_or(0);
-                // issue #62 : un ajout sous une date = déclaration implicite.
+                // Adding under a calendar day declares the task; adding under
+                // an instant starts a meeting.
                 if pid > 0 {
-                    self.set_link_role(pid, id, LinkRole::Declared)?;
+                    self.set_link_role(pid, id, role)?;
                 }
                 Ok((id, pid))
             }
@@ -262,15 +594,160 @@ impl App {
                     return Err(AppError::NotFound(t!("err-parent-not-found")));
                 }
                 let id = self.store.create_node(name, Some(pid))?;
-                // issue #62 : parent date existant = déclaration implicite.
+                // Existing explicit date parent: calendar declaration or
+                // meeting start, according to the stamp precision.
                 if let Some(p) = parent
-                    && is_date_name(&p.name)
+                    && self.row_is_date(&p)?
                 {
-                    self.set_link_role(pid, id, LinkRole::Declared)?;
+                    let role = default_date_role(&p.name)?;
+                    self.set_link_role(pid, id, role)?;
                 }
                 Ok((id, pid))
             }
         }
+    }
+
+    /// Create or reuse a category and attach it to a date root.
+    ///
+    /// Categories are reusable across dates. Their children therefore share
+    /// completion state across every occurrence of that category.
+    pub fn add_category(&self, date: &str, name: &str) -> Result<NodeId, AppError> {
+        Self::validate_new_name(name)?;
+        let resolved = self.resolve_date_parent(date)?;
+        if matches!(&resolved, Resolved::Id(0)) {
+            return Err(AppError::NotFound(t!("err-parent-not-found")));
+        }
+        if self.resolved_date_name(&resolved)?.is_none() {
+            return Err(AppError::Forbidden(t!("err-category-parent-date")));
+        }
+
+        if let Some(category) = self.existing_category(name)? {
+            let graph = self.full_graph()?;
+            let linked = match &resolved {
+                Resolved::MockDate(date) => self
+                    .store
+                    .get_node_by_name(date)?
+                    .is_some_and(|row| graph.has_child(row.id, category)),
+                Resolved::Id(id) if *id > 0 => graph.has_child(*id, category),
+                Resolved::Id(_) => false,
+            };
+            if !linked {
+                match &resolved {
+                    Resolved::MockDate(date) => {
+                        self.store.create_link_from_date_node(date, category)?;
+                    }
+                    Resolved::Id(id) if *id > 0 => self.store.create_link(*id, category)?,
+                    Resolved::Id(_) => {
+                        return Err(AppError::NotFound(t!("err-parent-not-found")));
+                    }
+                }
+            }
+            return Ok(category);
+        }
+
+        let category = match &resolved {
+            Resolved::MockDate(date) => self.store.create_child_of_date_node(date, name)?,
+            Resolved::Id(id) if *id > 0 => self.store.create_node(name, Some(*id))?,
+            Resolved::Id(_) => return Err(AppError::NotFound(t!("err-parent-not-found"))),
+        };
+        self.store
+            .meta_set(&node_kind_key(category), NodeKind::Category.as_str())?;
+        Ok(category)
+    }
+
+    /// Create a child and all its optional date/category relations.
+    ///
+    /// A structural and semantic preflight validates the complete future graph
+    /// before the first write, including anti-diamond rules and role order.
+    pub fn add_child_with_options(
+        &self,
+        name: &str,
+        parent: &str,
+        options: AddOptions,
+    ) -> Result<(NodeId, NodeId), AppError> {
+        if options == AddOptions::default() {
+            return self.add_child(name, parent);
+        }
+        Self::validate_new_name(name)?;
+
+        if let Some(due) = options.due.as_deref() {
+            let stamp = parse_calendar_stamp(due)?;
+            if date::stamp_exact_day(&stamp).is_none() {
+                return Err(AppError::InvalidName(t!("err-add-due-day", "date" => due)));
+            }
+        }
+        match (options.at.as_deref(), options.until.as_deref()) {
+            (Some(at), Some(until)) => validate_meeting_pair(at, until)?,
+            (None, None) => {}
+            _ => return Err(AppError::InvalidName(t!("err-add-meeting-pair"))),
+        }
+        if let Some(category) = options.category.as_deref() {
+            Self::validate_new_name(category)?;
+        }
+
+        let resolved = self.resolve_date_parent(parent)?;
+        if matches!(&resolved, Resolved::Id(0)) {
+            return Err(AppError::NotFound(t!("err-parent-not-found")));
+        }
+        let parent_date = self.resolved_date_name(&resolved)?;
+        if options.category.is_some() && parent_date.is_none() {
+            return Err(AppError::Forbidden(t!("err-category-parent-date")));
+        }
+
+        let mut additional = Vec::new();
+        if let Some(due) = &options.due {
+            additional.push((due.clone(), LinkRole::Due));
+        }
+        if let Some(at) = &options.at {
+            additional.push((at.clone(), LinkRole::Start));
+        }
+        if let Some(until) = &options.until {
+            additional.push((until.clone(), LinkRole::End));
+        }
+        let mut roles = Vec::new();
+        if options.category.is_none()
+            && let Some(date_name) = &parent_date
+        {
+            roles.push((date_name.clone(), default_date_role(date_name)?));
+        }
+        roles.extend(additional.iter().cloned());
+        validate_new_task_roles(&roles)?;
+
+        let mut preflight = AddPreflight::new(self.full_graph()?);
+        let parent_id = match &resolved {
+            Resolved::MockDate(date) => preflight.date(date)?,
+            Resolved::Id(id) if *id > 0 => *id,
+            Resolved::Id(_) => return Err(AppError::NotFound(t!("err-parent-not-found"))),
+        };
+        let actual_parent = if let Some(category) = options.category.as_deref() {
+            let category_id = match self.existing_category(category)? {
+                Some(id) => id,
+                None => preflight.fresh(category, false),
+            };
+            if !preflight.graph.has_child(parent_id, category_id) {
+                preflight.link(parent_id, category_id)?;
+            }
+            category_id
+        } else {
+            parent_id
+        };
+        let task = preflight.fresh(name, false);
+        preflight.link(actual_parent, task)?;
+        for (date_name, _) in &additional {
+            let date_id = preflight.date(date_name)?;
+            preflight.link(date_id, task)?;
+        }
+
+        let (id, pid) = if let Some(category) = options.category.as_deref() {
+            let category = self.add_category(parent, category)?;
+            self.add_child(name, &category.to_string())?
+        } else {
+            self.add_child(name, parent)?
+        };
+        for (date_name, role) in additional {
+            self.link_with_role(&date_name, &id.to_string(), Some(role))?;
+        }
+        Ok((id, pid))
     }
 
     fn validate_tree(spec: &TreeSpec) -> Result<(), AppError> {
@@ -290,7 +767,7 @@ impl App {
     /// Import a tree as a child of the given node.
     pub fn add_child_tree(&self, spec: &TreeSpec, parent: &str) -> Result<NodeId, AppError> {
         Self::validate_tree(spec)?;
-        match self.resolve(parent)? {
+        match self.resolve_date_parent(parent)? {
             Resolved::MockDate(date) => {
                 Ok(self.store.create_tree_as_child_of_date_node(&date, spec)?)
             }
@@ -312,7 +789,7 @@ impl App {
         let id = self.resolve_id(selector)?;
         Self::validate_new_name(name)?;
         if let Some(row) = self.store.get_node(id)?
-            && is_date_name(&row.name)
+            && self.row_is_date(&row)?
         {
             return Err(AppError::Forbidden(t!("err-date-rename")));
         }
@@ -353,13 +830,13 @@ impl App {
             Resolved::Id(id) if id > 0 => id,
             _ => return Err(AppError::NotFound(t!("err-link-target-not-found"))),
         };
-        let resolved = self.resolve(origin)?;
+        let resolved = self.resolve_date_parent(origin)?;
         if matches!(&resolved, Resolved::Id(0)) {
             return Err(AppError::NotFound(t!("err-link-origin-not-found")));
         }
         let g = self.full_graph()?;
         let roles = self.roles_map()?;
-        let (declared, due) = Self::role_date_parents(&g, &roles, dest_id);
+        let parents = Self::role_date_parents(&g, &roles, dest_id);
 
         // Origin: id + date name when it is a date node (existing or mock).
         let (origin_id, origin_date) = match &resolved {
@@ -369,51 +846,32 @@ impl App {
             ),
             Resolved::Id(id) => {
                 let row = self.store.get_node(*id)?;
-                let d = row
-                    .as_ref()
-                    .filter(|r| is_date_name(&r.name))
-                    .map(|r| r.name.clone());
-                (Some(*id), d)
+                let date_name = match row {
+                    Some(row) if self.row_is_date(&row)? => Some(row.name),
+                    _ => None,
+                };
+                (Some(*id), date_name)
             }
         };
 
-        // Role assignment + validation (date origins only). ISO date
-        // strings compare chronologically.
+        // Role assignment + validation (date origins only).
         let mut assigned = None;
         if let Some(odate) = &origin_date {
-            let role = role.unwrap_or(if declared.is_some() {
-                LinkRole::Due
-            } else {
-                LinkRole::Declared
+            let role = role.unwrap_or_else(|| {
+                let stamp = date::parse_stamp(odate);
+                if stamp.as_ref().is_some_and(date::is_instant_stamp) {
+                    if parents.start.is_none() {
+                        LinkRole::Start
+                    } else {
+                        LinkRole::End
+                    }
+                } else if parents.declared.is_some() {
+                    LinkRole::Due
+                } else {
+                    LinkRole::Declared
+                }
             });
-            match role {
-                LinkRole::Declared => {
-                    if declared.is_some() {
-                        return Err(AppError::Forbidden(t!("err-link-role-cardinality")));
-                    }
-                    if let Some((_, y)) = &due
-                        && odate > y
-                    {
-                        return Err(AppError::Forbidden(crate::i18n::t_args(
-                            "err-link-date-order",
-                            &[("x", odate.clone()), ("y", y.clone())],
-                        )));
-                    }
-                }
-                LinkRole::Due => {
-                    if due.is_some() {
-                        return Err(AppError::Forbidden(t!("err-link-role-cardinality")));
-                    }
-                    if let Some((_, x)) = &declared
-                        && x > odate
-                    {
-                        return Err(AppError::Forbidden(crate::i18n::t_args(
-                            "err-link-date-order",
-                            &[("x", x.clone()), ("y", odate.clone())],
-                        )));
-                    }
-                }
-            }
+            validate_role_assignment(&parents, odate, role)?;
             assigned = Some(role);
         }
 
@@ -460,7 +918,7 @@ impl App {
     pub fn move_node(&self, node: &str, origin: &str, target: &str) -> Result<(), AppError> {
         let node_id = self.resolve_id(node)?;
         let origin_id = self.resolve_id(origin)?;
-        let resolved = self.resolve(target)?;
+        let resolved = self.resolve_date_parent(target)?;
         if matches!(&resolved, Resolved::Id(0)) {
             return Err(AppError::NotFound(t!("err-target-not-found")));
         }
@@ -471,30 +929,24 @@ impl App {
         if let Some(r) = role {
             let new_date: Option<String> = match &resolved {
                 Resolved::MockDate(d) => Some(d.clone()),
-                Resolved::Id(t) => self
-                    .store
-                    .get_node(*t)?
-                    .filter(|row| is_date_name(&row.name))
-                    .map(|row| row.name.clone()),
+                Resolved::Id(t) => match self.store.get_node(*t)? {
+                    Some(row) if self.row_is_date(&row)? => Some(row.name),
+                    _ => None,
+                },
             };
             if let Some(nd) = new_date {
                 let g = self.full_graph()?;
                 let roles = self.roles_map()?;
-                let (declared, due) = Self::role_date_parents(&g, &roles, node_id);
-                // L'autre borne est portée par l'autre rôle (jamais par le
-                // lien déplacé lui-même : les rôles sont distincts).
-                let (x, y) = match r {
-                    LinkRole::Declared => (Some(nd.clone()), due.map(|(_, n)| n)),
-                    LinkRole::Due => (declared.map(|(_, n)| n), Some(nd.clone())),
-                };
-                if let (Some(x), Some(y)) = (x, y)
-                    && x > y
-                {
-                    return Err(AppError::Forbidden(crate::i18n::t_args(
-                        "err-link-date-order",
-                        &[("x", x), ("y", y)],
-                    )));
+                let mut others = Self::role_date_parents(&g, &roles, node_id);
+                // Exclude the link being moved from cardinality checks.
+                match r {
+                    LinkRole::Declared => others.declared = None,
+                    LinkRole::Due => others.due = None,
+                    LinkRole::Start => others.start = None,
+                    LinkRole::End => others.end = None,
+                    LinkRole::Occurrence => {}
                 }
+                validate_role_assignment(&others, &nd, r)?;
             }
         }
         match &resolved {
@@ -586,7 +1038,7 @@ impl App {
     pub fn roots_with_ids(&self) -> Result<Vec<(NodeId, Graph)>, AppError> {
         let mut out = Vec::new();
         for row in self.store.get_roots()? {
-            if !is_date_name(&row.name)
+            if !self.row_is_date(&row)?
                 && let Some(g) = self.store.get_graph(row.id)?
             {
                 out.push((row.id, g));
@@ -604,7 +1056,7 @@ impl App {
     pub fn date_nodes(&self) -> Result<Vec<Graph>, AppError> {
         let mut out = Vec::new();
         for row in self.store.get_roots()? {
-            if is_date_name(&row.name)
+            if self.row_is_date(&row)?
                 && let Some(g) = self.store.get_graph(row.id)?
             {
                 out.push(g);
@@ -613,18 +1065,18 @@ impl App {
         Ok(out)
     }
 
-    /// Names of all date nodes (root nodes whose name is a `YYYY-MM-DD` date).
+    /// Names of all explicit date roots, including flexible stamps.
     /// Unlike `date_nodes`, immune to cross-links: `get_graph` is a
     /// bidirectional BFS, so a date node's graph may contain another date
     /// node reached through a multi-parent task.
     pub fn date_node_names(&self) -> Result<Vec<String>, AppError> {
-        Ok(self
-            .store
-            .get_roots()?
-            .into_iter()
-            .filter(|r| is_date_name(&r.name))
-            .map(|r| r.name)
-            .collect())
+        let mut names = Vec::new();
+        for row in self.store.get_roots()? {
+            if self.row_is_date(&row)? {
+                names.push(row.name);
+            }
+        }
+        Ok(names)
     }
 
     // ----- calendar support (schema v2) -----
@@ -728,22 +1180,24 @@ impl App {
             .collect())
     }
 
-    /// Direct date parents of `id` carrying a role, as (declared, due).
-    fn role_date_parents(g: &Graph, roles: &RolesMap, id: NodeId) -> DateRolePair {
-        let mut declared = None;
-        let mut due = None;
+    /// Direct date parents of `id`, grouped by semantic role.
+    fn role_date_parents(g: &Graph, roles: &RolesMap, id: NodeId) -> DateRoleParents {
+        let mut parents = DateRoleParents::default();
         for p in g.parents(id) {
             if let Some(pn) = g.get(*p)
                 && is_date_node(g, *p)
             {
+                let parent = Some((*p, pn.name.clone()));
                 match roles.get(&(*p, id)) {
-                    Some(LinkRole::Declared) => declared = Some((*p, pn.name.clone())),
-                    Some(LinkRole::Due) => due = Some((*p, pn.name.clone())),
-                    None => {}
+                    Some(LinkRole::Declared) => parents.declared = parent,
+                    Some(LinkRole::Due) => parents.due = parent,
+                    Some(LinkRole::Start) => parents.start = parent,
+                    Some(LinkRole::End) => parents.end = parent,
+                    Some(LinkRole::Occurrence) | None => {}
                 }
             }
         }
-        (declared, due)
+        parents
     }
 
     /// Map node -> role-tagged direct date parents (TUI extended badge).
@@ -789,53 +1243,62 @@ impl App {
             if n.completed.is_some() {
                 continue;
             }
-            let (declared, due) = Self::role_date_parents(&g, &roles, *id);
-            if let (Some((_, x)), Some((_, y))) = (declared, due) {
+            let parents = Self::role_date_parents(&g, &roles, *id);
+            if let (Some((_, x)), Some((_, y))) = (parents.declared, parents.due) {
                 out.push((*id, n.name.clone(), x, y));
             }
         }
         Ok(out)
     }
 
-    /// Open interval tasks appearing on each strict intermediate day of
-    /// `[from, to]` (issue #62: a task declared X with due Y appears in every
-    /// day of [X, Y]; on the bounds X and Y it is a direct descendant, counted
-    /// by `date_stats`, so only days with X < day < Y are emitted here to
-    /// avoid double-counting). ISO date strings compare chronologically.
+    /// Open interval tasks appearing on intermediate days of `[from, to]`.
+    /// Flexible declaration/due ranges are excluded at their bounds because
+    /// `date_stats` already counts direct descendants there.
     pub fn spanning_by_day(&self, from: &str, to: &str) -> Result<Vec<DaySpanning>, AppError> {
+        let (Some(from_day), Some(to_day)) = (date::parse_date(from), date::parse_date(to)) else {
+            return Err(AppError::InvalidName(t!(
+                "err-date-range",
+                "from" => from,
+                "to" => to
+            )));
+        };
         let mut by_day: BTreeMap<String, Vec<SpanningTask>> = BTreeMap::new();
         for (id, name, x, y) in self.collect_intervals()? {
-            let Some(mut d) = date::parse_date(&x) else {
+            let Some(x_stamp) = date::parse_stamp(&x) else {
                 continue;
             };
-            d += Duration::days(1);
-            let Some(mut e) = date::parse_date(&y) else {
+            let Some(y_stamp) = date::parse_stamp(&y) else {
                 continue;
             };
-            e -= Duration::days(1);
-            let start = date::format_date(&d).unwrap_or_default();
-            let start = start.as_str().max(from);
-            let end = date::format_date(&e).unwrap_or_default();
-            let end = end.as_str().min(to);
+            let Some((_, x_end)) = date::stamp_day_bounds(&x_stamp) else {
+                continue;
+            };
+            let Some((y_start, _)) = date::stamp_day_bounds(&y_stamp) else {
+                continue;
+            };
+            let Some(start) = x_end.checked_add(Duration::days(1)) else {
+                continue;
+            };
+            let Some(end) = y_start.checked_sub(Duration::days(1)) else {
+                continue;
+            };
+            let start = start.max(from_day);
+            let end = end.min(to_day);
             if start > end {
                 continue;
             }
-            let Some(mut d) = date::parse_date(start) else {
-                continue;
-            };
-            let mut guard = 0;
+            let mut day = start;
             loop {
-                let ds = date::format_date(&d).unwrap_or_default();
-                if ds.as_str() > end || guard >= 400 {
-                    break;
-                }
-                by_day.entry(ds).or_default().push(SpanningTask {
+                let key = date::format_date(&day).unwrap_or_default();
+                by_day.entry(key).or_default().push(SpanningTask {
                     id,
                     name: name.clone(),
                     due: y.clone(),
                 });
-                d += Duration::days(1);
-                guard += 1;
+                if day == end {
+                    break;
+                }
+                day += Duration::days(1);
             }
         }
         Ok(by_day
@@ -844,16 +1307,98 @@ impl App {
             .collect())
     }
 
-    /// Days of `[from, to]` that are the due date of at least one open
+    /// Days of `[from, to]` covered by the due stamp of at least one open
     /// interval task (calendar ◆ marker, issue #62).
     pub fn due_days(&self, from: &str, to: &str) -> Result<HashSet<String>, AppError> {
+        let (Some(from_day), Some(to_day)) = (date::parse_date(from), date::parse_date(to)) else {
+            return Err(AppError::InvalidName(t!(
+                "err-date-range",
+                "from" => from,
+                "to" => to
+            )));
+        };
         let mut out = HashSet::new();
         for (_, _, _, y) in self.collect_intervals()? {
-            if y.as_str() >= from && y.as_str() <= to {
-                out.insert(y);
+            let Some(stamp) = date::parse_stamp(&y) else {
+                continue;
+            };
+            let Some((start, end)) = date::stamp_day_bounds(&stamp) else {
+                continue;
+            };
+            let start = start.max(from_day);
+            let end = end.min(to_day);
+            if start > end {
+                continue;
+            }
+            let mut day = start;
+            loop {
+                out.insert(date::format_date(&day).unwrap_or_default());
+                if day == end {
+                    break;
+                }
+                day += Duration::days(1);
             }
         }
         Ok(out)
+    }
+
+    /// Meetings with a `start` and/or `end` instant, projected onto their
+    /// calendar day in `[from, to]`.
+    pub fn meetings_by_day(&self, from: &str, to: &str) -> Result<Vec<DayMeetings>, AppError> {
+        let (Some(from_day), Some(to_day)) = (date::parse_date(from), date::parse_date(to)) else {
+            return Err(AppError::InvalidName(t!(
+                "err-date-range",
+                "from" => from,
+                "to" => to
+            )));
+        };
+        let graph = self.full_graph()?;
+        let roles = self.roles_map()?;
+        let mut by_day: BTreeMap<String, Vec<MeetingTask>> = BTreeMap::new();
+        for (id, node) in graph.nodes() {
+            let parents = Self::role_date_parents(&graph, &roles, *id);
+            let start = parents.start.map(|(_, name)| name);
+            let end = parents.end.map(|(_, name)| name);
+            if start.is_none() && end.is_none() {
+                continue;
+            }
+            let Some(stamp_name) = start.as_ref().or(end.as_ref()) else {
+                continue;
+            };
+            let Some(stamp) = date::parse_stamp(stamp_name) else {
+                continue;
+            };
+            let Some((day_start, day_end)) = date::stamp_day_bounds(&stamp) else {
+                continue;
+            };
+            let day_start = day_start.max(from_day);
+            let day_end = day_end.min(to_day);
+            if day_start > day_end {
+                continue;
+            }
+            let meeting = MeetingTask {
+                id: *id,
+                name: node.name.clone(),
+                start,
+                end,
+            };
+            let mut day = day_start;
+            loop {
+                let key = date::format_date(&day).unwrap_or_default();
+                by_day.entry(key).or_default().push(meeting.clone());
+                if day == day_end {
+                    break;
+                }
+                day += Duration::days(1);
+            }
+        }
+        for meetings in by_day.values_mut() {
+            meetings.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
+        }
+        Ok(by_day
+            .into_iter()
+            .map(|(day, meetings)| DayMeetings { day, meetings })
+            .collect())
     }
 
     // ----- import -----
@@ -926,6 +1471,7 @@ pub fn parse_import(reader: impl BufRead) -> Result<Vec<TreeSpec>, AppError> {
 #[allow(clippy::unwrap_used, deprecated)]
 mod tests {
     use super::*;
+    use crate::model::GritGraphExt;
     use std::io::Cursor;
 
     fn app() -> App {
@@ -1254,6 +1800,16 @@ mod tests_roles {
     }
 
     #[test]
+    fn spanning_handles_the_last_supported_day_without_overflow() {
+        let app = App::open_in_memory().unwrap();
+        let (id, _) = app.add_child("borne", "9999").unwrap();
+        app.link_with_role("9999-12-31", &id.to_string(), Some(LinkRole::Due))
+            .unwrap();
+        let days = app.spanning_by_day("9999-01-01", "9999-12-31").unwrap();
+        assert!(days.is_empty());
+    }
+
+    #[test]
     fn due_days_marks_due_date() {
         let (app, id) = app_with_task();
         app.link("2027-01-04", &id.to_string()).unwrap();
@@ -1276,5 +1832,279 @@ mod tests_roles {
         app.link("2027-01-04", &id.to_string()).unwrap();
         app.remove_node(&id.to_string()).unwrap();
         assert!(app.roles_map().unwrap().is_empty());
+    }
+
+    #[test]
+    fn occurrences_allow_multiple_date_parents() {
+        let (app, id) = app_with_task();
+        app.link_with_role("2027-01-04", &id.to_string(), Some(LinkRole::Occurrence))
+            .unwrap();
+        app.link_with_role("2027-01-05", &id.to_string(), Some(LinkRole::Occurrence))
+            .unwrap();
+        let parents = app.date_parents_of(&id.to_string()).unwrap();
+        assert_eq!(parents.len(), 3);
+        assert_eq!(
+            parents
+                .iter()
+                .filter(|(_, role)| *role == Some(LinkRole::Occurrence))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn meeting_start_and_end_share_one_day() {
+        let app = App::open_in_memory().unwrap();
+        let root = app.add_root("projet").unwrap();
+        let (id, _) = app.add_child("réunion", &root.to_string()).unwrap();
+        app.link_with_role("2026-01-15T14:30", &id.to_string(), Some(LinkRole::Start))
+            .unwrap();
+        app.link_with_role("2026-01-15T15:30", &id.to_string(), Some(LinkRole::End))
+            .unwrap();
+        let parents = app.date_parents_of(&id.to_string()).unwrap();
+        assert!(parents.contains(&("2026-01-15T14:30".into(), Some(LinkRole::Start))));
+        assert!(parents.contains(&("2026-01-15T15:30".into(), Some(LinkRole::End))));
+    }
+
+    #[test]
+    fn meeting_rejects_different_days_and_reverse_order() {
+        let app = App::open_in_memory().unwrap();
+        let root = app.add_root("projet").unwrap();
+        let (other_day, _) = app.add_child("autre jour", &root.to_string()).unwrap();
+        app.link_with_role(
+            "2026-01-15T14:30",
+            &other_day.to_string(),
+            Some(LinkRole::Start),
+        )
+        .unwrap();
+        assert!(
+            app.link_with_role(
+                "2026-01-16T15:30",
+                &other_day.to_string(),
+                Some(LinkRole::End),
+            )
+            .is_err()
+        );
+
+        let (reverse, _) = app.add_child("ordre inverse", &root.to_string()).unwrap();
+        app.link_with_role(
+            "2026-01-15T14:30",
+            &reverse.to_string(),
+            Some(LinkRole::End),
+        )
+        .unwrap();
+        assert!(
+            app.link_with_role(
+                "2026-01-15T15:30",
+                &reverse.to_string(),
+                Some(LinkRole::Start),
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn flexible_date_parents_are_explicit_and_typed() {
+        let app = App::open_in_memory().unwrap();
+        let (year_task, _) = app.add_child("tâche annuelle", "2026").unwrap();
+        assert_eq!(
+            app.date_parents_of(&year_task.to_string()).unwrap(),
+            vec![("2026".into(), Some(LinkRole::Declared))]
+        );
+        let (meeting, _) = app.add_child("réunion", "2026-01-15T14:30").unwrap();
+        assert_eq!(
+            app.date_parents_of(&meeting.to_string()).unwrap(),
+            vec![("2026-01-15T14:30".into(), Some(LinkRole::Start))]
+        );
+
+        let conflict = App::open_in_memory().unwrap();
+        conflict.add_root("2026").unwrap();
+        assert!(conflict.add_child("enfant", "2026").is_err());
+        let root = conflict.add_root("root").unwrap();
+        let ordinary = conflict.add_child("2026-W03", &root.to_string()).unwrap();
+        assert!(
+            !conflict
+                .full_graph()
+                .unwrap()
+                .get(ordinary.0)
+                .unwrap()
+                .is_date_root()
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, deprecated)]
+mod tests_add_options {
+    use super::*;
+
+    fn options(
+        due: Option<&str>,
+        at: Option<&str>,
+        until: Option<&str>,
+        category: Option<&str>,
+    ) -> AddOptions {
+        AddOptions {
+            due: due.map(str::to_string),
+            at: at.map(str::to_string),
+            until: until.map(str::to_string),
+            category: category.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn add_with_due_and_meeting_options() {
+        let app = App::open_in_memory().unwrap();
+        let (id, _) = app
+            .add_child_with_options(
+                "Réunion",
+                "2026-01-15",
+                options(
+                    Some("2026-01-16"),
+                    Some("2026-01-15T14:30"),
+                    Some("2026-01-15T15:30"),
+                    None,
+                ),
+            )
+            .unwrap();
+        let parents = app.date_parents_of(&id.to_string()).unwrap();
+        assert_eq!(parents.len(), 4);
+        for expected in [
+            ("2026-01-15", LinkRole::Declared),
+            ("2026-01-16", LinkRole::Due),
+            ("2026-01-15T14:30", LinkRole::Start),
+            ("2026-01-15T15:30", LinkRole::End),
+        ] {
+            assert!(parents.contains(&(expected.0.into(), Some(expected.1))));
+        }
+    }
+
+    #[test]
+    fn category_is_reused_across_dates() {
+        let app = App::open_in_memory().unwrap();
+        let (first, category) = app
+            .add_child_with_options(
+                "Première tâche",
+                "2026-07-01",
+                options(None, None, None, Some("Vacances")),
+            )
+            .unwrap();
+        let (second, same_category) = app
+            .add_child_with_options(
+                "Seconde tâche",
+                "2026-07-02",
+                options(None, None, None, Some("Vacances")),
+            )
+            .unwrap();
+        assert_eq!(category, same_category);
+        assert_ne!(first, second);
+        assert_eq!(app.node_kind(category).unwrap(), Some(NodeKind::Category));
+        let graph = app.full_graph().unwrap();
+        assert_eq!(graph.parents(first), &[category]);
+        assert_eq!(graph.parents(second), &[category]);
+        assert_eq!(graph.parents(category).len(), 2);
+    }
+
+    #[test]
+    fn category_due_diamond_is_rejected_before_any_write() {
+        let app = App::open_in_memory().unwrap();
+        app.add_child_with_options(
+            "Existante",
+            "2026-07-01",
+            options(None, None, None, Some("Vacances")),
+        )
+        .unwrap();
+        let before = app.all_nodes().unwrap().len();
+        let result = app.add_child_with_options(
+            "Diamant",
+            "2026-07-01",
+            options(Some("2026-07-01"), None, None, Some("Vacances")),
+        );
+        assert!(result.is_err());
+        assert_eq!(app.all_nodes().unwrap().len(), before);
+    }
+
+    #[test]
+    fn invalid_options_are_rejected_before_any_write() {
+        let app = App::open_in_memory().unwrap();
+        let before = app.all_nodes().unwrap().len();
+        assert!(
+            app.add_child_with_options(
+                "Inverse",
+                "2026-01-15",
+                options(
+                    None,
+                    Some("2026-01-15T15:30"),
+                    Some("2026-01-15T14:30"),
+                    None,
+                ),
+            )
+            .is_err()
+        );
+        assert!(
+            app.add_child_with_options(
+                "Due floue",
+                "2026-01-15",
+                options(Some("2026"), None, None, None),
+            )
+            .is_err()
+        );
+        assert!(
+            app.add_child_with_options(
+                "Doublon",
+                "2026-01-15",
+                options(Some("2026-01-15"), None, None, None),
+            )
+            .is_err()
+        );
+        assert_eq!(app.all_nodes().unwrap().len(), before);
+    }
+
+    #[test]
+    fn category_requires_a_date_parent() {
+        let app = App::open_in_memory().unwrap();
+        let root = app.add_root("projet").unwrap();
+        let before = app.all_nodes().unwrap().len();
+        assert!(
+            app.add_child_with_options(
+                "tâche",
+                &root.to_string(),
+                options(None, None, None, Some("Vacances")),
+            )
+            .is_err()
+        );
+        assert_eq!(app.all_nodes().unwrap().len(), before);
+    }
+
+    #[test]
+    fn meetings_are_projected_to_their_agenda_day() {
+        let app = App::open_in_memory().unwrap();
+        let (id, _) = app
+            .add_child_with_options(
+                "Planning",
+                "2026-01-15",
+                options(
+                    None,
+                    Some("2026-01-15T14:30"),
+                    Some("2026-01-15T15:30"),
+                    None,
+                ),
+            )
+            .unwrap();
+        let days = app.meetings_by_day("2026-01-14", "2026-01-16").unwrap();
+        assert_eq!(days.len(), 1);
+        assert_eq!(days[0].day, "2026-01-15");
+        assert_eq!(days[0].meetings.len(), 1);
+        assert_eq!(days[0].meetings[0].id, id);
+        assert_eq!(
+            days[0].meetings[0].start.as_deref(),
+            Some("2026-01-15T14:30")
+        );
+        assert_eq!(days[0].meetings[0].end.as_deref(), Some("2026-01-15T15:30"));
+        assert!(
+            app.meetings_by_day("2026-01-16", "2026-01-16")
+                .unwrap()
+                .is_empty()
+        );
     }
 }

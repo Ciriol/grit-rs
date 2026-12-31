@@ -79,8 +79,20 @@ pub(crate) fn short_date(iso: &str) -> String {
     let b = iso.as_bytes();
     if b.len() == 10 && b[4] == b'-' && b[7] == b'-' {
         format!("{}/{}", &iso[8..10], &iso[5..7])
+    } else if b.len() >= 16 && b[4] == b'-' && b[7] == b'-' && (b[10] == b'T' || b[10] == b't') {
+        format!("{}/{} {}", &iso[8..10], &iso[5..7], &iso[11..])
     } else {
         iso.to_string()
+    }
+}
+
+/// Compact time-of-day for an instant stamp; other stamps use `short_date`.
+pub(crate) fn short_time(stamp: &str) -> String {
+    let bytes = stamp.as_bytes();
+    if bytes.len() >= 16 && (bytes[10] == b'T' || bytes[10] == b't') {
+        stamp[11..].to_string()
+    } else {
+        short_date(stamp)
     }
 }
 
