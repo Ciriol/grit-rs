@@ -837,7 +837,6 @@ fn handle_agenda_keys(tui: &mut Tui, key: KeyEvent) -> bool {
 mod tests {
     use super::*;
     use grit_rs_core::app::App;
-    use grit_rs_core::plugin::PluginError;
     use ratatui::backend::TestBackend;
     use ratatui::layout::Rect;
     use state::InputAction;
@@ -1105,7 +1104,7 @@ mod tests {
 
     #[test]
     fn armed_link_unlink_move_target_calendar_date() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         let mut tui = tui_with_data(); // view = 2020-11-10
         tui.app.add_child("later", "2020-11-12").unwrap();
         let milk = tui
@@ -1194,7 +1193,7 @@ mod tests {
 
     #[test]
     fn armed_link_on_future_date_cell_by_click_and_in_dates_picker() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         tui.app.add_child("later", "2020-11-12").unwrap();
@@ -1635,7 +1634,7 @@ mod tests {
 
     #[test]
     fn add_task_on_future_mock_date_after_click() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         // click on a future date cell -> view becomes a mock date (id 0)
@@ -1680,7 +1679,7 @@ mod tests {
 
     #[test]
     fn dashboard_calendar_focus_navigation() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         let mut tui = tui_with_data(); // view = 2020-11-10
         // month stats: 2020-11-10 subtree = trash, laundry, groceries, Bread, Milk
         let stats = tui.cal_month_stats();
@@ -1715,7 +1714,7 @@ mod tests {
 
     #[test]
     fn dashboard_agenda_focus_and_mouse_click() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         let mut tui = tui_with_data();
         check_named(&tui, "Take out the trash");
@@ -1746,7 +1745,7 @@ mod tests {
 
     #[test]
     fn undated_roots_stable_across_clicks_on_same_date() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         use ratatui::layout::Rect;
         // view = 2020-11-10 (a date node). Two undated roots sharing a
         // cross-linked child: each root's connected component then contains
@@ -1801,7 +1800,7 @@ mod tests {
 
     #[test]
     fn theme_cycle_key_persists_and_recolors() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         grit_rs_core::i18n::init(Some("en"));
         let _ = date::parse_date("2020-11-10");
         let mut tui = tui_with_data();
@@ -1941,7 +1940,7 @@ mod tests {
 
     #[test]
     fn calendar_day_cell_split_diagonal_on_cross_link() {
-        use grit_rs_core::date::{self, Date};
+        use grit_rs_core::date;
         grit_rs_core::i18n::init(Some("fr"));
         let app = App::open_in_memory().unwrap();
         let (a, _) = app.add_child("task a", "2020-11-10").unwrap();

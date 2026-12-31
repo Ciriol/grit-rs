@@ -428,6 +428,7 @@ mod tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests_opts {
     use super::*;
     use crate::model::Node;

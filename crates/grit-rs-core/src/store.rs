@@ -1279,6 +1279,7 @@ mod tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests2 {
     use super::*;
 
