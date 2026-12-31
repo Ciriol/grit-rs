@@ -20,9 +20,10 @@ pub use fluent_bundle::{FluentArgs, FluentValue};
 
 const EN_FTL: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/en.ftl"));
 const FR_FTL: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/fr.ftl"));
+const JA_FTL: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/ja.ftl"));
 
 /// Locales shipped in the binary.
-pub const AVAILABLE: &[&str] = &["en", "fr"];
+pub const AVAILABLE: &[&str] = &["en", "fr", "ja"];
 /// Fallback locale, always loaded last.
 pub const DEFAULT_LOCALE: &str = "en";
 
@@ -34,6 +35,7 @@ fn resource_for(lang: &LanguageIdentifier) -> Option<FluentResource> {
     let src = match lang.language.as_str() {
         "en" => EN_FTL,
         "fr" => FR_FTL,
+        "ja" => JA_FTL,
         _ => return None,
     };
     FluentResource::try_new(src.to_string()).ok()
@@ -220,6 +222,20 @@ mod tests {
     }
 
     #[test]
+    fn japanese_bundle() {
+        init(Some("ja"));
+        assert_eq!(current_locale(), "ja");
+        assert_eq!(t("err-node-not-found"), "ノードが存在しません");
+        assert_eq!(t("month-2"), "2月");
+        assert_eq!(t("day-0"), "月");
+        assert_eq!(t("status-completed"), "完了");
+        // variante régionale : ja-JP négocie vers ja
+        init(Some("ja-JP"));
+        assert_eq!(current_locale(), "ja");
+        assert_eq!(t("err-node-not-found"), "ノードが存在しません");
+    }
+
+    #[test]
     fn unknown_locale_falls_back_to_en() {
         init(Some("es"));
         assert_eq!(t("err-node-not-found"), "node does not exist");
@@ -286,20 +302,30 @@ mod tests {
         assert!(r.is_empty());
     }
 
+    /// Clés d'un fichier .ftl (lignes `clé = valeur`, hors commentaires).
+    fn ftl_keys(src: &str) -> Vec<String> {
+        src.lines()
+            .filter_map(|line| {
+                let line = line.trim_end();
+                if line.starts_with('#') || !line.contains(" =") {
+                    return None;
+                }
+                Some(line.split(" =").next().unwrap().trim().to_string())
+            })
+            .collect()
+    }
+
     #[test]
-    fn every_en_key_exists_in_fr() {
-        for line in EN_FTL.lines() {
-            let line = line.trim_end();
-            if line.starts_with('#') || !line.contains(" =") {
-                continue;
+    fn all_locales_have_the_same_keys() {
+        let en = ftl_keys(EN_FTL);
+        for (name, src) in [("fr", FR_FTL), ("ja", JA_FTL)] {
+            let other = ftl_keys(src);
+            for key in &en {
+                assert!(other.contains(key), "clé manquante dans {name}.ftl: {key}");
             }
-            let key = line.split(" =").next().unwrap().trim();
-            assert!(
-                FR_FTL
-                    .lines()
-                    .any(|l| l.trim_end().starts_with(&format!("{key} ="))),
-                "clé manquante dans fr.ftl: {key}"
-            );
+            for key in &other {
+                assert!(en.contains(key), "clé en trop dans {name}.ftl: {key}");
+            }
         }
     }
 }
