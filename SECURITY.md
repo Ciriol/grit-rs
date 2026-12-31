@@ -4,12 +4,12 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.5.x   | :white_check_mark: |
-| 2.0.x   | :x:                |
-| 1.1.x   | :white_check_mark: |
-| 1.1.0   | :x:                |
+| 4.x     | :white_check_mark: |
+| < 4.0   | :x:                |
 
 ## Reporting a Vulnerability
 
-Add issue in the github projetc
+Please report vulnerabilities **privately** via GitHub Security Advisories:
+<https://github.com/Ciriol/grit-rs/security/advisories/new>
 
+Do **not** open a public issue for a security vulnerability.

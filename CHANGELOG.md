@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Combined `postgres`+`mysql` cargo features build: the MySQL row conversion
+  was compiled out while the MySQL branch remained (`remote.rs`, E0308).
+- Connection errors and `UnsupportedBackend` no longer leak `user:pass@`
+  credentials from connection URLs (`redact_url`).
+- Config file is written with 0600 permissions on Unix (`write_private`).
+- CI (stable job only — sqlx 0.9 needs Rust ≥ 1.94): guard step running
+  `cargo test -p grit-rs-core --features postgres,mysql`.
+
+### Documentation
+
+- `--lang` help lists `ja`; quick-start tree matches the actual commands
+  (Bread/Milk under Get groceries, verified against the real binary).
+- SECURITY.md: supported versions (4.x) and private vulnerability reporting
+  (GitHub Security Advisories, not public issues).
+- `docs/references.md`: arXiv:1407.5011 authorship (Dahlgaard/Knudsen/Rotbart,
+  not Fraigniaud — 0909.2733 is Fraigniaud & Korman), algorithms attributed to
+  mirt-core, arXiv:1709.05709 re-scoped to its actual subject (replica
+  placement, not diamond detection).
+- README (EN/FR): PostgreSQL/MySQL backends marked experimental, not exposed
+  in the published binary, not recommended for a real database.
+
 ## [4.5.0] - 2026-12-29
 
 ### Added
