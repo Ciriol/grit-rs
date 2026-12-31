@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/grit-logo-reverse.svg">
-    <img src="assets/branding/grit-logo.svg" alt="grit-rs" width="480">
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/branding/grit-logo-reverse.svg">
+    <img src="site/assets/branding/grit-logo.svg" alt="grit-rs" width="480">
   </picture>
 </h1>
 

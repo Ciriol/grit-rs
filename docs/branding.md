@@ -2,7 +2,7 @@
 
 > English · [Français](branding.fr.md)
 
-![grit-rs brand board](../assets/branding/grit-brand-board.svg)
+![grit-rs brand board](../site/assets/branding/grit-brand-board.svg)
 
 ## Concept
 
@@ -19,16 +19,16 @@ dates, and green is reserved for completion.
 
 | Asset | File | Use |
 |---|---|---|
-| Primary logo | [`grit-logo.svg`](../assets/branding/grit-logo.svg) | Light backgrounds, documentation and print |
-| Reverse logo | [`grit-logo-reverse.svg`](../assets/branding/grit-logo-reverse.svg) | Base backgrounds and dark screens |
-| Symbol | [`grit-mark.svg`](../assets/branding/grit-mark.svg) | Small interfaces and product icons |
-| Favicon | [`favicon.svg`](../assets/branding/favicon.svg), [`favicon-32.png`](../assets/branding/favicon-32.png) | Websites and browser tabs |
-| Avatar | [`grit-avatar.png`](../assets/branding/grit-avatar.png) | GitHub organization avatar, 512 × 512 px |
-| Editable avatar | [`grit-avatar.svg`](../assets/branding/grit-avatar.svg) | Source for the PNG avatar |
-| Social card | [`grit-social-card.png`](../assets/branding/grit-social-card.png) | GitHub social preview, 1280 × 640 px |
-| Editable social card | [`grit-social-card.svg`](../assets/branding/grit-social-card.svg) | Source for the PNG social card |
-| Brand board | [`grit-brand-board.svg`](../assets/branding/grit-brand-board.svg) | Presentation and design reference |
-| CSS tokens | [`grit-palette.css`](../assets/branding/grit-palette.css) | Reuse in web interfaces |
+| Primary logo | [`grit-logo.svg`](../site/assets/branding/grit-logo.svg) | Light backgrounds, documentation and print |
+| Reverse logo | [`grit-logo-reverse.svg`](../site/assets/branding/grit-logo-reverse.svg) | Base backgrounds and dark screens |
+| Symbol | [`grit-mark.svg`](../site/assets/branding/grit-mark.svg) | Small interfaces and product icons |
+| Favicon | [`favicon.svg`](../site/assets/branding/favicon.svg), [`favicon-32.png`](../site/assets/branding/favicon-32.png) | Websites and browser tabs |
+| Avatar | [`grit-avatar.png`](../site/assets/branding/grit-avatar.png) | GitHub organization avatar, 512 × 512 px |
+| Editable avatar | [`grit-avatar.svg`](../site/assets/branding/grit-avatar.svg) | Source for the PNG avatar |
+| Social card | [`grit-social-card.png`](../site/assets/branding/grit-social-card.png) | GitHub social preview, 1280 × 640 px |
+| Editable social card | [`grit-social-card.svg`](../site/assets/branding/grit-social-card.svg) | Source for the PNG social card |
+| Brand board | [`grit-brand-board.svg`](../site/assets/branding/grit-brand-board.svg) | Presentation and design reference |
+| CSS tokens | [`grit-palette.css`](../site/assets/branding/grit-palette.css) | Reuse in web interfaces |
 
 Every SVG is self-contained: no script, linked image or external font. The
 wordmark and all board lettering are vector outlines.
@@ -36,9 +36,9 @@ wordmark and all board lettering are vector outlines.
 Regenerate the PNG exports from the repository root with `rsvg-convert`:
 
 ```sh
-rsvg-convert -w 1280 -h 640 -o assets/branding/grit-social-card.png assets/branding/grit-social-card.svg
-rsvg-convert -w 512 -h 512 -o assets/branding/grit-avatar.png assets/branding/grit-avatar.svg
-rsvg-convert -w 32 -h 32 -o assets/branding/favicon-32.png assets/branding/favicon.svg
+rsvg-convert -w 1280 -h 640 -o site/assets/branding/grit-social-card.png site/assets/branding/grit-social-card.svg
+rsvg-convert -w 512 -h 512 -o site/assets/branding/grit-avatar.png site/assets/branding/grit-avatar.svg
+rsvg-convert -w 32 -h 32 -o site/assets/branding/favicon-32.png site/assets/branding/favicon.svg
 ```
 
 ## Palette
@@ -108,6 +108,13 @@ The logo uses a custom vector wordmark; do not retype it in another font.
 Product interfaces use the existing monospace stack. For editorial material,
 use **JetBrains Mono** with `ui-monospace`, `SFMono-Regular`, `Consolas` and
 `monospace` as fallbacks. No font file is bundled with these assets.
+
+## Website
+
+The trilingual site uses these files directly from `site/assets/branding`.
+After changing the generator or the assets, run `python3 scripts/site_build.py`
+from the repository root. It regenerates the English, French and Japanese pages
+and checks that every referenced screenshot and branding asset exists.
 
 ## GitHub setup
 

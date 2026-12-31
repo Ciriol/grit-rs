@@ -2,7 +2,7 @@
 
 > [English](branding.md) · Français
 
-![Planche de l’identité grit-rs](../assets/branding/grit-brand-board.svg)
+![Planche de l’identité grit-rs](../site/assets/branding/grit-brand-board.svg)
 
 ## Concept
 
@@ -19,16 +19,16 @@ la structure et les dates, et le vert est réservé à ce qui est terminé.
 
 | Asset | Fichier | Usage |
 |---|---|---|
-| Logo principal | [`grit-logo.svg`](../assets/branding/grit-logo.svg) | Fonds clairs, documentation et print |
-| Logo inversé | [`grit-logo-reverse.svg`](../assets/branding/grit-logo-reverse.svg) | Fonds Base et écrans sombres |
-| Symbole | [`grit-mark.svg`](../assets/branding/grit-mark.svg) | Petites interfaces et icônes produit |
-| Favicon | [`favicon.svg`](../assets/branding/favicon.svg), [`favicon-32.png`](../assets/branding/favicon-32.png) | Sites web et onglets du navigateur |
-| Avatar | [`grit-avatar.png`](../assets/branding/grit-avatar.png) | Avatar d’organisation GitHub, 512 × 512 px |
-| Avatar modifiable | [`grit-avatar.svg`](../assets/branding/grit-avatar.svg) | Source vectorielle de l’avatar PNG |
-| Carte sociale | [`grit-social-card.png`](../assets/branding/grit-social-card.png) | Prévisualisation GitHub, 1280 × 640 px |
-| Carte sociale modifiable | [`grit-social-card.svg`](../assets/branding/grit-social-card.svg) | Source vectorielle du PNG |
-| Planche de marque | [`grit-brand-board.svg`](../assets/branding/grit-brand-board.svg) | Présentation et référence de design |
-| Tokens CSS | [`grit-palette.css`](../assets/branding/grit-palette.css) | Réutilisation dans les interfaces web |
+| Logo principal | [`grit-logo.svg`](../site/assets/branding/grit-logo.svg) | Fonds clairs, documentation et print |
+| Logo inversé | [`grit-logo-reverse.svg`](../site/assets/branding/grit-logo-reverse.svg) | Fonds Base et écrans sombres |
+| Symbole | [`grit-mark.svg`](../site/assets/branding/grit-mark.svg) | Petites interfaces et icônes produit |
+| Favicon | [`favicon.svg`](../site/assets/branding/favicon.svg), [`favicon-32.png`](../site/assets/branding/favicon-32.png) | Sites web et onglets du navigateur |
+| Avatar | [`grit-avatar.png`](../site/assets/branding/grit-avatar.png) | Avatar d’organisation GitHub, 512 × 512 px |
+| Avatar modifiable | [`grit-avatar.svg`](../site/assets/branding/grit-avatar.svg) | Source vectorielle de l’avatar PNG |
+| Carte sociale | [`grit-social-card.png`](../site/assets/branding/grit-social-card.png) | Prévisualisation GitHub, 1280 × 640 px |
+| Carte sociale modifiable | [`grit-social-card.svg`](../site/assets/branding/grit-social-card.svg) | Source vectorielle du PNG |
+| Planche de marque | [`grit-brand-board.svg`](../site/assets/branding/grit-brand-board.svg) | Présentation et référence de design |
+| Tokens CSS | [`grit-palette.css`](../site/assets/branding/grit-palette.css) | Réutilisation dans les interfaces web |
 
 Tous les SVG sont autonomes : aucun script, aucune image liée et aucune police
 externe. Le logotype et tous les textes de la planche sont vectorisés.
@@ -36,9 +36,9 @@ externe. Le logotype et tous les textes de la planche sont vectorisés.
 Régénérer les exports PNG depuis la racine du dépôt avec `rsvg-convert` :
 
 ```sh
-rsvg-convert -w 1280 -h 640 -o assets/branding/grit-social-card.png assets/branding/grit-social-card.svg
-rsvg-convert -w 512 -h 512 -o assets/branding/grit-avatar.png assets/branding/grit-avatar.svg
-rsvg-convert -w 32 -h 32 -o assets/branding/favicon-32.png assets/branding/favicon.svg
+rsvg-convert -w 1280 -h 640 -o site/assets/branding/grit-social-card.png site/assets/branding/grit-social-card.svg
+rsvg-convert -w 512 -h 512 -o site/assets/branding/grit-avatar.png site/assets/branding/grit-avatar.svg
+rsvg-convert -w 32 -h 32 -o site/assets/branding/favicon-32.png site/assets/branding/favicon.svg
 ```
 
 ## Palette
@@ -110,6 +110,14 @@ autre police. Les interfaces produit conservent leur pile monospace existante.
 Pour les supports éditoriaux, utiliser **JetBrains Mono** avec `ui-monospace`,
 `SFMono-Regular`, `Consolas` et `monospace` comme replis. Aucun fichier de
 police n’est inclus dans les assets.
+
+## Site web
+
+Le site trilingue utilise directement ces fichiers depuis
+`site/assets/branding`. Après une modification du générateur ou des assets,
+exécuter `python3 scripts/site_build.py` depuis la racine du dépôt. Cette
+commande régénère les pages anglaise, française et japonaise et vérifie que
+chaque capture et asset de branding référencé existe.
 
 ## Configuration GitHub
 

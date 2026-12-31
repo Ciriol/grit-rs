@@ -11,6 +11,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 
 PANELS = ["dashboard", "tree", "calendar", "agenda", "graph", "settings", "help", "palette"]
+BRANDING_ASSETS = [
+    "favicon.svg",
+    "favicon-32.png",
+    "grit-mark.svg",
+    "grit-logo-reverse.svg",
+    "grit-social-card.png",
+    "grit-palette.css",
+]
 
 CONTENT = {
     "en": {
@@ -19,7 +27,7 @@ CONTENT = {
         "nav_panels": "Panels",
         "nav_commands": "Commands",
         "nav_install": "Install",
-        "hero_tagline": "A multitree personal task manager — ratatui TUI + CLI, backed by SQLite.",
+        "hero_tagline": "Structured momentum — a multitree personal task manager with ratatui TUI + CLI, backed by SQLite.",
         "hero_pitch": ("Tasks can have several parents at once (a multitree DAG) without ever being "
                        "duplicated: check a task once and it is done everywhere. Dates are first-class "
                        "nodes, so a task can live under a day, and intervals [X,Y] span periods. "
@@ -110,7 +118,7 @@ CONTENT = {
         "nav_panels": "Panels",
         "nav_commands": "Commandes",
         "nav_install": "Installation",
-        "hero_tagline": "Un gestionnaire de tâches personnel multitree — TUI ratatui + CLI, adossé à SQLite.",
+        "hero_tagline": "Structured momentum — un gestionnaire de tâches personnel multitree avec TUI ratatui + CLI, adossé à SQLite.",
         "hero_pitch": ("Une tâche peut avoir plusieurs parents à la fois (DAG multitree) sans jamais "
                        "être dupliquée : on la coche une fois et elle est faite partout. Les dates sont "
                        "des nœuds à part entière : une tâche peut vivre sous un jour, et les intervalles "
@@ -201,7 +209,7 @@ CONTENT = {
         "nav_panels": "パネル",
         "nav_commands": "コマンド",
         "nav_install": "インストール",
-        "hero_tagline": "マルチツリー・パーソナルタスクマネージャー — ratatui TUI + CLI、SQLite バックエンド。",
+        "hero_tagline": "Structured momentum — マルチツリー・パーソナルタスクマネージャー。ratatui TUI + CLI、SQLite バックエンド。",
         "hero_pitch": ("タスクは複数の親を同時に持てます（マルチツリーDAG）。重複なく、"
                        "一度チェックすればどこでも完了になります。日付は一級のノードなので、"
                        "タスクをある日の下に置いたり、[X,Y] の区間で期間を表現できます。"
@@ -295,13 +303,25 @@ TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{description}">
+<link rel="canonical" href="https://ciriol.github.io/grit-rs/{lang}/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{description}">
+<meta property="og:url" content="https://ciriol.github.io/grit-rs/{lang}/">
+<meta property="og:image" content="https://ciriol.github.io/grit-rs/assets/branding/grit-social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="grit-rs — Structured momentum">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../assets/branding/grit-palette.css">
 <link rel="stylesheet" href="../assets/style.css">
-<link rel="icon" href="data:,">
+<link rel="icon" href="../assets/branding/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="../assets/branding/favicon-32.png" type="image/png">
 </head>
 <body>
 <header>
   <div class="wrap">
-    <span class="logo">grit-rs</span>
+    <a class="brand" href="../{lang}/" aria-label="grit-rs"><img class="logo-mark" src="../assets/branding/grit-mark.svg" alt="" width="32" height="32"><span class="logo">grit-rs</span></a>
     <nav>
       <a href="#panels">{nav_panels}</a>
       <a href="#commands">{nav_commands}</a>
@@ -317,7 +337,7 @@ TEMPLATE = """<!DOCTYPE html>
 </header>
 <main class="wrap">
   <section class="hero">
-    <h1>grit-rs</h1>
+    <h1><img class="hero-logo" src="../assets/branding/grit-logo-reverse.svg" alt="grit-rs" width="480" height="128"></h1>
     <p class="tagline">{hero_tagline}</p>
     <p>{hero_pitch}</p>
     <p class="cta">
@@ -468,6 +488,10 @@ def main() -> None:
             f = SITE / "assets" / "shots" / f"{p}-{lang}.png"
             assert f.exists(), f"screenshot manquant: {f}"
     print("tous les screenshots référencés existent ✓")
+    for name in BRANDING_ASSETS:
+        f = SITE / "assets" / "branding" / name
+        assert f.exists(), f"asset de branding manquant: {f}"
+    print("tous les assets de branding référencés existent ✓")
 
 
 if __name__ == "__main__":
