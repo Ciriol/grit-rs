@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grit-rs</title>
+<meta http-equiv="refresh" content="1; url=en/">
+<script>
+  // Redirection vers la langue : choix mémorisé > langue du navigateur > en.
+  var lang = 'en';
+  try {
+    var saved = localStorage.getItem('grit-site-lang');
+    if (saved) { lang = saved; }
+    else {
+      var nav = (navigator.language || 'en').slice(0, 2).toLowerCase();
+      if (nav === 'fr' || nav === 'ja') { lang = nav; }
+    }
+  } catch (e) {}
+  if (['en', 'fr', 'ja'].indexOf(lang) < 0) { lang = 'en'; }
+  location.replace(lang + '/');
+</script>
+</head>
+<body>
+<p>
+  <a href="en/">English</a> ·
+  <a href="fr/">Français</a> ·
+  <a href="ja/">日本語</a>
+</p>
+</body>
+</html>
