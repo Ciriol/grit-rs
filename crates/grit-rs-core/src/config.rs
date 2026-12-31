@@ -6,7 +6,7 @@
 //! CLI flags > environment (`GRIT_BACKEND` / `GRIT_DB` / `GRIT_READONLY`) >
 //! config file > defaults.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Parsed config file (all keys optional; missing keys fall back to defaults).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -88,7 +88,7 @@ impl Config {
         if let Some(r) = self.readonly {
             text.push_str(&format!("readonly = {r}\n"));
         }
-        std::fs::write(path, text)
+        write_private(&path, &text)
     }
 
     /// Set one key and persist.
@@ -101,6 +101,20 @@ impl Config {
         }
         self.save()
     }
+}
+
+/// Écrit le fichier de configuration avec des permissions restreintes : il
+/// peut contenir une URL de connexion avec identifiants (`user:pass@host`).
+/// Sur Unix, le fichier est ramené en 0600 (lecture/écriture propriétaire
+/// uniquement) ; sur les autres plateformes, simple écriture.
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    std::fs::write(path, text)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
 
 /// Fully resolved backend configuration (CLI > env > config file > default).
@@ -158,5 +172,22 @@ mod tests {
         assert_eq!(c.db, Some(PathBuf::from("/tmp/x.db")));
         assert_eq!(c.readonly, Some(true));
         assert!(Config::parse("").backend.is_none());
+    }
+
+    #[test]
+    fn write_private_restricts_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        write_private(&path, "db = \"/tmp/x.db\"\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "db = \"/tmp/x.db\"\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "config doit être en 0600, trouvé {mode:o}");
+        }
     }
 }
