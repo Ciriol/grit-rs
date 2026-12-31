@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grit-rs — multitree task manager (TUI + CLI)</title>
+<meta name="description" content="grit-rs: a multitree personal task manager with a ratatui TUI and a CLI, backed by SQLite. English, Français, 日本語.">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="logo">grit-rs</span>
+    <nav>
+      <a href="#panels">Panels</a>
+      <a href="#commands">Commands</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Ciriol/grit-rs">GitHub</a>
+    </nav>
+    <div class="langs">
+      <a href="../en/" data-lang="en">EN</a>
+      <a href="../fr/" data-lang="fr">FR</a>
+      <a href="../ja/" data-lang="ja">JA</a>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1>grit-rs</h1>
+    <p class="tagline">A multitree personal task manager — ratatui TUI + CLI, backed by SQLite.</p>
+    <p>Tasks can have several parents at once (a multitree DAG) without ever being duplicated: check a task once and it is done everywhere. Dates are first-class nodes, so a task can live under a day, and intervals [X,Y] span periods. Storage stays compatible with the original Go grit.</p>
+    <p class="cta">
+      <a class="btn primary" href="https://github.com/Ciriol/grit-rs">★ GitHub</a>
+      <a class="btn" href="https://crates.io/crates/grit-rs">crates.io</a>
+    </p>
+    <img class="shot hero-shot" src="../assets/shots/dashboard-en.png" alt="grit-rs TUI dashboard: tree, agenda and calendar panes">
+  </section>
+
+  <section id="features">
+    <h2>Features</h2>
+    <div class="grid">
+      <div class="card"><h3>Multitree, not a tree</h3><p>A task can have multiple parents. Invariants are enforced: no cycles, no diamonds, no dangling links (grit-rs doctor audits the whole base).</p></div>
+      <div class="card"><h3>3-pane TUI</h3><p>Tree + agenda + calendar with vim keys, one-key check, cross-links, mouse support and overlay mods: graph and settings.</p></div>
+      <div class="card"><h3>Calendar &amp; holidays</h3><p>Legal holidays for France, UK, US and Japan (国民の祝日) with Nerd Font icons and colors; declared/due link roles and [X,Y] interval queries.</p></div>
+      <div class="card"><h3>Graph views</h3><p>Layered sub-DAG or whole-database graph, ids-only labels, click to select, drag to pan, fold/unfold subtrees.</p></div>
+      <div class="card"><h3>CLI &amp; interop</h3><p>Full command line, iCal import (VTODO/VEVENT), Graphviz DOT and .gtui exports, shell completions, hot backup, doctor.</p></div>
+      <div class="card"><h3>i18n built in</h3><p>Interface in English, Français and 日本語 (Mozilla Fluent). The holiday country is a separate setting, independent from the UI language.</p></div>
+    </div>
+  </section>
+
+  <section id="panels">
+    <h2>Panels</h2>
+    <div class="gallery">
+      <figure><img class="shot" src="../assets/shots/dashboard-en.png" alt="Dashboard — tree, agenda and calendar at a glance" loading="lazy"><figcaption><strong>Dashboard</strong> — tree, agenda and calendar at a glance</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/tree-en.png" alt="Tree + stat — the task tree with the stat pane below" loading="lazy"><figcaption><strong>Tree + stat</strong> — the task tree with the stat pane below</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/calendar-en.png" alt="Calendar — month grid with legal holidays (icon + color)" loading="lazy"><figcaption><strong>Calendar</strong> — month grid with legal holidays (icon + color)</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/agenda-en.png" alt="Agenda — 30-day window, dated rows and undated roots" loading="lazy"><figcaption><strong>Agenda</strong> — 30-day window, dated rows and undated roots</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/graph-en.png" alt="Graph — the whole database as a layered DAG" loading="lazy"><figcaption><strong>Graph</strong> — the whole database as a layered DAG</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/settings-en.png" alt="Settings — theme, language, holiday country, week start…" loading="lazy"><figcaption><strong>Settings</strong> — theme, language, holiday country, week start…</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/help-en.png" alt="Help — built-in key binding reference (?)" loading="lazy"><figcaption><strong>Help</strong> — built-in key binding reference (?)</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/palette-en.png" alt="Palette — command palette (:)" loading="lazy"><figcaption><strong>Palette</strong> — command palette (:)</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="commands">
+    <h2>Commands</h2>
+    <h3>CLI reference</h3>
+    <table>
+      <tr><td><code>grit-rs / tui</code></td><td>open the TUI on today&#x27;s tree</td></tr>
+      <tr><td><code>add [-p PRED|-r] [-a ALIAS] NAME…</code></td><td>new task (under PRED, default today) / root / alias</td></tr>
+      <tr><td><code>tree [NODE] · ls [NODE|all] · find TEXT</code></td><td>browse and search</td></tr>
+      <tr><td><code>check / uncheck NODE…</code></td><td>check / uncheck (automatic propagation)</td></tr>
+      <tr><td><code>link ORIGIN TARGETS… · unlink · move</code></td><td>cross-links and moves between parents</td></tr>
+      <tr><td><code>rename NODE NAME… · alias ID ALIAS</code></td><td>rename, set an alias</td></tr>
+      <tr><td><code>remove [-r] NODE…</code></td><td>delete (recursively with -r)</td></tr>
+      <tr><td><code>import [FILE] · export [NODE]</code></td><td>indented-lines import / export</td></tr>
+      <tr><td><code>ical import FILE|DIR</code></td><td>iCal import: VTODO/VEVENT → tasks under their DUE/DTSTART date</td></tr>
+      <tr><td><code>graph [NODE] · dot [NODE|all] · gtui [NODE|all]</code></td><td>graph exports: ASCII, Graphviz DOT, .gtui</td></tr>
+      <tr><td><code>stat NODE</code></td><td>node info: neighbors, status, progress, dates</td></tr>
+      <tr><td><code>doctor</code></td><td>audit multitree invariants (cycles, diamonds, dangling links)</td></tr>
+      <tr><td><code>backup [DEST]</code></td><td>hot SQLite backup (default &lt;db&gt;.bak)</td></tr>
+      <tr><td><code>--db PATH · --lang en|fr|ja · --readonly</code></td><td>global options (env: GRIT_DB, GRIT_LANG…)</td></tr>
+    </table>
+    <h3>TUI key bindings</h3>
+    <table>
+      <tr><td><code>j/k, ↑/↓</code></td><td>navigate</td></tr>
+      <tr><td><code>space / x</code></td><td>check / uncheck</td></tr>
+      <tr><td><code>a / A</code></td><td>add a child / a root</td></tr>
+      <tr><td><code>r · e</code></td><td>rename · alias (empty = remove)</td></tr>
+      <tr><td><code>L / u / m then Enter</code></td><td>arm a link / unlink / move, apply on the target</td></tr>
+      <tr><td><code>g / w</code></td><td>graph mod (sub-DAG or whole base with a)</td></tr>
+      <tr><td><code>Tab · BackTab / c</code></td><td>cycle mods (dashboard → graph → settings) · cycle panes</td></tr>
+      <tr><td><code>S</code></td><td>settings view</td></tr>
+      <tr><td><code>t · T · , / .</code></td><td>date list · today · previous / next day</td></tr>
+      <tr><td><code>C · O · / · : · s</code></td><td>hide completed · sort · filter · palette · stat</td></tr>
+      <tr><td><code>mouse click</code></td><td>pick a calendar date, an agenda row or a tree task</td></tr>
+      <tr><td><code>? · q</code></td><td>help · quit</td></tr>
+    </table>
+    <p class="note">Full reference in the repository: docs/commands.md and docs/tui.md.</p>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p>Requires Rust ≥ 1.89 (MSRV). A Nerd Font is recommended for the TUI icons.</p>
+    <div class="install-grid">
+      <div>
+        <h3>From crates.io</h3>
+        <pre>cargo install grit-rs</pre>
+      </div>
+      <div>
+        <h3>From source</h3>
+        <pre>git clone https://github.com/Ciriol/grit-rs
+cd grit-rs
+cargo build --release</pre>
+      </div>
+    </div>
+    <ul>
+      <li>Database: SQLite at ~/.config/grit/graph.db (override with --db / GRIT_DB).</li>
+      <li>Storage compatible with the original Go grit — same file, same schema.</li>
+      <li>Interface language: --lang / GRIT_LANG, or the settings view (S).</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>grit-rs — Rust reimplementation of climech/grit · site deployed with GitHub Actions · screenshots generated by crates/grit-rs-tui/examples/screenshot.rs</p>
+    <p>
+      <a href="https://github.com/Ciriol/grit-rs">GitHub</a> ·
+      <a href="https://crates.io/crates/grit-rs">crates.io</a> ·
+      <a href="https://github.com/Ciriol/grit-rs/tree/master/docs">docs</a>
+    </p>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

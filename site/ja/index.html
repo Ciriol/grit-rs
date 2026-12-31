@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grit-rs — マルチツリー・タスクマネージャー (TUI + CLI)</title>
+<meta name="description" content="grit-rs: ratatui TUI と CLI を備えたマルチツリー・パーソナルタスクマネージャー。SQLite バックエンド。English, Français, 日本語。">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="logo">grit-rs</span>
+    <nav>
+      <a href="#panels">パネル</a>
+      <a href="#commands">コマンド</a>
+      <a href="#install">インストール</a>
+      <a href="https://github.com/Ciriol/grit-rs">GitHub</a>
+    </nav>
+    <div class="langs">
+      <a href="../en/" data-lang="en">EN</a>
+      <a href="../fr/" data-lang="fr">FR</a>
+      <a href="../ja/" data-lang="ja">JA</a>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1>grit-rs</h1>
+    <p class="tagline">マルチツリー・パーソナルタスクマネージャー — ratatui TUI + CLI、SQLite バックエンド。</p>
+    <p>タスクは複数の親を同時に持てます（マルチツリーDAG）。重複なく、一度チェックすればどこでも完了になります。日付は一級のノードなので、タスクをある日の下に置いたり、[X,Y] の区間で期間を表現できます。ストレージはオリジナルの Go 版 grit と互換です。</p>
+    <p class="cta">
+      <a class="btn primary" href="https://github.com/Ciriol/grit-rs">★ GitHub</a>
+      <a class="btn" href="https://crates.io/crates/grit-rs">crates.io</a>
+    </p>
+    <img class="shot hero-shot" src="../assets/shots/dashboard-ja.png" alt="grit-rs TUI ダッシュボード: ツリー、アジェンダ、カレンダーのパネル">
+  </section>
+
+  <section id="features">
+    <h2>機能</h2>
+    <div class="grid">
+      <div class="card"><h3>ツリーではなくマルチツリー</h3><p>タスクは複数の親を持てます。不変条件を保証: 循環なし、ダイアモンドなし、ぶら下がりリンクなし（grit-rs doctor が全体を監査）。</p></div>
+      <div class="card"><h3>3ペイン TUI</h3><p>ツリー + アジェンダ + カレンダー。vim キー、ワンキーチェック、クロスリンク、マウス対応、グラフと設定のオーバーレイmod。</p></div>
+      <div class="card"><h3>カレンダーと祝日</h3><p>フランス・イギリス・アメリカ・日本の法定祝日（国民の祝日）をNerd Fontアイコンと色で表示。宣言日/期日のリンクロールと [X,Y] 区間クエリ。</p></div>
+      <div class="card"><h3>グラフ表示</h3><p>サブDAGまたはデータベース全体のレイヤードグラフ。IDのみラベル、クリックで選択、ドラッグでパン、サブツリーの折り畳み。</p></div>
+      <div class="card"><h3>CLI と相互運用</h3><p>フルコマンドライン、iCalインポート（VTODO/VEVENT）、Graphviz DOT と .gtui エクスポート、シェル補完、ホットバックアップ、doctor。</p></div>
+      <div class="card"><h3>組み込み i18n</h3><p>インターフェースは English、Français、日本語（Mozilla Fluent）。祝日の国はUI言語とは別の設定です。</p></div>
+    </div>
+  </section>
+
+  <section id="panels">
+    <h2>パネル</h2>
+    <div class="gallery">
+      <figure><img class="shot" src="../assets/shots/dashboard-ja.png" alt="ダッシュボード — ツリー、アジェンダ、カレンダーを一望" loading="lazy"><figcaption><strong>ダッシュボード</strong> — ツリー、アジェンダ、カレンダーを一望</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/tree-ja.png" alt="ツリー + stat — タスクツリーと下部のstatパネル" loading="lazy"><figcaption><strong>ツリー + stat</strong> — タスクツリーと下部のstatパネル</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/calendar-ja.png" alt="カレンダー — 月表示と法定祝日（アイコン＋色）" loading="lazy"><figcaption><strong>カレンダー</strong> — 月表示と法定祝日（アイコン＋色）</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/agenda-ja.png" alt="アジェンダ — 30日間のウィンドウ、日付行と日付なしルート" loading="lazy"><figcaption><strong>アジェンダ</strong> — 30日間のウィンドウ、日付行と日付なしルート</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/graph-ja.png" alt="グラフ — データベース全体をレイヤードDAGで表示" loading="lazy"><figcaption><strong>グラフ</strong> — データベース全体をレイヤードDAGで表示</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/settings-ja.png" alt="設定 — テーマ、言語、祝日の国、週の始まり…" loading="lazy"><figcaption><strong>設定</strong> — テーマ、言語、祝日の国、週の始まり…</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/help-ja.png" alt="ヘルプ — 内蔵キーバインド参照（?）" loading="lazy"><figcaption><strong>ヘルプ</strong> — 内蔵キーバインド参照（?）</figcaption></figure>
+      <figure><img class="shot" src="../assets/shots/palette-ja.png" alt="パレット — コマンドパレット（:）" loading="lazy"><figcaption><strong>パレット</strong> — コマンドパレット（:）</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="commands">
+    <h2>コマンド</h2>
+    <h3>CLI リファレンス</h3>
+    <table>
+      <tr><td><code>grit-rs / tui</code></td><td>今日のツリーでTUIを開く</td></tr>
+      <tr><td><code>add [-p PRED|-r] [-a ALIAS] NAME…</code></td><td>新規タスク（PREDの下、デフォルトは今日）/ ルート / エイリアス</td></tr>
+      <tr><td><code>tree [NODE] · ls [NODE|all] · find TEXT</code></td><td>閲覧と検索</td></tr>
+      <tr><td><code>check / uncheck NODE…</code></td><td>チェック / 解除（自動伝播）</td></tr>
+      <tr><td><code>link ORIGIN TARGETS… · unlink · move</code></td><td>親の間のクロスリンクと移動</td></tr>
+      <tr><td><code>rename NODE NAME… · alias ID ALIAS</code></td><td>リネーム、エイリアス設定</td></tr>
+      <tr><td><code>remove [-r] NODE…</code></td><td>削除（-r で再帰的）</td></tr>
+      <tr><td><code>import [FILE] · export [NODE]</code></td><td>インデント行のインポート / エクスポート</td></tr>
+      <tr><td><code>ical import FILE|DIR</code></td><td>iCalインポート: VTODO/VEVENT → DUE/DTSTART の日の下にタスク</td></tr>
+      <tr><td><code>graph [NODE] · dot [NODE|all] · gtui [NODE|all]</code></td><td>グラフエクスポート: ASCII、Graphviz DOT、.gtui</td></tr>
+      <tr><td><code>stat NODE</code></td><td>ノード情報: 隣接、ステータス、進捗、日付</td></tr>
+      <tr><td><code>doctor</code></td><td>マルチツリー不変条件の監査（循環・ダイアモンド・ぶら下がりリンク）</td></tr>
+      <tr><td><code>backup [DEST]</code></td><td>SQLite ホットバックアップ（デフォルト &lt;db&gt;.bak）</td></tr>
+      <tr><td><code>--db PATH · --lang en|fr|ja · --readonly</code></td><td>グローバルオプション（環境変数: GRIT_DB, GRIT_LANG…）</td></tr>
+    </table>
+    <h3>TUI キーバインド</h3>
+    <table>
+      <tr><td><code>j/k, ↑/↓</code></td><td>移動</td></tr>
+      <tr><td><code>space / x</code></td><td>チェック / 解除</td></tr>
+      <tr><td><code>a / A</code></td><td>子 / ルートを追加</td></tr>
+      <tr><td><code>r · e</code></td><td>リネーム · エイリアス（空で削除）</td></tr>
+      <tr><td><code>L / u / m の後 Enter</code></td><td>リンク / 解除 / 移動を待機し、ターゲットで適用</td></tr>
+      <tr><td><code>g / w</code></td><td>グラフmod（a でデータベース全体）</td></tr>
+      <tr><td><code>Tab · BackTab / c</code></td><td>mod切替（ダッシュボード → グラフ → 設定）· ペイン切替</td></tr>
+      <tr><td><code>S</code></td><td>設定ビュー</td></tr>
+      <tr><td><code>t · T · , / .</code></td><td>日付リスト · 今日 · 前日 / 翌日</td></tr>
+      <tr><td><code>C · O · / · : · s</code></td><td>完了を隠す · ソート · フィルター · パレット · stat</td></tr>
+      <tr><td><code>マウスクリック</code></td><td>カレンダーの日付、アジェンダ行、ツリーのタスクを選択</td></tr>
+      <tr><td><code>? · q</code></td><td>ヘルプ · 終了</td></tr>
+    </table>
+    <p class="note">完全なリファレンスはリポジトリの docs/commands.md と docs/tui.md にあります。</p>
+  </section>
+
+  <section id="install">
+    <h2>インストール</h2>
+    <p>Rust ≥ 1.89（MSRV）が必要。TUIのアイコンには Nerd Font を推奨します。</p>
+    <div class="install-grid">
+      <div>
+        <h3>crates.io から</h3>
+        <pre>cargo install grit-rs</pre>
+      </div>
+      <div>
+        <h3>ソースから</h3>
+        <pre>git clone https://github.com/Ciriol/grit-rs
+cd grit-rs
+cargo build --release</pre>
+      </div>
+    </div>
+    <ul>
+      <li>データベース: ~/.config/grit/graph.db の SQLite（--db / GRIT_DB で変更可能）。</li>
+      <li>オリジナルの Go 版 grit とストレージ互換 — 同じファイル、同じスキーマ。</li>
+      <li>UI言語: --lang / GRIT_LANG、または設定ビュー（S）。</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>grit-rs — climech/grit のRust再実装 · GitHub Actions でデプロイ · スクリーンショットは crates/grit-rs-tui/examples/screenshot.rs 生成</p>
+    <p>
+      <a href="https://github.com/Ciriol/grit-rs">GitHub</a> ·
+      <a href="https://crates.io/crates/grit-rs">crates.io</a> ·
+      <a href="https://github.com/Ciriol/grit-rs/tree/master/docs">docs</a>
+    </p>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>
