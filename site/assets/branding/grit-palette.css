@@ -1,0 +1,17 @@
+:root {
+  --grit-base: #1E1E2E;
+  --grit-mantle: #181825;
+  --grit-surface: #313244;
+  --grit-surface-1: #45475A;
+  --grit-cloud: #F5F7FF;
+  --grit-text: #CDD6F4;
+  --grit-subtext: #A6ADC8;
+  --grit-overlay: #6C7086;
+  --grit-mauve: #CBA6F7;
+  --grit-violet: #6D4BA3;
+  --grit-blue: #89B4FA;
+  --grit-green: #A6E3A1;
+  --grit-cyan: #89DCEB;
+  --grit-yellow: #F9E2AF;
+  --grit-red: #F38BA8;
+}

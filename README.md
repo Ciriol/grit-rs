@@ -1,4 +1,11 @@
-<h1 align="center">grit-rs</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/branding/grit-logo-reverse.svg">
+    <img src="site/assets/branding/grit-logo.svg" alt="grit-rs" width="480">
+  </picture>
+</h1>
+
+<p align="center"><b>Structured momentum.</b></p>
 
 <p align="center"><i>English version — <a href="README.fr.md">version française</a></i></p>
 
@@ -130,6 +137,7 @@ $ graph-tui graph.gtui         # pan/zoom navigation in the terminal
 - [iCal import (RFC 5545)](docs/ical.md)
 - [Relation to the original Go tool (issues/PRs, storage compatibility)](docs/compatibility.md)
 - [Development: build, tests, architecture](docs/development.md)
+- [Visual identity and brand assets](docs/branding.md)
 - [Releasing: versioning scheme and release procedure](RELEASING.md)
 - [Scientific references for the multitree model and algorithms](docs/references.md)
 

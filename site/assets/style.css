@@ -1,17 +1,17 @@
 /* grit-rs site — dark theme assorti au TUI (catppuccin mocha). */
 :root {
-  --bg: #1e1e2e;
-  --bg-alt: #181825;
-  --surface: #313244;
-  --surface2: #45475a;
-  --fg: #cdd6f4;
-  --fg-dim: #a6adc8;
-  --mauve: #cba6f7;
-  --blue: #89b4fa;
-  --green: #a6e3a1;
-  --yellow: #f9e2af;
-  --red: #f38ba8;
-  --cyan: #89dceb;
+  --bg: var(--grit-base);
+  --bg-alt: var(--grit-mantle);
+  --surface: var(--grit-surface);
+  --surface2: var(--grit-surface-1);
+  --fg: var(--grit-text);
+  --fg-dim: var(--grit-subtext);
+  --mauve: var(--grit-mauve);
+  --blue: var(--grit-blue);
+  --green: var(--grit-green);
+  --yellow: var(--grit-yellow);
+  --red: var(--grit-red);
+  --cyan: var(--grit-cyan);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -56,6 +56,9 @@ header .wrap {
   padding-bottom: 12px;
   flex-wrap: wrap;
 }
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand:hover { text-decoration: none; }
+.logo-mark { width: 32px; height: 32px; flex: none; }
 .logo { font-weight: bold; color: var(--mauve); font-size: 1.15em; }
 nav { display: flex; gap: 18px; flex: 1; flex-wrap: wrap; }
 nav a { color: var(--fg-dim); }
@@ -75,10 +78,13 @@ nav a:hover { color: var(--fg); }
 
 /* hero */
 .hero { padding: 48px 0 24px; text-align: center; }
-.hero h1 {
-  font-size: 2.6em;
-  margin: 0 0 8px;
-  color: var(--mauve);
+.hero h1 { margin: 0 0 8px; }
+.hero-logo {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  margin: 0 auto 16px;
 }
 .tagline { font-size: 1.2em; color: var(--yellow); margin: 0 0 16px; }
 .hero p { max-width: 760px; margin: 0 auto 16px; color: var(--fg-dim); }
@@ -180,6 +186,6 @@ footer p { margin: 6px 0; }
 
 @media (max-width: 560px) {
   .gallery { grid-template-columns: 1fr; }
-  .hero h1 { font-size: 2em; }
+  .hero { padding-top: 32px; }
   td:first-child { white-space: normal; }
 }

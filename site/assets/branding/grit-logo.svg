@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="128" viewBox="0 0 480 128" role="img" aria-labelledby="title desc">
+  <title id="title">grit-rs</title>
+  <desc id="desc">The grit-rs task-graph symbol beside a custom vector wordmark for light backgrounds.</desc>
+  <rect x="11.5" y="11.5" width="105.0" height="105.0" rx="24.5" fill="#1E1E2E" stroke="#45475A" stroke-width="1.75"/>
+  <path d="M27.250,27.250 100.750,27.250" fill="none" stroke="#313244" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+  <path d="M90.250,41.250 C83.250,30.750 69.250,26.375 56.125,29.875 C39.500,34.250 30.750,48.250 32.500,64.875 C34.250,83.250 47.375,95.500 64.875,96.375 C79.750,97.250 92.000,87.625 95.500,73.625 L95.500,64.875 71.875,64.875" fill="none" stroke="#CBA6F7" stroke-width="11.375" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="56.125" cy="29.875" r="6.125" fill="#89DCEB" stroke="#1E1E2E" stroke-width="2.625"/>
+  <circle cx="32.5" cy="64.875" r="6.125" fill="#89B4FA" stroke="#1E1E2E" stroke-width="2.625"/>
+  <circle cx="64.875" cy="96.375" r="6.125" fill="#F9E2AF" stroke="#1E1E2E" stroke-width="2.625"/>
+  <path d="M68.375,78.875 L78.875,89.375 102.500,61.375" fill="none" stroke="#1E1E2E" stroke-width="15.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M68.375,78.875 L78.875,89.375 102.500,61.375" fill="none" stroke="#A6E3A1" stroke-width="8.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M189.680,48.560 C183.800,40.160 172.880,38.480 164.480,43.520 C154.400,49.400 151.880,63.680 157.760,73.760 C163.640,83.840 178.760,85.520 188.000,77.120 C193.040,72.080 194.720,65.360 194.720,57.800 L194.720,78.800 C194.720,92.240 186.320,98.960 172.880,98.960 C166.160,98.960 160.280,97.280 156.080,93.920" fill="none" stroke="#1E1E2E" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M213.200,85.520 213.200,48.560 M213.200,60.320 C218.240,48.560 229.160,44.360 240.080,48.560" fill="none" stroke="#1E1E2E" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M260.240,53.600 260.240,85.520" fill="none" stroke="#1E1E2E" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292.160,35.120 L292.160,75.440 C292.160,83.840 298.040,87.200 307.280,83.840 M278.720,51.920 305.600,51.920" fill="none" stroke="#1E1E2E" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M322.400,68.720 342.560,68.720" fill="none" stroke="#6D4BA3" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M359.360,85.520 359.360,48.560 M359.360,60.320 C364.400,48.560 375.320,44.360 386.240,48.560" fill="none" stroke="#6D4BA3" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M433.280,53.600 C426.560,45.200 408.080,45.200 403.040,53.600 C398.000,63.680 431.600,63.680 431.600,75.440 C431.600,86.360 409.760,88.880 401.360,78.800" fill="none" stroke="#6D4BA3" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="260.24" cy="39.32" r="4.62" fill="#1E1E2E"/>
+</svg>

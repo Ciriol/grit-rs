@@ -5,13 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>grit-rs — マルチツリー・タスクマネージャー (TUI + CLI)</title>
 <meta name="description" content="grit-rs: ratatui TUI と CLI を備えたマルチツリー・パーソナルタスクマネージャー。SQLite バックエンド。English, Français, 日本語。">
+<link rel="canonical" href="https://ciriol.github.io/grit-rs/ja/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="grit-rs — マルチツリー・タスクマネージャー (TUI + CLI)">
+<meta property="og:description" content="grit-rs: ratatui TUI と CLI を備えたマルチツリー・パーソナルタスクマネージャー。SQLite バックエンド。English, Français, 日本語。">
+<meta property="og:url" content="https://ciriol.github.io/grit-rs/ja/">
+<meta property="og:image" content="https://ciriol.github.io/grit-rs/assets/branding/grit-social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="grit-rs — Structured momentum">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../assets/branding/grit-palette.css">
 <link rel="stylesheet" href="../assets/style.css">
-<link rel="icon" href="data:,">
+<link rel="icon" href="../assets/branding/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="../assets/branding/favicon-32.png" type="image/png">
 </head>
 <body>
 <header>
   <div class="wrap">
-    <span class="logo">grit-rs</span>
+    <a class="brand" href="../ja/" aria-label="grit-rs"><img class="logo-mark" src="../assets/branding/grit-mark.svg" alt="" width="32" height="32"><span class="logo">grit-rs</span></a>
     <nav>
       <a href="#panels">パネル</a>
       <a href="#commands">コマンド</a>
@@ -27,8 +39,8 @@
 </header>
 <main class="wrap">
   <section class="hero">
-    <h1>grit-rs</h1>
-    <p class="tagline">マルチツリー・パーソナルタスクマネージャー — ratatui TUI + CLI、SQLite バックエンド。</p>
+    <h1><img class="hero-logo" src="../assets/branding/grit-logo-reverse.svg" alt="grit-rs" width="480" height="128"></h1>
+    <p class="tagline">Structured momentum — マルチツリー・パーソナルタスクマネージャー。ratatui TUI + CLI、SQLite バックエンド。</p>
     <p>タスクは複数の親を同時に持てます（マルチツリーDAG）。重複なく、一度チェックすればどこでも完了になります。日付は一級のノードなので、タスクをある日の下に置いたり、[X,Y] の区間で期間を表現できます。ストレージはオリジナルの Go 版 grit と互換です。</p>
     <p class="cta">
       <a class="btn primary" href="https://github.com/Ciriol/grit-rs">★ GitHub</a>
