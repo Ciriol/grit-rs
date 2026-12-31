@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
                 .long("lang")
                 .env("GRIT_LANG")
                 .global(true)
-                .help("UI language (available: en, fr; default: en)"),
+                .help("UI language (available: en, fr, ja; default: en)"),
         );
     for p in &cli_plugins {
         for c in p.commands() {

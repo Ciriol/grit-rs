@@ -31,6 +31,13 @@ jobs:
         # tournaient ; les 143 tests unitaires des crates membres (core, tui,
         # cli) n'étaient jamais exécutés en CI.
         run: cargo test --workspace --all-targets
+      - name: test remote backends (features postgres+mysql)
+        # Garde-fou du build combiné (cassé avant le 2026-12-31 : remote.rs E0308)
+        # et des lints de remote.rs (jamais linté sans les features activées).
+        # sqlx 0.9 exige Rust ≥ 1.94 : stable uniquement, jamais le job msrv.
+        run: cargo test -p grit-rs-core --features postgres,mysql
+      - name: clippy remote backends
+        run: cargo clippy -p grit-rs-core --all-targets --features postgres,mysql -- -D warnings
       - name: build release
         run: cargo build --release
       - name: package check

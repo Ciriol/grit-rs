@@ -51,11 +51,13 @@ son sous-arbre, et un parent devient `[x]` quand tous ses enfants le sont
 - **Stockage SQLite** : tables `nodes`/`links` identiques à l'upstream
   (`graph.db` v1 lisible et migrée automatiquement en v2 à l'ouverture :
   colonne `node_uid` pour l'iCal, table `meta` pour l'état UI)
-- **Backends de stockage interchangeables** : SQLite par défaut, plus un fichier
-  JSON plat (`--backend flat --db tasks.json`) et des serveurs PostgreSQL/MySQL
-  derrière les features cargo `postgres`/`mysql` de `grit-rs-core`
-  (`--backend postgres --db postgres://…`) ; `grit-rs migrate --to-backend
-  flat --to-db tasks.json` déplace toute la base entre backends
+- **Backends de stockage** : SQLite par défaut, plus un fichier JSON plat
+  (`--backend flat --db tasks.json`) ; `grit-rs migrate --to-backend
+  flat --to-db tasks.json` déplace toute la base entre backends.
+  Les serveurs PostgreSQL/MySQL existent dans `grit-rs-core` derrière les
+  features cargo `postgres`/`mysql` mais sont **expérimentaux et non exposés
+  dans le binaire publié** (écriture en snapshot complet, pas encore de tests
+  CI live — milestone stockage-3) : déconseillés pour une base réelle
 - **Vue graphe** du sous-DAG en ASCII (`graph`) ou Graphviz (`dot`) ; exports
   de **toute la base** : `grit-rs dot all > all.dot` et
   `grit-rs gtui all > all.gtui` (format natif graph-tui) pour naviguer dans tout
@@ -102,9 +104,9 @@ $ grit-rs check 2
 $ grit-rs tree
 [~] 2026-12-03 (1)
  ├──[ ] Do the laundry (3)
+ ├──[ ] Get groceries (4)
  │   ├──[ ] Bread (5)
  │   └──[ ] Milk (6)
- ├──[ ] Get groceries (4)
  └──[x] Take out the trash (2)
 ```
 

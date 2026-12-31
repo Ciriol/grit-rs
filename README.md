@@ -48,11 +48,13 @@ when all its children are (`[~]` otherwise).
 - **SQLite storage**: `nodes`/`links` tables identical to upstream
   (`graph.db` v1 is read and automatically migrated to v2 on open:
   `node_uid` column for iCal, `meta` table for UI state)
-- **Pluggable storage backends**: SQLite by default, plus a flat JSON file
-  (`--backend flat --db tasks.json`) and PostgreSQL/MySQL servers behind the
-  `postgres`/`mysql` cargo features of `grit-rs-core`
-  (`--backend postgres --db postgres://…`); `grit-rs migrate --to-backend
-  flat --to-db tasks.json` moves the whole database between backends
+- **Storage backends**: SQLite by default, plus a flat JSON file
+  (`--backend flat --db tasks.json`); `grit-rs migrate --to-backend
+  flat --to-db tasks.json` moves the whole database between backends.
+  PostgreSQL/MySQL servers exist in `grit-rs-core` behind the `postgres`/`mysql`
+  cargo features but are **experimental and not exposed in the published
+  binary** (full-snapshot writes, no live CI tests yet — milestone stockage-3):
+  not recommended for a real database
 - **Graph view** of the sub-DAG in ASCII (`graph`) or Graphviz (`dot`);
   whole-database exports: `grit-rs dot all > all.dot` and
   `grit-rs gtui all > all.gtui` (native graph-tui format) to navigate the
@@ -99,9 +101,9 @@ $ grit-rs check 2
 $ grit-rs tree
 [~] 2026-12-03 (1)
  ├──[ ] Do the laundry (3)
+ ├──[ ] Get groceries (4)
  │   ├──[ ] Bread (5)
  │   └──[ ] Milk (6)
- ├──[ ] Get groceries (4)
  └──[x] Take out the trash (2)
 ```
 
