@@ -20,17 +20,19 @@
 <meta http-equiv="refresh" content="1; url=en/">
 <script>
   // Redirection vers la langue : choix mémorisé > langue du navigateur > en.
-  var lang = 'en';
+  // Le sink (location.replace) ne reçoit QUE des littéraux : le texte DOM
+  // (localStorage / navigator.language) n'alimente que des comparaisons,
+  // jamais l'URL — pattern requis par CodeQL js/xss-through-dom (alerte #6,
+  // flux localStorage site.js → index.html que l'analyse ne sait pas
+  // assainir via une whitelist indexOf).
+  var target = 'en/';
   try {
-    var saved = localStorage.getItem('grit-site-lang');
-    if (saved) { lang = saved; }
-    else {
-      var nav = (navigator.language || 'en').slice(0, 2).toLowerCase();
-      if (nav === 'fr' || nav === 'ja') { lang = nav; }
-    }
+    var pref = localStorage.getItem('grit-site-lang')
+      || (navigator.language || 'en').slice(0, 2).toLowerCase();
+    if (pref === 'fr') { target = 'fr/'; }
+    else if (pref === 'ja') { target = 'ja/'; }
   } catch (e) {}
-  if (['en', 'fr', 'ja'].indexOf(lang) < 0) { lang = 'en'; }
-  location.replace(lang + '/');
+  location.replace(target);
 </script>
 </head>
 <body>
