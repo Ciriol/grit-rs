@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2027-01-01
+
 ### Added
 
 - **Flexible date roots, categories and timed meetings**: bounded year, ISO
@@ -69,7 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--lang` help lists `ja`; quick-start tree matches the actual commands
   (Bread/Milk under Get groceries, verified against the real binary).
-- SECURITY.md: supported versions (4.x) and private vulnerability reporting
+- SECURITY.md: supported versions (5.x) and private vulnerability reporting
   (GitHub Security Advisories, not public issues).
 - `docs/references.md`: arXiv:1407.5011 authorship (Dahlgaard/Knudsen/Rotbart,
   not Fraigniaud — 0909.2733 is Fraigniaud & Korman), algorithms attributed to
@@ -286,7 +288,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CI `deny` job compatible with cargo-deny 0.22.
 
-[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v4.5.0...HEAD
+[Unreleased]: https://github.com/Ciriol/grit-rs/compare/v5.0.0...HEAD
+[5.0.0]: https://github.com/Ciriol/grit-rs/compare/v4.5.0...v5.0.0
 [4.5.0]: https://github.com/Ciriol/grit-rs/compare/v4.4.0...v4.5.0
 [4.4.0]: https://github.com/Ciriol/grit-rs/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/Ciriol/grit-rs/compare/v4.2.0...v4.3.0
